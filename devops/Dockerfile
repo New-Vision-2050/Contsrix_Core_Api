@@ -71,12 +71,23 @@ RUN mkdir -p storage/framework/sessions && \
 RUN mkdir -p bootstrap/cache && \
    chmod -R 775 bootstrap/cache
 
-# Download RoadRunner binary with retry logic and diagnostics
-RUN curl --version && \
-    ./vendor/bin/rr get-binary --location /usr/local/bin || \
-    (echo "RoadRunner download failed. Retrying..." && \
-     sleep 5 && \
-     ./vendor/bin/rr get-binary --location /usr/local/bin)
+# Pin the binary to spiral/roadrunner v2025.1.15 from composer.lock.
+# `rr get-binary` follows GitHub "latest". Release v3.2.0 publishes
+# roadrunner-3.2.0-linux-amd64.rpm, and spiral/roadrunner-cli 2.7.2 cannot open RPM files.
+ARG TARGETARCH
+ARG ROADRUNNER_VERSION=2025.1.15
+RUN set -eux; \
+    arch="${TARGETARCH:-amd64}"; \
+    case "$arch" in \
+        amd64|arm64) ;; \
+        *) echo "Unsupported architecture: $arch"; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /tmp/rr.tar.gz \
+        "https://github.com/roadrunner-server/roadrunner/releases/download/v${ROADRUNNER_VERSION}/roadrunner-${ROADRUNNER_VERSION}-linux-${arch}.tar.gz"; \
+    tar -xzf /tmp/rr.tar.gz -C /tmp; \
+    install -m 0755 "$(find /tmp -type f -name rr -print -quit)" /usr/local/bin/rr; \
+    rm -rf /tmp/rr.tar.gz "/tmp/roadrunner-${ROADRUNNER_VERSION}-linux-${arch}"; \
+    rr --version
 
 EXPOSE 80
 
