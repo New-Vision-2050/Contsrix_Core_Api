@@ -14,6 +14,7 @@ use Modules\Forum\Enums\ForumStatus;
 use Modules\Forum\Events\ForumMembershipChanged;
 use Modules\Forum\Models\ForumGroup;
 use Modules\Forum\Models\ForumGroupMember;
+use Modules\Shared\Media\Services\FileUploadService;
 use Modules\User\Models\User;
 
 class ForumGroupService
@@ -22,6 +23,7 @@ class ForumGroupService
         private ForumAccessService $access,
         private ForumLocator $forums,
         private ForumActivityLogger $activity,
+        private FileUploadService $fileUploadService,
     ) {}
 
     public function query(): Builder
@@ -135,7 +137,13 @@ class ForumGroupService
             $group = ForumGroup::query()->create($data + ['created_by' => $creator->id]);
 
             if ($icon !== null) {
-                $group->addMedia($icon)->toMediaCollection(ForumGroup::ICON_COLLECTION);
+                $this->fileUploadService->uploadFile(
+                    model: $group,
+                    file: $icon,
+                    filePath: 'forum/groups',
+                    collectionName: ForumGroup::ICON_COLLECTION,
+                    visibility: 'private',
+                );
             }
 
             if ($members !== []) {
@@ -164,7 +172,13 @@ class ForumGroupService
         $group->update($data);
 
         if ($icon !== null) {
-            $group->addMedia($icon)->toMediaCollection(ForumGroup::ICON_COLLECTION);
+            $this->fileUploadService->uploadFile(
+                model: $group,
+                file: $icon,
+                filePath: 'forum/groups',
+                collectionName: ForumGroup::ICON_COLLECTION,
+                visibility: 'private',
+            );
         }
 
         $this->activity->log(
