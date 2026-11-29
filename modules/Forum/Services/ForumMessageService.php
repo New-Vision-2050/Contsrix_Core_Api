@@ -14,6 +14,7 @@ use Modules\Forum\Models\ForumGroup;
 use Modules\Forum\Models\ForumGroupMember;
 use Modules\Forum\Models\ForumMessage;
 use Modules\Forum\Presenters\ForumPresenter;
+use Modules\Shared\Media\Services\FileUploadService;
 use Modules\User\Models\User;
 
 class ForumMessageService
@@ -21,6 +22,7 @@ class ForumMessageService
     public function __construct(
         private ForumAccessService $access,
         private ForumPushNotificationService $push,
+        private FileUploadService $fileUploadService,
     ) {}
 
     /**
@@ -81,7 +83,13 @@ class ForumMessageService
         ]);
 
         if ($attachment !== null) {
-            $message->addMedia($attachment)->toMediaCollection(ForumMessage::ATTACHMENT_COLLECTION);
+            $this->fileUploadService->uploadFile(
+                model: $message,
+                file: $attachment,
+                filePath: 'forum/messages',
+                collectionName: ForumMessage::ATTACHMENT_COLLECTION,
+                visibility: 'private',
+            );
         }
 
         $message->setRelation('sender', $user);

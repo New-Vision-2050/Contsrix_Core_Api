@@ -17,6 +17,7 @@ use Modules\Forum\Models\ForumGroupMember;
 use Modules\Forum\Models\ForumMember;
 use Modules\Forum\Presenters\ForumPresenter;
 use Modules\RoleAndPermission\Enums\Permission;
+use Modules\Shared\Media\Services\FileUploadService;
 use Modules\User\Models\User;
 
 class ForumCatalogService
@@ -26,6 +27,7 @@ class ForumCatalogService
         private ForumActivityLogger $activity,
         private ForumAudience $audience,
         private ForumPushNotificationService $push,
+        private FileUploadService $fileUploadService,
     ) {}
 
     public function find(string $id): Forum
@@ -71,7 +73,13 @@ class ForumCatalogService
         ]);
 
         if ($logo !== null) {
-            $forum->addMedia($logo)->toMediaCollection(Forum::LOGO_COLLECTION);
+            $this->fileUploadService->uploadFile(
+                model: $forum,
+                file: $logo,
+                filePath: 'forum/logos',
+                collectionName: Forum::LOGO_COLLECTION,
+                visibility: 'private',
+            );
         }
 
         $this->replaceAdmins($forum, $data['admins'] ?? [], $actor, false);
@@ -129,7 +137,13 @@ class ForumCatalogService
         }
 
         if ($logo !== null) {
-            $forum->addMedia($logo)->toMediaCollection(Forum::LOGO_COLLECTION);
+            $this->fileUploadService->uploadFile(
+                model: $forum,
+                file: $logo,
+                filePath: 'forum/logos',
+                collectionName: Forum::LOGO_COLLECTION,
+                visibility: 'private',
+            );
         }
 
         $this->activity->log(
@@ -452,7 +466,7 @@ class ForumCatalogService
                 'id' => $forum->id,
                 'name' => $forum->name,
                 'description' => $forum->description,
-                'logo_url' => $forum->getFirstMediaUrl(Forum::LOGO_COLLECTION) ?: null,
+                'logo_url' => $forum->getFirstMedia(Forum::LOGO_COLLECTION)?->getFullUrl() ?: null,
                 'visibility' => $forum->visibility instanceof ForumVisibility ? $forum->visibility->value : $forum->visibility,
                 'unread_count' => $unread[$id] ?? 0,
                 'groups_count' => (int) ($forum->groups_count ?? 0),

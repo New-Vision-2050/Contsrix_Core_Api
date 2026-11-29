@@ -11,6 +11,7 @@ use Modules\Forum\Events\ForumAnnouncementPublished;
 use Modules\Forum\Models\Forum;
 use Modules\Forum\Models\ForumAnnouncement;
 use Modules\Forum\Presenters\ForumPresenter;
+use Modules\Shared\Media\Services\FileUploadService;
 use Modules\User\Models\User;
 
 class ForumAnnouncementService
@@ -20,6 +21,7 @@ class ForumAnnouncementService
         private ForumLocator $forums,
         private ForumActivityLogger $activity,
         private ForumAudience $audience,
+        private FileUploadService $fileUploadService,
     ) {}
 
     public function query(?string $forumId = null, ?string $status = null): Builder
@@ -97,8 +99,14 @@ class ForumAnnouncementService
             'created_by' => $author->id,
         ]);
 
-        foreach ($attachments as $file) {
-            $announcement->addMedia($file)->toMediaCollection(ForumAnnouncement::ATTACHMENT_COLLECTION);
+        if ($attachments !== []) {
+            $this->fileUploadService->uploadFile(
+                model: $announcement,
+                file: $attachments,
+                filePath: 'forum/announcements',
+                collectionName: ForumAnnouncement::ATTACHMENT_COLLECTION,
+                visibility: 'private',
+            );
         }
 
         $announcement->setRelation('author', $author);
@@ -116,8 +124,14 @@ class ForumAnnouncementService
     {
         $announcement->update($data);
 
-        foreach ($attachments as $file) {
-            $announcement->addMedia($file)->toMediaCollection(ForumAnnouncement::ATTACHMENT_COLLECTION);
+        if ($attachments !== []) {
+            $this->fileUploadService->uploadFile(
+                model: $announcement,
+                file: $attachments,
+                filePath: 'forum/announcements',
+                collectionName: ForumAnnouncement::ATTACHMENT_COLLECTION,
+                visibility: 'private',
+            );
         }
 
         $announcement->load(['author', 'media']);

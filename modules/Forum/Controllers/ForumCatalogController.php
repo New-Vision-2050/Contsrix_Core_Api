@@ -105,7 +105,7 @@ class ForumCatalogController extends Controller
                 'id' => $forum->id,
                 'name' => $forum->name,
                 'description' => $forum->description,
-                'logo_url' => $forum->getFirstMediaUrl(Forum::LOGO_COLLECTION) ?: null,
+                'logo_url' => $forum->getFirstMedia(Forum::LOGO_COLLECTION)?->getFullUrl() ?: null,
             ],
             'is_forum_admin' => $this->access->isForumManager($user, (string) $forum->id),
             'capabilities' => $this->access->capabilities($user),
