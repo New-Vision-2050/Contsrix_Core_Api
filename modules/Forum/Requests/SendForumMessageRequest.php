@@ -10,6 +10,19 @@ use Modules\Forum\Enums\ForumMessageType;
 
 class SendForumMessageRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $duration = $this->input('duration_seconds');
+        if (! is_string($duration) || ! str_contains($duration, ':')) {
+            return;
+        }
+
+        $seconds = self::labelToSeconds(trim($duration));
+        if ($seconds !== null) {
+            $this->merge(['duration_seconds' => $seconds]);
+        }
+    }
+
     public function rules(): array
     {
         $type = $this->input('type', ForumMessageType::TEXT->value);
@@ -40,5 +53,26 @@ class SendForumMessageRequest extends FormRequest
     public function durationSeconds(): ?int
     {
         return $this->filled('duration_seconds') ? (int) $this->input('duration_seconds') : null;
+    }
+
+    /**
+     * Accept a waveform label such as "0:07" or "1:02:03" and return total seconds.
+     */
+    private static function labelToSeconds(string $label): ?int
+    {
+        $parts = explode(':', $label);
+        if (count($parts) < 2 || count($parts) > 3) {
+            return null;
+        }
+
+        $total = 0;
+        foreach ($parts as $part) {
+            if (! preg_match('/^\d+$/', $part)) {
+                return null;
+            }
+            $total = ($total * 60) + (int) $part;
+        }
+
+        return $total;
     }
 }
