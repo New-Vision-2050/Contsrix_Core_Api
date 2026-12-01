@@ -21,6 +21,7 @@ class ForumListChanged implements ShouldBroadcast
         public array $userIds,
         public string $forumId,
         public string $change,
+        public ?string $forumName = null,
     ) {}
 
     public function broadcastOn(): array
@@ -40,6 +41,7 @@ class ForumListChanged implements ShouldBroadcast
     {
         return [
             'forum_id' => $this->forumId,
+            'forum_name' => $this->forumName,
             'change' => $this->change,
         ];
     }

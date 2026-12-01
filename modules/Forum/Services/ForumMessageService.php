@@ -140,7 +140,13 @@ class ForumMessageService
             return;
         }
 
-        event(new ForumGroupActivity($recipientIds, $group->id, ForumPresenter::lastMessage($message), (string) $group->forum_id));
+        event(new ForumGroupActivity(
+            $recipientIds,
+            (string) $group->id,
+            ForumPresenter::lastMessage($message) ?? [],
+            (string) $group->forum_id,
+            $group->name,
+        ));
 
         $this->push->notifyMessage($group, $message, $recipientIds);
     }
