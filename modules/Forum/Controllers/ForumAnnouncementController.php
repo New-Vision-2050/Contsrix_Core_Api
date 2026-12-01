@@ -76,6 +76,7 @@ class ForumAnnouncementController extends Controller
 
     public function update(PublishForumAnnouncementRequest $request, string $id): JsonResponse
     {
+        $id = $this->resourceId($request, $id);
         $forum = $this->forum($request, true);
         $this->access->assertAllows($request->user(), Permission::FORUM_ANNOUNCEMENT_UPDATE());
 
@@ -91,6 +92,7 @@ class ForumAnnouncementController extends Controller
 
     public function destroy(Request $request, string $id): JsonResponse
     {
+        $id = $this->resourceId($request, $id);
         $forum = $this->forum($request, false);
         $this->access->assertAllows($request->user(), Permission::FORUM_ANNOUNCEMENT_DELETE());
 
@@ -110,6 +112,13 @@ class ForumAnnouncementController extends Controller
         $this->announcements->markRead($request->user(), $ids, $forum?->id);
 
         return Json::item(['unread_count' => $this->announcements->unreadCount($request->user(), $forum?->id)]);
+    }
+
+    private function resourceId(Request $request, string $injected): string
+    {
+        $routed = $request->route('id');
+
+        return is_string($routed) && $routed !== '' ? $routed : $injected;
     }
 
     private function forum(Request $request, bool $managersOnly): ?Forum

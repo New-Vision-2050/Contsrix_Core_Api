@@ -62,6 +62,8 @@ class ForumGroupController extends Controller
 
     public function show(Request $request, string $id): JsonResponse
     {
+        $id = $this->groupId($request, $id);
+
         return Json::item($this->present($request->user(), $this->groups->find($id, $this->forumId($request))));
     }
 
@@ -86,6 +88,7 @@ class ForumGroupController extends Controller
 
     public function update(SaveForumGroupRequest $request, string $id): JsonResponse
     {
+        $id = $this->groupId($request, $id);
         $this->access->assertAllows($request->user(), Permission::FORUM_GROUP_UPDATE());
         $group = $this->groups->find($id, $this->forumId($request));
         $this->groups->update($group, $request->groupData(), $request->file('icon'), $request->user());
@@ -99,6 +102,7 @@ class ForumGroupController extends Controller
 
     public function archive(Request $request, string $id): JsonResponse
     {
+        $id = $this->groupId($request, $id);
         $this->access->assertAllows($request->user(), Permission::FORUM_GROUP_ARCHIVE());
         $group = $this->groups->setStatus($this->groups->find($id, $this->forumId($request)), ForumStatus::ARCHIVED, $request->user());
 
@@ -107,6 +111,7 @@ class ForumGroupController extends Controller
 
     public function restore(Request $request, string $id): JsonResponse
     {
+        $id = $this->groupId($request, $id);
         $this->access->assertAllows($request->user(), Permission::FORUM_GROUP_RESTORE());
         $group = $this->groups->setStatus($this->groups->find($id, $this->forumId($request)), ForumStatus::ACTIVE, $request->user());
 
@@ -115,6 +120,7 @@ class ForumGroupController extends Controller
 
     public function destroy(Request $request, string $id): JsonResponse
     {
+        $id = $this->groupId($request, $id);
         $this->access->assertAllows($request->user(), Permission::FORUM_GROUP_DELETE());
 
         $this->groups->delete($this->groups->find($id, $this->forumId($request)));
@@ -124,6 +130,7 @@ class ForumGroupController extends Controller
 
     public function members(Request $request, string $id): JsonResponse
     {
+        $id = $this->groupId($request, $id);
         $group = $this->groups->find($id, $this->forumId($request));
         $this->access->assertCanView($group, $request->user());
 
@@ -136,6 +143,7 @@ class ForumGroupController extends Controller
 
     public function syncMembers(SyncForumMembersRequest $request, string $id): JsonResponse
     {
+        $id = $this->groupId($request, $id);
         $this->access->assertAllows($request->user(), Permission::FORUM_MEMBER_UPDATE());
 
         $group = $this->groups->find($id, $this->forumId($request));
@@ -146,6 +154,7 @@ class ForumGroupController extends Controller
 
     public function updateSendSettings(UpdateForumSendSettingsRequest $request, string $id): JsonResponse
     {
+        $id = $this->groupId($request, $id);
         $this->access->assertAllows($request->user(), Permission::FORUM_GROUP_UPDATE());
 
         $group = $this->groups->find($id, $this->forumId($request));
@@ -161,6 +170,7 @@ class ForumGroupController extends Controller
 
     public function access(Request $request, string $id): JsonResponse
     {
+        $id = $this->groupId($request, $id);
         $group = $this->groups->find($id, $this->forumId($request));
 
         return Json::item($this->access->accessFor($group, $request->user(), $this->access->membership($group, $request->user())));
@@ -168,6 +178,7 @@ class ForumGroupController extends Controller
 
     public function markRead(Request $request, string $id): JsonResponse
     {
+        $id = $this->groupId($request, $id);
         $group = $this->groups->find($id, $this->forumId($request));
         $this->access->assertCanView($group, $request->user());
         $this->groups->markRead($group, $request->user());
@@ -197,6 +208,18 @@ class ForumGroupController extends Controller
         $id = $request->route('forumId');
 
         return is_string($id) && $id !== '' ? $id : null;
+    }
+
+    /**
+     * Nested routes are `/forums/{forumId}/groups/{id}/...`. Laravel passes those
+     * route values by position, so the injected `$id` is the forum id. The group
+     * id is the route parameter named `id`.
+     */
+    private function groupId(Request $request, string $injected): string
+    {
+        $routed = $request->route('id');
+
+        return is_string($routed) && $routed !== '' ? $routed : $injected;
     }
 
     private function forum(Request $request): ?Forum

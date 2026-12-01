@@ -29,6 +29,7 @@ class ForumMessageController extends Controller
 
     public function index(Request $request, string $groupId): JsonResponse
     {
+        $groupId = $this->groupId($request, $groupId);
         $group = $this->groups->find($groupId, $this->forumId($request));
         $this->access->assertCanView($group, $request->user());
 
@@ -43,6 +44,7 @@ class ForumMessageController extends Controller
 
     public function store(SendForumMessageRequest $request, string $groupId): JsonResponse
     {
+        $groupId = $this->groupId($request, $groupId);
         $group = $this->groups->find($groupId, $this->forumId($request));
 
         $message = $this->messages->send(
@@ -59,6 +61,8 @@ class ForumMessageController extends Controller
 
     public function destroy(Request $request, string $groupId, string $messageId): JsonResponse
     {
+        $groupId = $this->groupId($request, $groupId);
+        $messageId = $this->messageId($request, $messageId);
         $group = $this->groups->find($groupId, $this->forumId($request));
         $this->access->assertCanView($group, $request->user());
 
@@ -71,6 +75,8 @@ class ForumMessageController extends Controller
 
     public function report(FileForumReportRequest $request, string $groupId, string $messageId): JsonResponse
     {
+        $groupId = $this->groupId($request, $groupId);
+        $messageId = $this->messageId($request, $messageId);
         $forumId = $this->forumId($request);
         $group = $this->groups->find($groupId, $forumId);
         $this->access->assertCanView($group, $request->user());
@@ -87,5 +93,23 @@ class ForumMessageController extends Controller
         $id = $request->route('forumId');
 
         return is_string($id) && $id !== '' ? $id : null;
+    }
+
+    /**
+     * On `/forums/{forumId}/groups/{groupId}/...` the injected argument is the
+     * forum id. Read the group id from the route parameter named `groupId`.
+     */
+    private function groupId(Request $request, string $injected): string
+    {
+        $routed = $request->route('groupId');
+
+        return is_string($routed) && $routed !== '' ? $routed : $injected;
+    }
+
+    private function messageId(Request $request, string $injected): string
+    {
+        $routed = $request->route('messageId');
+
+        return is_string($routed) && $routed !== '' ? $routed : $injected;
     }
 }

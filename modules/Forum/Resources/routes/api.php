@@ -35,6 +35,8 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::get('/groups/{id}/members', [ForumGroupController::class, 'members']);
     Route::put('/groups/{id}/members', [ForumGroupController::class, 'syncMembers']);
     Route::put('/groups/{id}/send-settings', [ForumGroupController::class, 'updateSendSettings']);
+    Route::post('/groups/{id}/archive', [ForumGroupController::class, 'archive']);
+    Route::post('/groups/{id}/restore', [ForumGroupController::class, 'restore']);
     Route::post('/groups/{id}/read', [ForumGroupController::class, 'markRead']);
 
     Route::get('/forums', [ForumCatalogController::class, 'index']);
