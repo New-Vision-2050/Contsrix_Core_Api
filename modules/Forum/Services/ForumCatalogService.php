@@ -578,7 +578,7 @@ class ForumCatalogService
             return;
         }
 
-        event(new ForumListChanged(array_values($userIds), (string) $forum->id, $change));
+        event(new ForumListChanged(array_values($userIds), (string) $forum->id, $change, $forum->name));
     }
 
     /**

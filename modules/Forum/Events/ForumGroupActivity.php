@@ -26,6 +26,7 @@ class ForumGroupActivity implements ShouldBroadcast
         public string $groupId,
         public array $lastMessage,
         public ?string $forumId = null,
+        public ?string $groupName = null,
     ) {}
 
     public function broadcastOn(): array
@@ -46,6 +47,7 @@ class ForumGroupActivity implements ShouldBroadcast
         return [
             'forum_id' => $this->forumId,
             'group_id' => $this->groupId,
+            'group_name' => $this->groupName,
             'last_message' => $this->lastMessage,
         ];
     }
