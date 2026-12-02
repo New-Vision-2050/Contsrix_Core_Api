@@ -34,8 +34,9 @@ class ForumPushNotificationService
                 'forum_id' => (string) ($group->forum_id ?? ''),
                 'group_id' => (string) $group->id,
                 'message_id' => (string) $message->id,
-                'message_type' => $message->type->value,
+                'forum_message_type' => $message->type->value,
             ],
+            (string) ($group->company_id ?? ''),
         );
     }
 
@@ -57,6 +58,7 @@ class ForumPushNotificationService
                 'forum_id' => (string) ($announcement->forum_id ?? ''),
                 'announcement_id' => (string) $announcement->id,
             ],
+            (string) ($announcement->company_id ?? ''),
         );
     }
 
@@ -77,6 +79,7 @@ class ForumPushNotificationService
                 'type' => 'forum_published',
                 'forum_id' => (string) $forum->id,
             ],
+            (string) ($forum->company_id ?? ''),
         );
     }
 }

@@ -372,9 +372,7 @@ class UserController extends Controller
             'fcm_token' => 'required|string'
         ]);
 
-        $user = auth()->user();
-        $user->fcm_token = $request->fcm_token;
-        $user->save();
+        $this->userService->updateFcmToken(auth()->id());
 
         return Json::done('FCM token updated successfully');
     }

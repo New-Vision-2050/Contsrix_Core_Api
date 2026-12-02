@@ -6,6 +6,7 @@ namespace Modules\Forum\Services;
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 use Modules\Forum\Enums\ForumMessageType;
 use Modules\Forum\Events\ForumGroupActivity;
 use Modules\Forum\Events\ForumMessageCreated;
@@ -129,14 +130,22 @@ class ForumMessageService
     {
         event(new ForumMessageCreated($group->id, ForumPresenter::message($message), (string) $group->forum_id));
 
+        $senderId = (string) $sender->id;
         $recipientIds = ForumGroupMember::query()
             ->where('group_id', $group->id)
-            ->where('user_id', '!=', $sender->id)
             ->pluck('user_id')
             ->map(fn ($id) => (string) $id)
+            ->reject(fn (string $id) => $id === '' || $id === $senderId)
+            ->unique()
+            ->values()
             ->all();
 
         if ($recipientIds === []) {
+            Log::warning('Forum message push skipped: no other members in the group', [
+                'group_id' => (string) $group->id,
+                'sender_id' => $senderId,
+            ]);
+
             return;
         }
 

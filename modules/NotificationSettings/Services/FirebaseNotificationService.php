@@ -6,7 +6,6 @@ namespace Modules\NotificationSettings\Services;
 
 use Kreait\Firebase\Factory;
 use Kreait\Firebase\Messaging\CloudMessage;
-use Kreait\Firebase\Messaging\Notification;
 
 class FirebaseNotificationService
 {
@@ -20,17 +19,16 @@ class FirebaseNotificationService
                 ->withServiceAccount($dir);
             $messaging = $firebase->createMessaging();
 
-            $message = CloudMessage::fromArray([
+            $payload = [
                 'token' => $fcmToken,
                 'notification' => [
                     'title' => $title,
                     'body' => $body,
-                    'sound' => 'default',
-                    'icon' => 'ic_notification',
                 ],
                 'android' => [
+                    'priority' => 'high',
                     'notification' => [
-                        'icon' => 'ic_notification',
+                        'channel_id' => 'constrix_push',
                         'sound' => 'default',
                     ],
                 ],
@@ -41,10 +39,15 @@ class FirebaseNotificationService
                         ],
                     ],
                 ],
-                'data' => $data,
-            ]);
+            ];
+
+            $data = self::stringify($data);
+            if ($data !== []) {
+                $payload['data'] = $data;
+            }
 
         try {
+            $message = CloudMessage::fromArray($payload);
             $messaging->send($message);
             return true;
         } catch (\Throwable $e) {
@@ -88,5 +91,26 @@ class FirebaseNotificationService
             \Log::error('FCM Silent Error: ' . $e->getMessage());
             return false;
         }
+    }
+
+    /**
+     * FCM data values must be strings. A null or array makes the whole send fail.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, string>
+     */
+    private static function stringify(array $data): array
+    {
+        $out = [];
+
+        foreach ($data as $key => $value) {
+            if ($value === null || $value === '') {
+                continue;
+            }
+
+            $out[(string) $key] = is_scalar($value) ? (string) $value : (string) json_encode($value);
+        }
+
+        return $out;
     }
 }

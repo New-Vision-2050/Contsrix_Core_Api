@@ -104,6 +104,12 @@ class UserRepository extends BaseRepository
         }
 
         $user = $this->find($id);
+
+        $this->model->query()
+            ->where('fcm_token', $token)
+            ->where('id', '!=', (string) $user->id)
+            ->update(['fcm_token' => null]);
+
         $user->update(['fcm_token' => $token]);
     }
 
