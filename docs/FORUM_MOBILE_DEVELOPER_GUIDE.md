@@ -427,7 +427,7 @@ The device token is saved on the user (existing `fcm_token` flow). Push goes to 
 
 | `type` | Extra data | On tap |
 |--------|------------|--------|
-| `forum_message` | `forum_id`, `group_id`, `message_id`, `message_type` (`text/image/voice/file`), `user_id` | Open that forum, then the group chat |
+| `forum_message` | `forum_id`, `group_id`, `message_id`, `forum_message_type` (`text/image/voice/file`), `user_id` | Open that forum, then the group chat |
 | `forum_announcement` | `forum_id`, `announcement_id`, `user_id` | Open that forum's announcements |
 | `forum_published` | `forum_id`, `user_id` | Open that forum's home |
 
