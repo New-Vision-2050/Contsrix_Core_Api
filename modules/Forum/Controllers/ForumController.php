@@ -9,6 +9,8 @@ use BasePackage\Shared\Presenters\Json;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Broadcast;
+use Modules\Forum\Models\ForumAdmin;
+use Modules\Forum\Models\ForumMember;
 use Modules\Forum\Presenters\ForumPresenter;
 use Modules\RoleAndPermission\Enums\Permission;
 use Modules\Forum\Services\ForumAccessService;
@@ -75,12 +77,30 @@ class ForumController extends Controller
         $search = trim((string) $request->query('search', ''));
         $branchId = $request->query('branch_id');
         $projectId = $request->query('project_id');
+        $forumId = $request->query('forum_id');
+        $perPage = max(1, min((int) $request->query('per_page', 50), 100));
+        $page = max(1, (int) $request->query('page', 1));
+
+        $memberIds = [];
+        $adminIds = [];
+        if (is_string($forumId) && $forumId !== '') {
+            $adminIds = ForumAdmin::query()->where('forum_id', $forumId)->pluck('user_id')
+                ->map(fn ($id) => (string) $id)
+                ->all();
+            $memberIds = ForumMember::query()->where('forum_id', $forumId)->pluck('user_id')
+                ->map(fn ($id) => (string) $id)
+                ->merge($adminIds)
+                ->unique()
+                ->all();
+        }
 
         $users = User::query()
             ->with(['professionalData.jobTitle', 'professionalData.branch', 'managementHierarchy'])
             ->where('company_id', tenant('id'))
             ->when($search !== '', fn ($q) => $q->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%");
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhereHas('professionalData', fn ($professional) => $professional->where('job_code', 'like', "%{$search}%"));
             }))
             ->when($branchId, fn ($q) => $q->where(function ($q) use ($branchId) {
                 $q->where('management_hierarchy_id', $branchId)
@@ -92,17 +112,22 @@ class ForumController extends Controller
             }))
             ->when($projectId, fn ($q) => $q->whereHas('projects', fn ($projects) => $projects->where('projects.id', $projectId)))
             ->orderBy('name')
-            ->limit(100)
-            ->get();
+            ->paginate($perPage, ['*'], 'page', $page);
 
-        return Json::items($users->map(fn (User $u) => [
-            'id' => $u->id,
-            'name' => $u->name,
-            'email' => $u->email,
-            'job_title' => ForumPresenter::text($u->professionalData?->jobTitle?->name),
-            'branch_name' => ForumPresenter::text($u->professionalData?->branch?->name ?? $u->managementHierarchy?->name),
-            'avatar_url' => null,
-        ])->all());
+        return Json::items(
+            $users->getCollection()->map(fn (User $u) => [
+                'id' => $u->id,
+                'name' => $u->name,
+                'email' => $u->email,
+                'employee_number' => $u->professionalData?->job_code,
+                'job_title' => ForumPresenter::text($u->professionalData?->jobTitle?->name),
+                'branch_name' => ForumPresenter::text($u->professionalData?->branch?->name ?? $u->managementHierarchy?->name),
+                'avatar_url' => null,
+                'is_forum_member' => in_array((string) $u->id, $memberIds, true),
+                'is_forum_admin' => in_array((string) $u->id, $adminIds, true),
+            ])->all(),
+            paginationSettings: ForumAnnouncementService::pagination($users),
+        );
     }
 
     /**

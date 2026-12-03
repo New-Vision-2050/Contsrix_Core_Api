@@ -54,6 +54,8 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
         Permission::FORUM_MEMBER_UPDATE(),
     );
     Route::put('/forums/{forumId}/members', [ForumCatalogController::class, 'syncMembers'])->permission(Permission::FORUM_MEMBER_UPDATE());
+    Route::post('/forums/{forumId}/members', [ForumCatalogController::class, 'addMembers'])->permission(Permission::FORUM_MEMBER_UPDATE());
+    Route::delete('/forums/{forumId}/members/{userId}', [ForumCatalogController::class, 'removeMember'])->permission(Permission::FORUM_MEMBER_UPDATE());
     Route::put('/forums/{forumId}/members/{userId}/groups', [ForumCatalogController::class, 'distribute'])->permission(Permission::FORUM_MEMBER_UPDATE());
     Route::get('/forums/{forumId}/activity', [ForumCatalogController::class, 'activity'])->permission(Permission::FORUM_ACTIVITY_LIST());
     Route::get('/forums/{forumId}/reports', [ForumReportController::class, 'index'])->permission(Permission::FORUM_REPORT_LIST());
