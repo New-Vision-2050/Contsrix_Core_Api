@@ -113,6 +113,7 @@ class ForumGroupService
                 $join->on('gm.group_id', '=', 'm.group_id')->where('gm.user_id', '=', $userId);
             })
             ->where('m.sender_id', '!=', $userId)
+            ->whereNull('m.deleted_at')
             ->where(function ($q) {
                 $q->whereNull('gm.last_read_at')->orWhereColumn('m.created_at', '>', 'gm.last_read_at');
             })

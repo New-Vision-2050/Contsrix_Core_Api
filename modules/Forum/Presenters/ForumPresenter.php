@@ -34,6 +34,10 @@ class ForumPresenter
 
     public static function preview(ForumMessage $message): string
     {
+        if ($message->deleted_at !== null) {
+            return __('forum::forum.deleted_message');
+        }
+
         return match ($message->type) {
             ForumMessageType::IMAGE => $message->body ?: __('forum::forum.image'),
             ForumMessageType::VOICE => __('forum::forum.voice'),
@@ -47,16 +51,42 @@ class ForumPresenter
      */
     public static function message(ForumMessage $message): array
     {
+        $deleted = $message->deleted_at !== null;
+
         return [
             'id' => $message->id,
             'group_id' => $message->group_id,
-            'type' => $message->type->value,
-            'body' => $message->body,
-            'duration_seconds' => $message->duration_seconds,
+            'type' => $deleted ? 'deleted' : $message->type->value,
+            'body' => $deleted ? null : $message->body,
+            'duration_seconds' => $deleted ? null : $message->duration_seconds,
             'sender' => self::user($message->sender),
             'forum_id' => $message->group?->forum_id,
-            'attachments' => self::attachments($message->getMedia(ForumMessage::ATTACHMENT_COLLECTION)),
+            'attachments' => $deleted ? [] : self::attachments($message->getMedia(ForumMessage::ATTACHMENT_COLLECTION)),
+            'reply_to' => $deleted ? null : self::replyPreview($message->replyTo),
+            'is_deleted' => $deleted,
+            'edited_at' => $deleted ? null : $message->edited_at?->toISOString(),
+            'deleted_at' => $message->deleted_at?->toISOString(),
             'created_at' => $message->created_at?->toISOString(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public static function replyPreview(?ForumMessage $message): ?array
+    {
+        if ($message === null) {
+            return null;
+        }
+
+        $deleted = $message->deleted_at !== null;
+
+        return [
+            'id' => $message->id,
+            'type' => $deleted ? 'deleted' : $message->type->value,
+            'preview' => self::preview($message),
+            'sender' => self::user($message->sender),
+            'is_deleted' => $deleted,
         ];
     }
 
@@ -69,11 +99,14 @@ class ForumPresenter
             return null;
         }
 
+        $deleted = $message->deleted_at !== null;
+
         return [
             'id' => $message->id,
-            'type' => $message->type->value,
+            'type' => $deleted ? 'deleted' : $message->type->value,
             'preview' => self::preview($message),
             'sender' => self::user($message->sender),
+            'is_deleted' => $deleted,
             'created_at' => $message->created_at?->toISOString(),
         ];
     }

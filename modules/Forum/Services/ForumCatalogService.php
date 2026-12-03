@@ -502,7 +502,7 @@ class ForumCatalogService
             ->whereIn('g.forum_id', $forumIds)
             ->where('g.status', ForumStatus::ACTIVE->value)
             ->orderByDesc('m.created_at')
-            ->get(['g.forum_id', 'g.id as group_id', 'g.name as group_name', 'm.id', 'm.type', 'm.body', 'm.created_at', 'u.id as sender_id', 'u.name as sender_name']);
+            ->get(['g.forum_id', 'g.id as group_id', 'g.name as group_name', 'm.id', 'm.type', 'm.body', 'm.deleted_at', 'm.created_at', 'u.id as sender_id', 'u.name as sender_name']);
 
         $out = [];
         foreach ($rows as $row) {
@@ -510,12 +510,14 @@ class ForumCatalogService
             if (isset($out[$forumId])) {
                 continue;
             }
+            $deleted = $row->deleted_at !== null;
             $out[$forumId] = [
                 'group_id' => $row->group_id,
                 'group_name' => $row->group_name,
-                'type' => $row->type,
-                'preview' => (string) $row->body,
+                'type' => $deleted ? 'deleted' : $row->type,
+                'preview' => $deleted ? __('forum::forum.deleted_message') : (string) $row->body,
                 'sender' => ['id' => $row->sender_id, 'name' => $row->sender_name],
+                'is_deleted' => $deleted,
                 'created_at' => $row->created_at,
             ];
         }
@@ -540,6 +542,7 @@ class ForumCatalogService
             })
             ->whereIn('g.forum_id', $forumIds)
             ->where('m.sender_id', '!=', $userId)
+            ->whereNull('m.deleted_at')
             ->where(function ($q) {
                 $q->whereNull('gm.last_read_at')->orWhereColumn('m.created_at', '>', 'gm.last_read_at');
             })

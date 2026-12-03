@@ -18,6 +18,9 @@ return [
     'admin_required' => 'Choose at least one admin before publishing.',
     'not_forum_member' => 'This employee is not a member of the forum.',
     'already_reported' => 'You already reported this message.',
+    'deleted_message' => 'This message was deleted',
+    'cannot_edit' => 'This message cannot be edited.',
+    'reply_missing' => 'The message you are replying to is not in this group.',
     'activity' => [
         'forum_published' => 'Forum published',
         'forum_updated' => 'Forum settings updated',

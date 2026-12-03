@@ -338,8 +338,9 @@ The app does not publish or delete announcements.
 | GET | `/forums/{forumId}/groups/{id}/access` | Access object for the current user |
 | POST | `/forums/{forumId}/groups/{id}/read` | Reset the unread badge. Call when opening the chat, and when a realtime message arrives while that chat is open |
 | GET | `/forums/{forumId}/groups/{groupId}/messages?limit=30&before_id=` | Newest page first. **Items inside a page are chronological.** `has_more` says older messages exist. Next page: `before_id` = id of the **oldest** message you have |
-| POST | `/forums/{forumId}/groups/{groupId}/messages` | Multipart, below |
-| DELETE | `/forums/{forumId}/groups/{groupId}/messages/{messageId}` | Sender only, on their own message |
+| POST | `/forums/{forumId}/groups/{groupId}/messages` | Multipart, below. Optional `reply_to_id` |
+| PUT | `/forums/{forumId}/groups/{groupId}/messages/{messageId}` | JSON `{ "body" }`. Sender edits their own text message. Same path accepts POST |
+| DELETE | `/forums/{forumId}/groups/{groupId}/messages/{messageId}` | Tombstone. The message stays and `is_deleted` becomes true |
 | POST | `/forums/{forumId}/groups/{groupId}/messages/{messageId}/reports` | `{ "reason": "..." }`. Any member who can read the message. `422` if this user already reported it |
 
 **Send message (multipart/form-data):**
@@ -367,13 +368,19 @@ The app does not publish or delete announcements.
   "attachments": [
     { "id": 1, "url": "https://...", "name": "x.jpg", "mime_type": "image/jpeg", "type": "image", "size": 12345 }
   ],
+  "reply_to": null,
+  "is_deleted": false,
+  "edited_at": null,
+  "deleted_at": null,
   "created_at": "2026-11-22T09:18:00.000000Z"
 }
 ```
 
 Render «my message» by comparing `sender.id` with the logged-in user id.
 
-Reporting a message does not remove it. A dashboard admin decides later. On `delete_message` the app receives `forum.message.deleted` and drops the bubble.
+Reply, edit, and delete-for-everyone: `docs/FORUM_MOBILE_MESSAGE_ACTIONS.md`. A deleted message stays in the list with `is_deleted: true`. Do not drop the bubble.
+
+Reporting a message does not remove it. A dashboard admin decides later. On `delete_message` the app receives `forum.message.updated` and `forum.message.deleted` with the tombstone in `message`. Replace the bubble.
 
 ---
 
@@ -397,7 +404,7 @@ Use this URL as the Pusher/Echo `authEndpoint` and pass those headers. Do not us
 |--------------------------------------|------|--------|
 | `forum.user.{userId}` | Once after login, keep open | `forum.list.changed`, `forum.group.activity`, `forum.membership.changed` |
 | `forum.announcements.{forumId}` | While that forum is in the user's list (subscribe after `GET /forums`, drop when a forum disappears) | `forum.announcement.published` |
-| `forum.group.{groupId}` | While that chat screen is open | `forum.message.created`, `forum.message.deleted` |
+| `forum.group.{groupId}` | While that chat screen is open | `forum.message.created`, `forum.message.updated`, `forum.message.deleted` |
 
 Event names are used **as is**, with a leading dot: `.listen('.forum.message.created', cb)`.
 
@@ -405,7 +412,9 @@ Event names are used **as is**, with a leading dot: `.listen('.forum.message.cre
 
 `forum.message.created` → `{ "forum_id", "group_id", "message": { } }`. Also delivered to the sender. De-duplicate by `message.id` against the POST response.
 
-`forum.message.deleted` → `{ "forum_id", "group_id", "message_id" }`. Remove the bubble. If it was the preview on the home list, refetch overview.
+`forum.message.updated` → `{ "forum_id", "group_id", "message": { } }`. Replace the bubble with `message` (edit or tombstone). If `message.id` is the home-list preview, replace that preview and do not change `unread_count`.
+
+`forum.message.deleted` → `{ "forum_id", "group_id", "message_id", "message": { } }`. Same tombstone as `forum.message.updated`. Replace the bubble. Do not remove it.
 
 `forum.group.activity` → `{ "forum_id", "group_id", "last_message": { "id", "type", "preview", "sender", "created_at" } }`. Sent to every member except the sender. Update that group's preview. Add 1 to the group `unread_count` and to the forum `unread_count`, unless that chat is open — then call `POST /forums/{forumId}/groups/{id}/read`.
 
