@@ -58,7 +58,10 @@ class ForumAnnouncementService
 
         return [
             'items' => $paginator->getCollection()->map(
-                fn (ForumAnnouncement $a) => ForumPresenter::announcement($a, in_array($a->id, $readIds, true))
+                fn (ForumAnnouncement $a) => ForumPresenter::announcement(
+                    $a,
+                    in_array($a->id, $readIds, true) || (string) $a->created_by === (string) $user->id,
+                )
             ),
             'pagination' => self::pagination($paginator),
         ];
@@ -67,6 +70,9 @@ class ForumAnnouncementService
     public function unreadCount(User $user, ?string $forumId = null): int
     {
         return $this->query($forumId, 'published')
+            ->where(function (Builder $q) use ($user) {
+                $q->whereNull('created_by')->orWhere('created_by', '!=', $user->id);
+            })
             ->whereNotExists(function ($q) use ($user) {
                 $q->select(DB::raw(1))
                     ->from('forum_announcement_reads as r')
@@ -146,8 +152,14 @@ class ForumAnnouncementService
             return;
         }
 
+        DB::table('forum_announcement_reads')->insertOrIgnore([
+            'announcement_id' => $announcement->id,
+            'user_id' => $author->id,
+            'read_at' => now(),
+        ]);
+
         $forum = Forum::query()->find($announcement->forum_id);
-        $payload = ForumPresenter::announcement($announcement, false);
+        $payload = ForumPresenter::announcement($announcement, true);
 
         event(new ForumAnnouncementPublished(
             (string) $announcement->company_id,

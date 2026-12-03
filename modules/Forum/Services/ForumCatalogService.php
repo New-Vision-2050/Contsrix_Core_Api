@@ -550,6 +550,9 @@ class ForumCatalogService
         $announcements = DB::table('forum_announcements as a')
             ->whereIn('a.forum_id', $forumIds)
             ->where('a.status', 'published')
+            ->where(function ($q) use ($userId) {
+                $q->whereNull('a.created_by')->orWhere('a.created_by', '!=', $userId);
+            })
             ->whereNotExists(function ($q) use ($userId) {
                 $q->select(DB::raw(1))
                     ->from('forum_announcement_reads as r')
