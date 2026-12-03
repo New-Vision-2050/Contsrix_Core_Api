@@ -13,6 +13,8 @@ class SyncForumMemberIdsRequest extends FormRequest
         return [
             'member_ids' => ['present', 'array'],
             'member_ids.*' => ['string'],
+            'admin_ids' => ['sometimes', 'array'],
+            'admin_ids.*' => ['string'],
         ];
     }
 }

@@ -172,6 +172,32 @@ class ForumCatalogController extends Controller
         return Json::item(['member_ids' => $forum->members()->pluck('user_id')->all()]);
     }
 
+    public function addMembers(SyncForumMemberIdsRequest $request, string $forumId): JsonResponse
+    {
+        $forum = $this->managed($request, $forumId);
+        $this->access->assertAllows($request->user(), Permission::FORUM_MEMBER_UPDATE());
+        $this->catalog->addMembers($forum, $request->validated('member_ids'), $request->user());
+
+        $adminIds = array_values(array_intersect(
+            $request->validated('admin_ids') ?? [],
+            $request->validated('member_ids'),
+        ));
+        if ($adminIds !== []) {
+            $this->catalog->addAdmins($forum, $adminIds, $request->user());
+        }
+
+        return Json::item(['member_ids' => $forum->members()->pluck('user_id')->all()]);
+    }
+
+    public function removeMember(Request $request, string $forumId, string $userId): JsonResponse
+    {
+        $forum = $this->managed($request, $forumId);
+        $this->access->assertAllows($request->user(), Permission::FORUM_MEMBER_UPDATE());
+        $this->catalog->removeMember($forum, $userId, $request->user());
+
+        return Json::deleted();
+    }
+
     public function distribute(DistributeForumMemberRequest $request, string $forumId, string $userId): JsonResponse
     {
         $forum = $this->managed($request, $forumId);

@@ -249,6 +249,72 @@ class ForumCatalogService
     }
 
     /**
+     * Add employees without removing anyone already in the forum.
+     *
+     * @param array<int, string> $memberIds
+     */
+    public function addMembers(Forum $forum, array $memberIds, User $actor): void
+    {
+        $ids = collect($this->companyUserIds($memberIds));
+        $current = $forum->members()->pluck('user_id')->map(fn ($id) => (string) $id);
+        $missing = $ids->diff($current)->values();
+
+        if ($missing->isEmpty()) {
+            return;
+        }
+
+        DB::transaction(function () use ($forum, $missing) {
+            foreach ($missing as $userId) {
+                $forum->members()->create(['user_id' => $userId]);
+            }
+        });
+
+        $this->activity->log((string) $forum->id, $actor, 'forum.members_updated', 'forum', (string) $forum->id, $forum->name);
+    }
+
+    /**
+     * Grant forum-admin on these users without removing the current admins.
+     *
+     * @param array<int, string> $userIds
+     */
+    public function addAdmins(Forum $forum, array $userIds, User $actor): void
+    {
+        $ids = $this->companyUserIds($userIds);
+        if ($ids === []) {
+            return;
+        }
+
+        DB::transaction(function () use ($forum, $ids) {
+            foreach ($ids as $userId) {
+                $forum->members()->firstOrCreate(['user_id' => $userId]);
+                $forum->admins()->updateOrCreate(
+                    ['user_id' => $userId],
+                    [
+                        'can_manage_groups' => true,
+                        'can_publish_announcements' => true,
+                    ],
+                );
+            }
+        });
+
+        $this->activity->log((string) $forum->id, $actor, 'forum.admins_updated', 'forum', (string) $forum->id, $forum->name);
+    }
+
+    public function removeMember(Forum $forum, string $userId, User $actor): void
+    {
+        $removed = $forum->members()->where('user_id', $userId)->delete();
+        $groupIds = $forum->groups()->pluck('id');
+        ForumGroupMember::query()->whereIn('group_id', $groupIds)->where('user_id', $userId)->delete();
+
+        if ($removed === 0) {
+            return;
+        }
+
+        event(new ForumMembershipChanged([$userId], (string) $forum->id, 'removed', (string) $forum->id));
+        $this->activity->log((string) $forum->id, $actor, 'forum.members_updated', 'forum', (string) $forum->id, $forum->name);
+    }
+
+    /**
      * @param array<int, array{group_id: string, role?: string}> $groups
      */
     public function distribute(Forum $forum, string $userId, array $groups, User $actor): void
