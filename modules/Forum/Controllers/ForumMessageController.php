@@ -57,6 +57,7 @@ class ForumMessageController extends Controller
             $request->file('attachment'),
             $request->durationSeconds(),
             $request->validated('reply_to_id'),
+            $request->mentionIds(),
         );
 
         return Json::created(ForumPresenter::message($message));
@@ -71,7 +72,7 @@ class ForumMessageController extends Controller
 
         $message = ForumMessage::query()->where('group_id', $group->id)->findOrFail($messageId);
         $message->setRelation('group', $group);
-        $message = $this->messages->edit($message, $request->user(), $request->validated('body'));
+        $message = $this->messages->edit($message, $request->user(), $request->validated('body'), $request->mentionIds());
 
         return Json::item(ForumPresenter::message($message));
     }

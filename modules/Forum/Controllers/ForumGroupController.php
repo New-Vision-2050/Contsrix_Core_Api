@@ -135,6 +135,28 @@ class ForumGroupController extends Controller
         return Json::deleted();
     }
 
+    public function mentions(Request $request, string $id): JsonResponse
+    {
+        $id = $this->groupId($request, $id);
+        $group = $this->groups->find($id, $this->forumId($request));
+        $this->access->assertCanView($group, $request->user());
+
+        $search = trim((string) $request->query('search', ''));
+        $members = $group->members()->with('user:id,name')
+            ->when($search !== '', function ($query) use ($search) {
+                $query->whereHas('user', fn ($user) => $user->where('name', 'like', '%' . $search . '%'));
+            })
+            ->when($search !== '', fn ($query) => $query->limit(30))
+            ->get()
+            ->sortBy(fn ($member) => $member->user?->name)
+            ->values();
+
+        return Json::items($members->map(fn ($member) => [
+            'id' => $member->user_id,
+            'name' => $member->user?->name,
+        ])->filter(fn (array $row) => is_string($row['name']) && $row['name'] !== '')->values()->all());
+    }
+
     public function members(Request $request, string $id): JsonResponse
     {
         $id = $this->groupId($request, $id);
@@ -224,7 +246,7 @@ class ForumGroupController extends Controller
      */
     private function groupId(Request $request, string $injected): string
     {
-        $routed = $request->route('id');
+        $routed = $request->route('groupId') ?? $request->route('id');
 
         return is_string($routed) && $routed !== '' ? $routed : $injected;
     }

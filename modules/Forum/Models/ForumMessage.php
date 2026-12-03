@@ -32,6 +32,7 @@ class ForumMessage extends Model implements HasMedia
         'reply_to_id',
         'type',
         'body',
+        'mentions',
         'duration_seconds',
         'edited_at',
         'deleted_at',
@@ -40,6 +41,7 @@ class ForumMessage extends Model implements HasMedia
     protected $casts = [
         'id' => 'string',
         'type' => ForumMessageType::class,
+        'mentions' => 'array',
         'duration_seconds' => 'integer',
         'edited_at' => 'datetime',
         'deleted_at' => 'datetime',

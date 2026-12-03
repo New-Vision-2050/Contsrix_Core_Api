@@ -83,6 +83,7 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::put('/forums/{forumId}/groups/{id}/members', [ForumGroupController::class, 'syncMembers'])->permission(Permission::FORUM_MEMBER_UPDATE());
     Route::put('/forums/{forumId}/groups/{id}/send-settings', [ForumGroupController::class, 'updateSendSettings'])->permission(Permission::FORUM_GROUP_UPDATE());
     Route::post('/forums/{forumId}/groups/{id}/read', [ForumGroupController::class, 'markRead']);
+    Route::get('/forums/{forumId}/groups/{groupId}/mentions', [ForumGroupController::class, 'mentions']);
 
     Route::get('/forums/{forumId}/groups/{groupId}/messages', [ForumMessageController::class, 'index']);
     Route::post('/forums/{forumId}/groups/{groupId}/messages', [ForumMessageController::class, 'store']);
@@ -91,6 +92,7 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::delete('/forums/{forumId}/groups/{groupId}/messages/{messageId}', [ForumMessageController::class, 'destroy']);
     Route::post('/forums/{forumId}/groups/{groupId}/messages/{messageId}/reports', [ForumMessageController::class, 'report']);
 
+    Route::get('/groups/{groupId}/mentions', [ForumGroupController::class, 'mentions']);
     Route::get('/groups/{groupId}/messages', [ForumMessageController::class, 'index']);
     Route::post('/groups/{groupId}/messages', [ForumMessageController::class, 'store']);
     Route::put('/groups/{groupId}/messages/{messageId}', [ForumMessageController::class, 'update']);

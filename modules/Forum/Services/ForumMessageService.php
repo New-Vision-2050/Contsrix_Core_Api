@@ -68,6 +68,7 @@ class ForumMessageService
         ?UploadedFile $attachment,
         ?int $durationSeconds,
         ?string $replyToId = null,
+        array $mentionIds = [],
     ): ForumMessage {
         $member = $this->access->membership($group, $user);
 
@@ -86,6 +87,7 @@ class ForumMessageService
             'reply_to_id' => $reply?->id,
             'type' => $type->value,
             'body' => $body,
+            'mentions' => $this->mentionPayload($group, $mentionIds),
             'duration_seconds' => $type === ForumMessageType::VOICE ? $durationSeconds : null,
         ]);
 
@@ -113,7 +115,10 @@ class ForumMessageService
         return $message;
     }
 
-    public function edit(ForumMessage $message, User $user, string $body): ForumMessage
+    /**
+     * @param array<int, string> $mentionIds
+     */
+    public function edit(ForumMessage $message, User $user, string $body, array $mentionIds = []): ForumMessage
     {
         abort_unless(
             (string) $message->sender_id === (string) $user->id
@@ -123,8 +128,11 @@ class ForumMessageService
             __('forum::forum.cannot_edit'),
         );
 
+        $group = $message->relationLoaded('group') ? $message->group : $message->group()->first();
+
         $message->update([
             'body' => $body,
+            'mentions' => $group !== null ? $this->mentionPayload($group, $mentionIds) : [],
             'edited_at' => now(),
         ]);
 
@@ -162,6 +170,34 @@ class ForumMessageService
         ));
 
         return $message;
+    }
+
+    /**
+     * Keep only members of this group. The stored name is what the bubble highlights.
+     *
+     * @param array<int, string> $ids
+     * @return array<int, array{id: string, name: string}>
+     */
+    private function mentionPayload(ForumGroup $group, array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids, fn ($id) => is_string($id) && $id !== '')));
+        if ($ids === []) {
+            return [];
+        }
+
+        return ForumGroupMember::query()
+            ->where('group_id', $group->id)
+            ->whereIn('user_id', $ids)
+            ->with('user:id,name')
+            ->get()
+            ->map(fn (ForumGroupMember $member) => [
+                'id' => (string) $member->user_id,
+                'name' => (string) ($member->user?->name ?? ''),
+            ])
+            ->filter(fn (array $row) => $row['name'] !== '')
+            ->unique('id')
+            ->values()
+            ->all();
     }
 
     private function replyTarget(ForumGroup $group, ?string $replyToId): ?ForumMessage

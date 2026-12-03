@@ -58,6 +58,7 @@ class ForumPresenter
             'group_id' => $message->group_id,
             'type' => $deleted ? 'deleted' : $message->type->value,
             'body' => $deleted ? null : $message->body,
+            'mentions' => $deleted ? [] : array_values($message->mentions ?? []),
             'duration_seconds' => $deleted ? null : $message->duration_seconds,
             'sender' => self::user($message->sender),
             'forum_id' => $message->group?->forum_id,
