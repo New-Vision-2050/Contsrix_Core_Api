@@ -60,7 +60,8 @@ class ForumAccessService
     }
 
     /**
-     * Buttons the mobile app may show. Each flag is one role permission.
+     * Buttons the mobile app may show. Announcement flags stay false here
+     * because they depend on the forum admin record, not the company role.
      *
      * @return array<string, bool>
      */
@@ -78,8 +79,8 @@ class ForumAccessService
             'can_delete_groups' => $this->allows($user, Permission::FORUM_GROUP_DELETE()),
             'can_archive_groups' => $this->allows($user, Permission::FORUM_GROUP_ARCHIVE()),
             'can_restore_groups' => $this->allows($user, Permission::FORUM_GROUP_RESTORE()),
-            'can_publish_announcements' => $this->allows($user, Permission::FORUM_ANNOUNCEMENT_CREATE()),
-            'can_delete_announcements' => $this->allows($user, Permission::FORUM_ANNOUNCEMENT_DELETE()),
+            'can_publish_announcements' => false,
+            'can_delete_announcements' => false,
             'can_review_reports' => $this->allows($user, Permission::FORUM_REPORT_UPDATE()),
         ];
     }
@@ -119,10 +120,34 @@ class ForumAccessService
             || $this->allows($user, Permission::FORUM_GROUP_UPDATE());
     }
 
+    /**
+     * Publishing and deleting announcements belongs to this forum's admins
+     * who were given the flag when the forum was published. A company role
+     * that includes the announcement permission is not enough.
+     */
     public function canPublishAnnouncements(User $user, Forum $forum): bool
     {
-        return $this->allows($user, Permission::FORUM_ANNOUNCEMENT_CREATE())
-            || $this->allows($user, Permission::FORUM_ANNOUNCEMENT_UPDATE());
+        $admin = $this->adminRecord($user, (string) $forum->id);
+
+        return $admin !== null && (bool) $admin->can_publish_announcements;
+    }
+
+    public function canDeleteAnnouncements(User $user, Forum $forum): bool
+    {
+        return $this->canPublishAnnouncements($user, $forum);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function publishingForumIds(User $user): array
+    {
+        return ForumAdmin::query()
+            ->where('user_id', $user->id)
+            ->where('can_publish_announcements', true)
+            ->pluck('forum_id')
+            ->map(fn ($id) => (string) $id)
+            ->all();
     }
 
     public function canReviewReports(User $user): bool
@@ -138,7 +163,7 @@ class ForumAccessService
 
     public function assertCanPublish(User $user, Forum $forum): void
     {
-        abort_unless($this->canPublishAnnouncements($user, $forum), 403, __('forum::forum.only_admins'));
+        abort_unless($this->canPublishAnnouncements($user, $forum), 403, __('forum::forum.announcements_forbidden'));
     }
 
     public function assertCanReview(User $user, Forum $forum): void

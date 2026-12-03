@@ -114,7 +114,7 @@ class ForumPresenter
     /**
      * @return array<string, mixed>
      */
-    public static function announcement(ForumAnnouncement $announcement, ?bool $isRead = null): array
+    public static function announcement(ForumAnnouncement $announcement, ?bool $isRead = null, bool $canManage = false): array
     {
         return [
             'id' => $announcement->id,
@@ -126,6 +126,7 @@ class ForumPresenter
             'author' => self::user($announcement->author),
             'attachments' => self::attachments($announcement->getMedia(ForumAnnouncement::ATTACHMENT_COLLECTION)),
             'is_read' => $isRead,
+            'can_manage' => $canManage,
             'created_at' => $announcement->created_at?->toISOString(),
         ];
     }

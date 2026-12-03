@@ -61,9 +61,9 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
 
     Route::get('/forums/{forumId}/announcements', [ForumAnnouncementController::class, 'index']);
     Route::post('/forums/{forumId}/announcements/read', [ForumAnnouncementController::class, 'markRead']);
-    Route::post('/forums/{forumId}/announcements', [ForumAnnouncementController::class, 'store'])->permission(Permission::FORUM_ANNOUNCEMENT_CREATE());
-    Route::post('/forums/{forumId}/announcements/{id}', [ForumAnnouncementController::class, 'update'])->permission(Permission::FORUM_ANNOUNCEMENT_UPDATE());
-    Route::delete('/forums/{forumId}/announcements/{id}', [ForumAnnouncementController::class, 'destroy'])->permission(Permission::FORUM_ANNOUNCEMENT_DELETE());
+    Route::post('/forums/{forumId}/announcements', [ForumAnnouncementController::class, 'store']);
+    Route::post('/forums/{forumId}/announcements/{id}', [ForumAnnouncementController::class, 'update']);
+    Route::delete('/forums/{forumId}/announcements/{id}', [ForumAnnouncementController::class, 'destroy']);
 
     Route::get('/forums/{forumId}/groups', [ForumGroupController::class, 'index'])->permission(Permission::FORUM_GROUP_LIST());
     Route::post('/forums/{forumId}/groups', [ForumGroupController::class, 'store'])->permission(Permission::FORUM_GROUP_CREATE());

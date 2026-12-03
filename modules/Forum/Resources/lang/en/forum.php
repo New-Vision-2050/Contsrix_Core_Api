@@ -2,6 +2,7 @@
 
 return [
     'only_admins' => 'Only admins and super admins can perform this action.',
+    'announcements_forbidden' => 'Only this forum\'s admin can publish or delete announcements.',
     'not_member' => 'You are not a member of this group.',
     'cannot_send' => 'You are not allowed to send messages in this group.',
     'type_not_allowed' => 'This message type is not allowed in this group.',

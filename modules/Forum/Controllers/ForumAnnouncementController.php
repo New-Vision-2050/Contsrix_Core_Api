@@ -9,7 +9,7 @@ use BasePackage\Shared\Presenters\Json;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Forum\Models\Forum;
-use Modules\RoleAndPermission\Enums\Permission;
+use Modules\Forum\Models\ForumAnnouncement;
 use Modules\Forum\Presenters\ForumPresenter;
 use Modules\Forum\Requests\PublishForumAnnouncementRequest;
 use Modules\Forum\Services\ForumAccessService;
@@ -25,13 +25,12 @@ class ForumAnnouncementController extends Controller
     public function index(Request $request): JsonResponse
     {
         $forum = $this->forum($request, false);
-        $manager = $forum !== null && (
-            $this->access->allows($request->user(), Permission::FORUM_ANNOUNCEMENT_LIST())
-            || $this->access->canPublishAnnouncements($request->user(), $forum)
-            || $this->access->allows($request->user(), Permission::FORUM_ANNOUNCEMENT_DELETE())
-        );
+        $publishIds = $this->access->publishingForumIds($request->user());
+        $canPublish = $forum !== null
+            ? in_array((string) $forum->id, $publishIds, true)
+            : $publishIds !== [];
         $requested = $request->query('status');
-        $status = $manager
+        $status = $canPublish
             ? (is_string($requested) && $requested !== '' ? $requested : null)
             : 'published';
 
@@ -42,9 +41,15 @@ class ForumAnnouncementController extends Controller
             $forum?->id,
             $status,
             $request->query('search'),
+            $publishIds,
         );
 
-        $extra = ['unread_count' => $this->announcements->unreadCount($request->user(), $forum?->id)];
+        $extra = [
+            'unread_count' => $this->announcements->unreadCount($request->user(), $forum?->id),
+            'can_create' => $canPublish,
+            'can_publish_announcements' => $canPublish,
+            'can_delete_announcements' => $canPublish,
+        ];
         if ($forum !== null) {
             $extra['stats'] = $this->announcements->stats((string) $forum->id);
         }
@@ -58,15 +63,14 @@ class ForumAnnouncementController extends Controller
 
     public function store(PublishForumAnnouncementRequest $request): JsonResponse
     {
-        $forum = $this->forum($request, true);
-        $this->access->assertAllows($request->user(), Permission::FORUM_ANNOUNCEMENT_CREATE());
+        $forum = $this->forum($request, true) ?? $this->publishingForum($request);
 
         $announcement = $this->announcements->publish(
             $request->user(),
             $request->validated('title'),
             $request->validated('body'),
             $request->file('attachments', []) ?? [],
-            $forum?->id,
+            $forum->id,
             $request->validated()['status'] ?? 'published',
             $request->boolean('notify', true),
         );
@@ -77,11 +81,11 @@ class ForumAnnouncementController extends Controller
     public function update(PublishForumAnnouncementRequest $request, string $id): JsonResponse
     {
         $id = $this->resourceId($request, $id);
-        $forum = $this->forum($request, true);
-        $this->access->assertAllows($request->user(), Permission::FORUM_ANNOUNCEMENT_UPDATE());
+        $announcement = $this->announcements->find($id, $this->forum($request, false)?->id);
+        $this->access->assertCanPublish($request->user(), $this->announcementForum($announcement));
 
         $announcement = $this->announcements->update(
-            $this->announcements->find($id, $forum?->id),
+            $announcement,
             $request->user(),
             $request->safe()->only(['title', 'body', 'status', 'notify']),
             $request->file('attachments', []) ?? [],
@@ -93,10 +97,10 @@ class ForumAnnouncementController extends Controller
     public function destroy(Request $request, string $id): JsonResponse
     {
         $id = $this->resourceId($request, $id);
-        $forum = $this->forum($request, false);
-        $this->access->assertAllows($request->user(), Permission::FORUM_ANNOUNCEMENT_DELETE());
+        $announcement = $this->announcements->find($id, $this->forum($request, false)?->id);
+        $this->access->assertCanPublish($request->user(), $this->announcementForum($announcement));
 
-        $this->announcements->delete($this->announcements->find($id, $forum?->id), $request->user());
+        $this->announcements->delete($announcement, $request->user());
 
         return Json::deleted();
     }
@@ -134,6 +138,22 @@ class ForumAnnouncementController extends Controller
         } else {
             $this->access->assertCanOpen($request->user(), $forum);
         }
+
+        return $forum;
+    }
+
+    private function announcementForum(ForumAnnouncement $announcement): Forum
+    {
+        return Forum::query()->findOrFail($announcement->forum_id);
+    }
+
+    private function publishingForum(Request $request): Forum
+    {
+        $ids = $this->access->publishingForumIds($request->user());
+        abort_if($ids === [], 403, __('forum::forum.announcements_forbidden'));
+
+        $forum = Forum::query()->whereIn('id', $ids)->orderBy('created_at')->first();
+        abort_if($forum === null, 403, __('forum::forum.announcements_forbidden'));
 
         return $forum;
     }

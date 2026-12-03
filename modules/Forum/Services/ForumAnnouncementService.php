@@ -40,7 +40,10 @@ class ForumAnnouncementService
     /**
      * @return array{items: \Illuminate\Support\Collection<int, array<string, mixed>>, pagination: array<string, int>}
      */
-    public function paginate(User $user, int $page, int $perPage, ?string $forumId = null, ?string $status = null, ?string $search = null): array
+    /**
+     * @param array<int, string> $manageForumIds Forums whose announcements this user may edit or delete
+     */
+    public function paginate(User $user, int $page, int $perPage, ?string $forumId = null, ?string $status = null, ?string $search = null, array $manageForumIds = []): array
     {
         $paginator = $this->query($forumId, $status)
             ->with(['author', 'media'])
@@ -61,6 +64,7 @@ class ForumAnnouncementService
                 fn (ForumAnnouncement $a) => ForumPresenter::announcement(
                     $a,
                     in_array($a->id, $readIds, true) || (string) $a->created_by === (string) $user->id,
+                    in_array((string) $a->forum_id, $manageForumIds, true),
                 )
             ),
             'pagination' => self::pagination($paginator),
