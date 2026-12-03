@@ -58,7 +58,7 @@ class ForumController extends Controller
 
         return Json::item([
             'is_forum_admin' => $this->access->isForumAdmin($user),
-            'can_publish_announcements' => $this->access->allows($user, Permission::FORUM_ANNOUNCEMENT_CREATE()),
+            'can_publish_announcements' => $this->access->publishingForumIds($user) !== [],
             'can_create_groups' => $this->access->allows($user, Permission::FORUM_GROUP_CREATE()),
             'groups' => $this->groups->listFor($user)->pluck('access')->values()->all(),
         ]);

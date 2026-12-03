@@ -108,7 +108,7 @@ class ForumCatalogController extends Controller
                 'logo_url' => $forum->getFirstMedia(Forum::LOGO_COLLECTION)?->getFullUrl() ?: null,
             ],
             'is_forum_admin' => $this->access->isForumManager($user, (string) $forum->id),
-            'capabilities' => $this->access->capabilities($user),
+            'capabilities' => $this->forumCapabilities($user, $forum),
             'announcements' => [
                 'unread_count' => $this->announcements->unreadCount($user, (string) $forum->id),
                 'latest' => $latest ? ForumPresenter::announcement($latest) : null,
@@ -125,9 +125,10 @@ class ForumCatalogController extends Controller
 
         return Json::item([
             'is_forum_admin' => $this->access->isForumAdmin($user),
-            'can_publish_announcements' => $this->access->allows($user, Permission::FORUM_ANNOUNCEMENT_CREATE()),
+            'can_publish_announcements' => $this->access->canPublishAnnouncements($user, $forum),
+            'can_delete_announcements' => $this->access->canDeleteAnnouncements($user, $forum),
             'can_create_groups' => $this->access->allows($user, Permission::FORUM_GROUP_CREATE()),
-            'capabilities' => $this->access->capabilities($user),
+            'capabilities' => $this->forumCapabilities($user, $forum),
             'groups' => $this->groups->listFor($user, 'all', null, (string) $forum->id, null, true)->pluck('access')->values()->all(),
         ]);
     }
@@ -215,6 +216,19 @@ class ForumCatalogController extends Controller
             $paginator->getCollection()->map(fn (ForumActivityLog $log) => ForumPresenter::activity($log))->all(),
             paginationSettings: ForumAnnouncementService::pagination($paginator),
         );
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    private function forumCapabilities(User $user, Forum $forum): array
+    {
+        $canPublish = $this->access->canPublishAnnouncements($user, $forum);
+
+        return array_merge($this->access->capabilities($user), [
+            'can_publish_announcements' => $canPublish,
+            'can_delete_announcements' => $canPublish,
+        ]);
     }
 
     private function managed(Request $request, string $forumId): Forum
