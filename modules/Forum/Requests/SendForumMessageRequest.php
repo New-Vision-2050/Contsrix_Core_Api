@@ -21,6 +21,12 @@ class SendForumMessageRequest extends FormRequest
         if ($seconds !== null) {
             $this->merge(['duration_seconds' => $seconds]);
         }
+
+        $mentions = $this->input('mentions');
+        if (is_string($mentions)) {
+            $decoded = json_decode($mentions, true);
+            $this->merge(['mentions' => is_array($decoded) ? $decoded : []]);
+        }
     }
 
     public function rules(): array
@@ -43,7 +49,20 @@ class SendForumMessageRequest extends FormRequest
             },
             'duration_seconds' => ['nullable', 'integer', 'min:0', 'max:3600'],
             'reply_to_id' => ['nullable', 'uuid'],
+            'mentions' => ['sometimes', 'array'],
+            'mentions.*' => ['uuid'],
         ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function mentionIds(): array
+    {
+        return array_values(array_filter(
+            $this->validated('mentions') ?? [],
+            fn ($id) => is_string($id) && $id !== '',
+        ));
     }
 
     public function messageType(): ForumMessageType
