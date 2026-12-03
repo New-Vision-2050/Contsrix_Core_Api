@@ -89,7 +89,7 @@ First screen. One row per forum the user can open.
 }
 ```
 
-`unread_count` is announcements the user has not read **plus** unread messages in their groups, inside this forum. `last_message` is the newest preview across their groups, or `null`.
+`unread_count` is unread messages in the user's groups inside this forum. It does not include announcements. Announcement unread is `announcements.unread_count` on the forum overview. `last_message` is the newest preview across their groups, or `null`.
 
 Sort: most recent `last_message.created_at` first. Forums with no messages follow, by `name`.
 
@@ -411,7 +411,7 @@ Event names are used **as is**, with a leading dot: `.listen('.forum.message.cre
 
 `forum.membership.changed` → `{ "forum_id", "group_id", "change": "joined|removed|updated|group_deleted" }`. Refetch `GET /forums/{forumId}/overview` (or the open group). On `removed` or `group_deleted`, close the chat and unsubscribe from `forum.group.{groupId}`.
 
-`forum.announcement.published` → `{ "forum_id", "announcement": { } }`. Increment the forum and the announcements `unread_count`. Prepend the item if that screen is open.
+`forum.announcement.published` → `{ "forum_id", "announcement": { } }`. Increment the announcements `unread_count` only. Do not add it to the forum row badge. Prepend the item if that screen is open.
 
 `forum.list.changed` → `{ "forum_id", "change": "published|updated|archived|access_changed" }`. Refetch `GET /forums`. On `archived` or `access_changed`, if that forum (or a chat inside it) is on screen, leave it and unsubscribe from its announcements channel.
 
