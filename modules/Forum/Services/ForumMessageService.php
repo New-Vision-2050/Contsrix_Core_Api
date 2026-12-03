@@ -7,10 +7,12 @@ namespace Modules\Forum\Services;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Modules\Forum\Enums\ForumMessageType;
 use Modules\Forum\Events\ForumGroupActivity;
 use Modules\Forum\Events\ForumMessageCreated;
 use Modules\Forum\Events\ForumMessageDeleted;
+use Modules\Forum\Events\ForumMessageUpdated;
 use Modules\Forum\Models\ForumGroup;
 use Modules\Forum\Models\ForumGroupMember;
 use Modules\Forum\Models\ForumMessage;
@@ -33,7 +35,7 @@ class ForumMessageService
     {
         $query = ForumMessage::query()
             ->where('group_id', $group->id)
-            ->with(['sender', 'media', 'group:id,forum_id'])
+            ->with(['sender', 'media', 'group:id,forum_id', 'replyTo.sender'])
             ->orderByDesc('created_at')
             ->orderByDesc('id');
 
@@ -65,6 +67,7 @@ class ForumMessageService
         ?string $body,
         ?UploadedFile $attachment,
         ?int $durationSeconds,
+        ?string $replyToId = null,
     ): ForumMessage {
         $member = $this->access->membership($group, $user);
 
@@ -75,9 +78,12 @@ class ForumMessageService
             __('forum::forum.type_not_allowed'),
         );
 
+        $reply = $this->replyTarget($group, $replyToId);
+
         $message = ForumMessage::query()->create([
             'group_id' => $group->id,
             'sender_id' => $user->id,
+            'reply_to_id' => $reply?->id,
             'type' => $type->value,
             'body' => $body,
             'duration_seconds' => $type === ForumMessageType::VOICE ? $durationSeconds : null,
@@ -95,6 +101,7 @@ class ForumMessageService
 
         $message->setRelation('sender', $user);
         $message->setRelation('group', $group);
+        $message->setRelation('replyTo', $reply);
         $message->load('media');
 
         if ($member !== null) {
@@ -106,7 +113,25 @@ class ForumMessageService
         return $message;
     }
 
-    public function delete(ForumMessage $message, User $user, bool $asModerator = false): void
+    public function edit(ForumMessage $message, User $user, string $body): ForumMessage
+    {
+        abort_unless(
+            (string) $message->sender_id === (string) $user->id
+                && $message->deleted_at === null
+                && $message->type === ForumMessageType::TEXT,
+            403,
+            __('forum::forum.cannot_edit'),
+        );
+
+        $message->update([
+            'body' => $body,
+            'edited_at' => now(),
+        ]);
+
+        return $this->broadcastUpdate($message);
+    }
+
+    public function delete(ForumMessage $message, User $user, bool $asModerator = false): ForumMessage
     {
         $group = $message->relationLoaded('group') ? $message->group : $message->group()->first();
         $allowed = $asModerator
@@ -116,14 +141,66 @@ class ForumMessageService
 
         abort_unless($allowed, 403, __('forum::forum.only_admins'));
 
-        $groupId = (string) $message->group_id;
-        $messageId = (string) $message->id;
-        $forumId = $group?->forum_id;
+        if ($message->deleted_at !== null) {
+            return $this->presentable($message);
+        }
 
         $message->clearMediaCollection(ForumMessage::ATTACHMENT_COLLECTION);
-        $message->delete();
+        $message->update([
+            'body' => null,
+            'deleted_at' => now(),
+        ]);
 
-        event(new ForumMessageDeleted($groupId, $messageId, $forumId !== null ? (string) $forumId : null));
+        $message = $this->broadcastUpdate($message);
+        $payload = ForumPresenter::message($message);
+
+        event(new ForumMessageDeleted(
+            (string) $message->group_id,
+            (string) $message->id,
+            $message->group?->forum_id !== null ? (string) $message->group->forum_id : null,
+            $payload,
+        ));
+
+        return $message;
+    }
+
+    private function replyTarget(ForumGroup $group, ?string $replyToId): ?ForumMessage
+    {
+        if ($replyToId === null || $replyToId === '') {
+            return null;
+        }
+
+        $reply = ForumMessage::query()
+            ->where('group_id', $group->id)
+            ->with('sender')
+            ->find($replyToId);
+
+        if ($reply === null) {
+            throw ValidationException::withMessages([
+                'reply_to_id' => [__('forum::forum.reply_missing')],
+            ]);
+        }
+
+        return $reply;
+    }
+
+    private function broadcastUpdate(ForumMessage $message): ForumMessage
+    {
+        $message = $this->presentable($message);
+        $forumId = $message->group?->forum_id;
+
+        event(new ForumMessageUpdated(
+            (string) $message->group_id,
+            ForumPresenter::message($message),
+            $forumId !== null ? (string) $forumId : null,
+        ));
+
+        return $message;
+    }
+
+    private function presentable(ForumMessage $message): ForumMessage
+    {
+        return $message->load(['sender', 'media', 'group:id,forum_id', 'replyTo.sender']);
     }
 
     private function publish(ForumGroup $group, ForumMessage $message, User $sender): void

@@ -29,15 +29,20 @@ class ForumMessage extends Model implements HasMedia
         'company_id',
         'group_id',
         'sender_id',
+        'reply_to_id',
         'type',
         'body',
         'duration_seconds',
+        'edited_at',
+        'deleted_at',
     ];
 
     protected $casts = [
         'id' => 'string',
         'type' => ForumMessageType::class,
         'duration_seconds' => 'integer',
+        'edited_at' => 'datetime',
+        'deleted_at' => 'datetime',
     ];
 
     public function group(): BelongsTo
@@ -48,5 +53,10 @@ class ForumMessage extends Model implements HasMedia
     public function sender(): BelongsTo
     {
         return $this->belongsTo(User::class, 'sender_id');
+    }
+
+    public function replyTo(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'reply_to_id');
     }
 }

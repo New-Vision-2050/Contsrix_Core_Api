@@ -13,6 +13,7 @@ use Modules\Forum\Models\ForumMessage;
 use Modules\Forum\Presenters\ForumPresenter;
 use Modules\Forum\Requests\FileForumReportRequest;
 use Modules\Forum\Requests\SendForumMessageRequest;
+use Modules\Forum\Requests\UpdateForumMessageRequest;
 use Modules\Forum\Services\ForumAccessService;
 use Modules\Forum\Services\ForumGroupService;
 use Modules\Forum\Services\ForumMessageService;
@@ -55,9 +56,24 @@ class ForumMessageController extends Controller
             $request->validated('body'),
             $request->file('attachment'),
             $request->durationSeconds(),
+            $request->validated('reply_to_id'),
         );
 
         return Json::created(ForumPresenter::message($message));
+    }
+
+    public function update(UpdateForumMessageRequest $request, string $groupId, string $messageId): JsonResponse
+    {
+        $groupId = $this->groupId($request, $groupId);
+        $messageId = $this->messageId($request, $messageId);
+        $group = $this->groups->find($groupId, $this->forumId($request));
+        $this->access->assertCanView($group, $request->user());
+
+        $message = ForumMessage::query()->where('group_id', $group->id)->findOrFail($messageId);
+        $message->setRelation('group', $group);
+        $message = $this->messages->edit($message, $request->user(), $request->validated('body'));
+
+        return Json::item(ForumPresenter::message($message));
     }
 
     public function destroy(Request $request, string $groupId, string $messageId): JsonResponse
@@ -69,9 +85,9 @@ class ForumMessageController extends Controller
 
         $message = ForumMessage::query()->where('group_id', $group->id)->findOrFail($messageId);
         $message->setRelation('group', $group);
-        $this->messages->delete($message, $request->user());
+        $message = $this->messages->delete($message, $request->user());
 
-        return Json::deleted();
+        return Json::item(ForumPresenter::message($message));
     }
 
     public function report(FileForumReportRequest $request, string $groupId, string $messageId): JsonResponse

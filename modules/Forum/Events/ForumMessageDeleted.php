@@ -13,10 +13,14 @@ class ForumMessageDeleted implements ShouldBroadcast
 {
     use Dispatchable, InteractsWithSockets;
 
+    /**
+     * @param array<string, mixed>|null $message Tombstone payload. Clients replace the bubble with it.
+     */
     public function __construct(
         public string $groupId,
         public string $messageId,
         public ?string $forumId = null,
+        public ?array $message = null,
     ) {}
 
     public function broadcastOn(): array
@@ -35,6 +39,7 @@ class ForumMessageDeleted implements ShouldBroadcast
             'forum_id' => $this->forumId,
             'group_id' => $this->groupId,
             'message_id' => $this->messageId,
+            'message' => $this->message,
         ];
     }
 }

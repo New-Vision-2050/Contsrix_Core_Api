@@ -42,6 +42,7 @@ class SendForumMessageRequest extends FormRequest
                 default => ['prohibited'],
             },
             'duration_seconds' => ['nullable', 'integer', 'min:0', 'max:3600'],
+            'reply_to_id' => ['nullable', 'uuid'],
         ];
     }
 
