@@ -13,19 +13,20 @@ class SendForumMessageRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $duration = $this->input('duration_seconds');
-        if (! is_string($duration) || ! str_contains($duration, ':')) {
-            return;
-        }
-
-        $seconds = self::labelToSeconds(trim($duration));
-        if ($seconds !== null) {
-            $this->merge(['duration_seconds' => $seconds]);
+        if (is_string($duration) && str_contains($duration, ':')) {
+            $seconds = self::labelToSeconds(trim($duration));
+            if ($seconds !== null) {
+                $this->merge(['duration_seconds' => $seconds]);
+            }
         }
 
         $mentions = $this->input('mentions');
         if (is_string($mentions)) {
             $decoded = json_decode($mentions, true);
-            $this->merge(['mentions' => is_array($decoded) ? $decoded : []]);
+            if (! is_array($decoded)) {
+                $decoded = $mentions === '' ? [] : [$mentions];
+            }
+            $this->merge(['mentions' => array_values($decoded)]);
         }
     }
 
