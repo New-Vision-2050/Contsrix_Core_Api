@@ -32,6 +32,7 @@ class ForumMessageController extends Controller
         $groupId = $this->groupId($request, $groupId);
         $group = $this->groups->find($groupId, $this->forumId($request));
         $this->access->assertCanView($group, $request->user());
+        $this->groups->markRead($group, $request->user());
 
         $limit = max(1, min((int) $request->query('limit', 30), 100));
         $result = $this->messages->list($group, $request->query('before_id'), $limit);

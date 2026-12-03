@@ -63,8 +63,15 @@ class ForumGroupController extends Controller
     public function show(Request $request, string $id): JsonResponse
     {
         $id = $this->groupId($request, $id);
+        $group = $this->groups->find($id, $this->forumId($request));
+        $user = $request->user();
+        $member = $this->access->membership($group, $user);
 
-        return Json::item($this->present($request->user(), $this->groups->find($id, $this->forumId($request))));
+        if ($this->access->canView($group, $user, $member)) {
+            $this->groups->markRead($group, $user);
+        }
+
+        return Json::item($this->present($user, $group));
     }
 
     public function store(SaveForumGroupRequest $request): JsonResponse
