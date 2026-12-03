@@ -547,25 +547,9 @@ class ForumCatalogService
             ->selectRaw('g.forum_id, count(*) as total')
             ->pluck('total', 'forum_id');
 
-        $announcements = DB::table('forum_announcements as a')
-            ->whereIn('a.forum_id', $forumIds)
-            ->where('a.status', 'published')
-            ->where(function ($q) use ($userId) {
-                $q->whereNull('a.created_by')->orWhere('a.created_by', '!=', $userId);
-            })
-            ->whereNotExists(function ($q) use ($userId) {
-                $q->select(DB::raw(1))
-                    ->from('forum_announcement_reads as r')
-                    ->whereColumn('r.announcement_id', 'a.id')
-                    ->where('r.user_id', $userId);
-            })
-            ->groupBy('a.forum_id')
-            ->selectRaw('a.forum_id, count(*) as total')
-            ->pluck('total', 'forum_id');
-
         $out = [];
         foreach ($forumIds as $id) {
-            $out[(string) $id] = (int) ($messages[$id] ?? 0) + (int) ($announcements[$id] ?? 0);
+            $out[(string) $id] = (int) ($messages[$id] ?? 0);
         }
 
         return $out;
