@@ -12,12 +12,7 @@ use Modules\Forum\Controllers\ForumReportController;
 Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\InitializeTenancyByRequestData::class]], function () {
     Route::get('/overview', [ForumController::class, 'overview']);
     Route::get('/access', [ForumController::class, 'access']);
-    Route::get('/employees', [ForumController::class, 'employees'])->permission(
-        Permission::FORUM_CREATE(),
-        Permission::FORUM_GROUP_CREATE(),
-        Permission::FORUM_MEMBER_UPDATE(),
-        Permission::FORUM_ADMIN_UPDATE(),
-    );
+    Route::get('/employees', [ForumController::class, 'employees']);
     Route::post('/broadcasting/auth', [ForumController::class, 'broadcastingAuth']);
 
     Route::get('/announcements', [ForumAnnouncementController::class, 'index']);
@@ -49,17 +44,14 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::get('/forums/{forumId}/access', [ForumCatalogController::class, 'access']);
     Route::get('/forums/{forumId}/admins', [ForumCatalogController::class, 'admins'])->permission(Permission::FORUM_ADMIN_LIST());
     Route::put('/forums/{forumId}/admins', [ForumCatalogController::class, 'syncAdmins'])->permission(Permission::FORUM_ADMIN_UPDATE());
-    Route::get('/forums/{forumId}/members', [ForumCatalogController::class, 'members'])->permission(
-        Permission::FORUM_MEMBER_LIST(),
-        Permission::FORUM_MEMBER_UPDATE(),
-    );
-    Route::put('/forums/{forumId}/members', [ForumCatalogController::class, 'syncMembers'])->permission(Permission::FORUM_MEMBER_UPDATE());
-    Route::post('/forums/{forumId}/members', [ForumCatalogController::class, 'addMembers'])->permission(Permission::FORUM_MEMBER_UPDATE());
-    Route::delete('/forums/{forumId}/members/{userId}', [ForumCatalogController::class, 'removeMember'])->permission(Permission::FORUM_MEMBER_UPDATE());
-    Route::put('/forums/{forumId}/members/{userId}/groups', [ForumCatalogController::class, 'distribute'])->permission(Permission::FORUM_MEMBER_UPDATE());
+    Route::get('/forums/{forumId}/members', [ForumCatalogController::class, 'members']);
+    Route::put('/forums/{forumId}/members', [ForumCatalogController::class, 'syncMembers']);
+    Route::post('/forums/{forumId}/members', [ForumCatalogController::class, 'addMembers']);
+    Route::delete('/forums/{forumId}/members/{userId}', [ForumCatalogController::class, 'removeMember']);
+    Route::put('/forums/{forumId}/members/{userId}/groups', [ForumCatalogController::class, 'distribute']);
     Route::get('/forums/{forumId}/activity', [ForumCatalogController::class, 'activity'])->permission(Permission::FORUM_ACTIVITY_LIST());
-    Route::get('/forums/{forumId}/reports', [ForumReportController::class, 'index'])->permission(Permission::FORUM_REPORT_LIST());
-    Route::post('/forums/{forumId}/reports/{reportId}/resolve', [ForumReportController::class, 'resolve'])->permission(Permission::FORUM_REPORT_UPDATE());
+    Route::get('/forums/{forumId}/reports', [ForumReportController::class, 'index']);
+    Route::post('/forums/{forumId}/reports/{reportId}/resolve', [ForumReportController::class, 'resolve']);
 
     Route::get('/forums/{forumId}/announcements', [ForumAnnouncementController::class, 'index']);
     Route::post('/forums/{forumId}/announcements/read', [ForumAnnouncementController::class, 'markRead']);
@@ -67,21 +59,18 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::post('/forums/{forumId}/announcements/{id}', [ForumAnnouncementController::class, 'update']);
     Route::delete('/forums/{forumId}/announcements/{id}', [ForumAnnouncementController::class, 'destroy']);
 
-    Route::get('/forums/{forumId}/groups', [ForumGroupController::class, 'index'])->permission(Permission::FORUM_GROUP_LIST());
-    Route::post('/forums/{forumId}/groups', [ForumGroupController::class, 'store'])->permission(Permission::FORUM_GROUP_CREATE());
-    Route::get('/forums/{forumId}/groups/{id}', [ForumGroupController::class, 'show'])->permission(Permission::FORUM_GROUP_VIEW());
-    Route::post('/forums/{forumId}/groups/{id}', [ForumGroupController::class, 'update'])->permission(Permission::FORUM_GROUP_UPDATE());
-    Route::put('/forums/{forumId}/groups/{id}', [ForumGroupController::class, 'update'])->permission(Permission::FORUM_GROUP_UPDATE());
+    Route::get('/forums/{forumId}/groups', [ForumGroupController::class, 'index']);
+    Route::post('/forums/{forumId}/groups', [ForumGroupController::class, 'store']);
+    Route::get('/forums/{forumId}/groups/{id}', [ForumGroupController::class, 'show']);
+    Route::post('/forums/{forumId}/groups/{id}', [ForumGroupController::class, 'update']);
+    Route::put('/forums/{forumId}/groups/{id}', [ForumGroupController::class, 'update']);
     Route::delete('/forums/{forumId}/groups/{id}', [ForumGroupController::class, 'destroy'])->permission(Permission::FORUM_GROUP_DELETE());
     Route::post('/forums/{forumId}/groups/{id}/archive', [ForumGroupController::class, 'archive'])->permission(Permission::FORUM_GROUP_ARCHIVE());
     Route::post('/forums/{forumId}/groups/{id}/restore', [ForumGroupController::class, 'restore'])->permission(Permission::FORUM_GROUP_RESTORE());
     Route::get('/forums/{forumId}/groups/{id}/access', [ForumGroupController::class, 'access']);
-    Route::get('/forums/{forumId}/groups/{id}/members', [ForumGroupController::class, 'members'])->permission(
-        Permission::FORUM_MEMBER_LIST(),
-        Permission::FORUM_MEMBER_UPDATE(),
-    );
-    Route::put('/forums/{forumId}/groups/{id}/members', [ForumGroupController::class, 'syncMembers'])->permission(Permission::FORUM_MEMBER_UPDATE());
-    Route::put('/forums/{forumId}/groups/{id}/send-settings', [ForumGroupController::class, 'updateSendSettings'])->permission(Permission::FORUM_GROUP_UPDATE());
+    Route::get('/forums/{forumId}/groups/{id}/members', [ForumGroupController::class, 'members']);
+    Route::put('/forums/{forumId}/groups/{id}/members', [ForumGroupController::class, 'syncMembers']);
+    Route::put('/forums/{forumId}/groups/{id}/send-settings', [ForumGroupController::class, 'updateSendSettings']);
     Route::post('/forums/{forumId}/groups/{id}/read', [ForumGroupController::class, 'markRead']);
     Route::get('/forums/{forumId}/groups/{groupId}/mentions', [ForumGroupController::class, 'mentions']);
 

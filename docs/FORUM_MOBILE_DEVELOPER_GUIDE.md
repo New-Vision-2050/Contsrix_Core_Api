@@ -61,7 +61,9 @@ Lists use `SUCCESS_WITH_LIST_PAYLOAD_OBJECTS` and `payload` is an array, plus `p
 | | Mobile |
 |--|--------|
 | Employee | Reads announcements. Reads groups they belong to. Sends when the group allows it. Can report a message. |
-| User with a forum permission | Same chat access, plus the button whose flag in `capabilities` is true. |
+| User with a forum permission | Same chat access, plus the button whose flag in `capabilities` is true. That permission is the dashboard role and applies to every forum. |
+| Forum admin | Assigned on one forum (`forum_admins`), with no dashboard permission. `is_forum_admin` is true for that forum. Flags follow `can_manage_groups` and `can_publish_announcements`. |
+| Group admin | `role: admin` on one group. `access.can_manage` is true on that group only: edit the group, its members, and its send settings. |
 
 ---
 
@@ -78,6 +80,7 @@ First screen. One row per forum the user can open.
   "visibility": "company",
   "unread_count": 4,
   "groups_count": 6,
+  "is_forum_admin": false,
   "last_message": {
     "group_id": "uuid",
     "group_name": "مهندسو المواقع",
@@ -158,10 +161,10 @@ Employee search for every picker: `GET /employees?search=` → `[ { "id", "name"
 | Button | Flag | Request |
 |--------|------|---------|
 | إضافة أعضاء للمنتدى | `can_manage_members` | `PUT /forums/{forumId}/members` |
-| إضافة أعضاء لمجموعة | `can_manage_members` | `PUT /forums/{forumId}/groups/{groupId}/members` |
+| إضافة أعضاء لمجموعة | `access.can_manage` on that group | `PUT /forums/{forumId}/groups/{groupId}/members` |
 | تعيين أدمنز | `can_manage_admins` | `PUT /forums/{forumId}/admins` |
 | إنشاء مجموعة | `can_create_groups` | `POST /forums/{forumId}/groups` |
-| تعديل مجموعة / صلاحيات الإرسال | `can_update_groups` | `POST /forums/{forumId}/groups/{groupId}` and `PUT .../send-settings` |
+| تعديل مجموعة / صلاحيات الإرسال | `access.can_manage` on that group | `POST /forums/{forumId}/groups/{groupId}` and `PUT .../send-settings` |
 | أرشفة / استعادة مجموعة | `can_archive_groups` / `can_restore_groups` | `POST .../groups/{groupId}/archive` or `.../restore` |
 | حذف مجموعة | `can_delete_groups` | `DELETE /forums/{forumId}/groups/{groupId}` |
 | تعديل المنتدى | `can_update` | `POST /forums/{forumId}` |
@@ -236,14 +239,14 @@ These flags already on the payload are the role permissions. Compare them as boo
 | Attribute | Where | True when the role has |
 |-----------|--------|------------------------|
 | `capabilities.can_create` | `GET /forums`, overview, access | `FORUM_CREATE` |
-| `capabilities.can_manage_members` | same | `FORUM_MEMBER_UPDATE` — إضافة أعضاء للمنتدى أو لمجموعة |
-| `capabilities.can_create_groups` | same | `FORUM_GROUP_CREATE` |
-| `capabilities.can_update_groups` | same | `FORUM_GROUP_UPDATE` |
-| `capabilities.can_manage_admins` | same | `FORUM_ADMIN_UPDATE` |
-| `capabilities.can_publish_announcements` | same | `FORUM_ANNOUNCEMENT_CREATE` |
-| `capabilities.can_review_reports` | same | `FORUM_REPORT_UPDATE` |
-| `is_forum_admin` | overview and access | any forum management permission |
-| `access.can_manage` | each group | `FORUM_GROUP_UPDATE` |
+| `capabilities.can_manage_members` | same | dashboard `FORUM_MEMBER_UPDATE`, or this forum's admin with `can_manage_groups`. Adding members to one group uses `access.can_manage` |
+| `capabilities.can_create_groups` | same | dashboard `FORUM_GROUP_CREATE`, or this forum's admin with `can_manage_groups` |
+| `capabilities.can_update_groups` | same | dashboard `FORUM_GROUP_UPDATE`, this forum's admin with `can_manage_groups`, or a group admin in this forum |
+| `capabilities.can_manage_admins` | same | `FORUM_ADMIN_UPDATE` (dashboard, every forum) |
+| `capabilities.can_publish_announcements` | same | this forum's admin with `can_publish_announcements` |
+| `capabilities.can_review_reports` | same | dashboard `FORUM_REPORT_UPDATE`, or this forum's admin |
+| `is_forum_admin` | list row, overview, and access | assigned admin of this forum, or any dashboard forum permission |
+| `access.can_manage` | each group | group admin of that group, this forum's admin with `can_manage_groups`, or dashboard `FORUM_GROUP_UPDATE` |
 
 `can_update`, `can_archive`, `can_restore`, `can_delete_groups`, `can_archive_groups`, `can_restore_groups`, and `can_delete_announcements` are in the same `capabilities` object. The full map is in section 2.
 

@@ -78,7 +78,7 @@ class ForumGroupController extends Controller
     {
         $forum = $this->forum($request);
         $data = $request->groupData();
-        $this->access->assertAllows($request->user(), Permission::FORUM_GROUP_CREATE());
+        $this->access->assertCanCreateGroup($request->user(), $forum);
         if ($forum !== null) {
             $data['forum_id'] = $forum->id;
         }
@@ -96,8 +96,8 @@ class ForumGroupController extends Controller
     public function update(SaveForumGroupRequest $request, string $id): JsonResponse
     {
         $id = $this->groupId($request, $id);
-        $this->access->assertAllows($request->user(), Permission::FORUM_GROUP_UPDATE());
         $group = $this->groups->find($id, $this->forumId($request));
+        $this->access->assertCanEditGroup($request->user(), $group);
         $this->groups->update($group, $request->groupData(), $request->file('icon'), $request->user());
 
         if ($request->has('members')) {
@@ -173,9 +173,8 @@ class ForumGroupController extends Controller
     public function syncMembers(SyncForumMembersRequest $request, string $id): JsonResponse
     {
         $id = $this->groupId($request, $id);
-        $this->access->assertAllows($request->user(), Permission::FORUM_MEMBER_UPDATE());
-
         $group = $this->groups->find($id, $this->forumId($request));
+        $this->access->assertCanEditGroupMembers($request->user(), $group);
         $this->groups->syncMembers($group, $request->validated('members'), $request->user());
 
         return Json::item($this->present($request->user(), $this->groups->find($id, $this->forumId($request))));
@@ -184,9 +183,8 @@ class ForumGroupController extends Controller
     public function updateSendSettings(UpdateForumSendSettingsRequest $request, string $id): JsonResponse
     {
         $id = $this->groupId($request, $id);
-        $this->access->assertAllows($request->user(), Permission::FORUM_GROUP_UPDATE());
-
         $group = $this->groups->find($id, $this->forumId($request));
+        $this->access->assertCanEditGroup($request->user(), $group);
         $this->groups->updateSendSettings(
             $group,
             $request->safe()->only(['send_permission', 'allow_images', 'allow_voice', 'allow_files']),
@@ -225,7 +223,7 @@ class ForumGroupController extends Controller
 
         $data = ForumPresenter::group($group, $this->access->accessFor($group, $user, $member), $unread);
 
-        if ($this->access->isForumManager($user, (string) ($group->forum_id ?? '')) || $this->access->isForumAdmin($user)) {
+        if ($this->access->canEditGroup($user, $group, $member)) {
             $data['allowed_user_ids'] = $group->members()->where('can_send', true)->pluck('user_id')->all();
         }
 

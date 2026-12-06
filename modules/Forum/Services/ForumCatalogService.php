@@ -13,6 +13,7 @@ use Modules\Forum\Enums\ForumVisibility;
 use Modules\Forum\Events\ForumListChanged;
 use Modules\Forum\Events\ForumMembershipChanged;
 use Modules\Forum\Models\Forum;
+use Modules\Forum\Models\ForumAdmin;
 use Modules\Forum\Models\ForumGroupMember;
 use Modules\Forum\Models\ForumMember;
 use Modules\Forum\Presenters\ForumPresenter;
@@ -521,11 +522,20 @@ class ForumCatalogService
         $ids = $forums->pluck('id')->all();
         $previews = $this->previews((string) $user->id, $ids);
         $unread = $this->unreadByForum((string) $user->id, $ids);
+        $managedIds = array_fill_keys(
+            ForumAdmin::query()
+                ->where('user_id', $user->id)
+                ->pluck('forum_id')
+                ->map(fn ($id) => (string) $id)
+                ->all(),
+            true,
+        );
+        $companyAdmin = $this->access->isForumAdmin($user);
 
         $forums = $forums->sortByDesc(fn (Forum $forum) => $previews[(string) $forum->id]['created_at'] ?? $forum->created_at?->toISOString() ?? '')->values();
         $paged = $this->page($forums, $page, $perPage);
 
-        $paged['items'] = collect($paged['items'])->map(function (Forum $forum) use ($previews, $unread) {
+        $paged['items'] = collect($paged['items'])->map(function (Forum $forum) use ($previews, $unread, $managedIds, $companyAdmin) {
             $id = (string) $forum->id;
 
             return [
@@ -537,6 +547,7 @@ class ForumCatalogService
                 'unread_count' => $unread[$id] ?? 0,
                 'groups_count' => (int) ($forum->groups_count ?? 0),
                 'last_message' => $previews[$id] ?? null,
+                'is_forum_admin' => $companyAdmin || isset($managedIds[$id]),
             ];
         })->all();
         $paged['extra'] = $this->access->capabilities($user);

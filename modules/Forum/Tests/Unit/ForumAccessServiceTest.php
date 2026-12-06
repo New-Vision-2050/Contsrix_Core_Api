@@ -113,4 +113,13 @@ class ForumAccessServiceTest extends TestCase
         $this->assertFalse($access['can_manage']);
         $this->assertSame('member', $access['my_role']);
     }
+
+    public function test_group_admin_can_manage_without_company_permission(): void
+    {
+        $group = $this->group(ForumSendPermission::ALL_MEMBERS);
+        $access = $this->service->accessFor($group, $this->user(), $this->member(ForumMemberRole::ADMIN));
+
+        $this->assertSame('admin', $access['my_role']);
+        $this->assertTrue($access['can_manage']);
+    }
 }

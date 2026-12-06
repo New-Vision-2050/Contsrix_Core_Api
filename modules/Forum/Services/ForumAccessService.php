@@ -60,8 +60,8 @@ class ForumAccessService
     }
 
     /**
-     * Buttons the mobile app may show. Announcement flags stay false here
-     * because they depend on the forum admin record, not the company role.
+     * Company-role buttons. These stay false for someone who was only
+     * assigned admin of one forum or one group. Use capabilitiesFor() inside a forum.
      *
      * @return array<string, bool>
      */
@@ -85,12 +85,55 @@ class ForumAccessService
         ];
     }
 
+    /**
+     * Buttons inside one forum. A forum admin record turns on that forum's
+     * actions. A group admin can edit the groups they administer.
+     *
+     * @return array<string, bool>
+     */
+    public function capabilitiesFor(User $user, Forum $forum): array
+    {
+        $capabilities = $this->capabilities($user);
+        $admin = $this->adminRecord($user, (string) $forum->id);
+        $managesGroups = $admin !== null && (bool) $admin->can_manage_groups;
+
+        if ($managesGroups) {
+            $capabilities['can_manage_members'] = true;
+            $capabilities['can_create_groups'] = true;
+            $capabilities['can_update_groups'] = true;
+        } elseif ($this->adminsGroupIn($user, (string) $forum->id)) {
+            $capabilities['can_manage_members'] = true;
+            $capabilities['can_update_groups'] = true;
+        }
+
+        if ($admin !== null) {
+            $capabilities['can_review_reports'] = true;
+        }
+
+        $canPublish = $admin !== null && (bool) $admin->can_publish_announcements;
+        $capabilities['can_publish_announcements'] = $canPublish;
+        $capabilities['can_delete_announcements'] = $canPublish;
+
+        return $capabilities;
+    }
+
     public function canPickEmployees(User $user): bool
     {
-        return $this->allows($user, Permission::FORUM_CREATE())
+        if ($this->allows($user, Permission::FORUM_CREATE())
             || $this->allows($user, Permission::FORUM_GROUP_CREATE())
             || $this->allows($user, Permission::FORUM_MEMBER_UPDATE())
-            || $this->allows($user, Permission::FORUM_ADMIN_UPDATE());
+            || $this->allows($user, Permission::FORUM_ADMIN_UPDATE())) {
+            return true;
+        }
+
+        if (ForumAdmin::query()->where('user_id', $user->id)->where('can_manage_groups', true)->exists()) {
+            return true;
+        }
+
+        return ForumGroupMember::query()
+            ->where('user_id', $user->id)
+            ->where('role', ForumMemberRole::ADMIN->value)
+            ->exists();
     }
 
     public function adminRecord(User $user, string $forumId): ?ForumAdmin
@@ -99,7 +142,12 @@ class ForumAccessService
             return null;
         }
 
-        return ForumAdmin::query()
+        $key = (string) $user->id . '|' . $forumId;
+        if (array_key_exists($key, $this->adminRecords)) {
+            return $this->adminRecords[$key];
+        }
+
+        return $this->adminRecords[$key] = ForumAdmin::query()
             ->where('forum_id', $forumId)
             ->where('user_id', $user->id)
             ->first();
@@ -111,13 +159,69 @@ class ForumAccessService
             return false;
         }
 
-        return $this->isForumAdmin($user);
+        return $this->isForumAdmin($user) || $this->adminRecord($user, $forumId) !== null;
     }
 
     public function canManageGroups(User $user, Forum $forum): bool
     {
         return $this->allows($user, Permission::FORUM_GROUP_CREATE())
-            || $this->allows($user, Permission::FORUM_GROUP_UPDATE());
+            || $this->allows($user, Permission::FORUM_GROUP_UPDATE())
+            || $this->forumAdminManagesGroups($user, (string) $forum->id);
+    }
+
+    public function canCreateGroup(User $user, ?Forum $forum): bool
+    {
+        if ($this->allows($user, Permission::FORUM_GROUP_CREATE())) {
+            return true;
+        }
+
+        return $forum !== null && $this->forumAdminManagesGroups($user, (string) $forum->id);
+    }
+
+    public function canManageForumMembers(User $user, Forum $forum): bool
+    {
+        return $this->allows($user, Permission::FORUM_MEMBER_UPDATE())
+            || $this->forumAdminManagesGroups($user, (string) $forum->id);
+    }
+
+    public function canEditGroup(User $user, ForumGroup $group, ?ForumGroupMember $member = null): bool
+    {
+        if ($this->allows($user, Permission::FORUM_GROUP_UPDATE())) {
+            return true;
+        }
+
+        $member ??= $this->membership($group, $user);
+        if ($member?->role === ForumMemberRole::ADMIN) {
+            return true;
+        }
+
+        return $this->forumAdminManagesGroups($user, (string) ($group->forum_id ?? ''));
+    }
+
+    public function canEditGroupMembers(User $user, ForumGroup $group, ?ForumGroupMember $member = null): bool
+    {
+        return $this->allows($user, Permission::FORUM_MEMBER_UPDATE())
+            || $this->canEditGroup($user, $group, $member);
+    }
+
+    public function assertCanCreateGroup(User $user, ?Forum $forum): void
+    {
+        abort_unless($this->canCreateGroup($user, $forum), 403, __('forum::forum.only_admins'));
+    }
+
+    public function assertCanManageForumMembers(User $user, Forum $forum): void
+    {
+        abort_unless($this->canManageForumMembers($user, $forum), 403, __('forum::forum.only_admins'));
+    }
+
+    public function assertCanEditGroup(User $user, ForumGroup $group, ?ForumGroupMember $member = null): void
+    {
+        abort_unless($this->canEditGroup($user, $group, $member), 403, __('forum::forum.only_admins'));
+    }
+
+    public function assertCanEditGroupMembers(User $user, ForumGroup $group, ?ForumGroupMember $member = null): void
+    {
+        abort_unless($this->canEditGroupMembers($user, $group, $member), 403, __('forum::forum.only_admins'));
     }
 
     /**
@@ -150,10 +254,14 @@ class ForumAccessService
             ->all();
     }
 
-    public function canReviewReports(User $user): bool
+    public function canReviewReports(User $user, ?Forum $forum = null): bool
     {
-        return $this->allows($user, Permission::FORUM_REPORT_LIST())
-            || $this->allows($user, Permission::FORUM_REPORT_UPDATE());
+        if ($this->allows($user, Permission::FORUM_REPORT_LIST())
+            || $this->allows($user, Permission::FORUM_REPORT_UPDATE())) {
+            return true;
+        }
+
+        return $forum !== null && $this->adminRecord($user, (string) $forum->id) !== null;
     }
 
     public function assertCanManageGroups(User $user, Forum $forum): void
@@ -168,7 +276,7 @@ class ForumAccessService
 
     public function assertCanReview(User $user, Forum $forum): void
     {
-        abort_unless($this->canReviewReports($user), 403, __('forum::forum.only_admins'));
+        abort_unless($this->canReviewReports($user, $forum), 403, __('forum::forum.only_admins'));
     }
 
     public function canSeeForum(User $user, Forum $forum): bool
@@ -290,7 +398,7 @@ class ForumAccessService
             'can_read' => $this->canView($group, $user, $member),
             'can_send' => $this->canSend($group, $user, $member),
             'allowed_message_types' => $this->allowedTypes($group, $user, $member),
-            'can_manage' => $this->allows($user, Permission::FORUM_GROUP_UPDATE()),
+            'can_manage' => $this->canEditGroup($user, $group, $member),
         ];
     }
 
@@ -300,5 +408,40 @@ class ForumAccessService
         abort_unless($this->canView($group, $user, $member), 403, __('forum::forum.not_member'));
 
         return $member;
+    }
+
+    /** @var array<string, ForumAdmin|null> */
+    private array $adminRecords = [];
+
+    /** @var array<string, bool> */
+    private array $groupAdminForums = [];
+
+    private function forumAdminManagesGroups(User $user, string $forumId): bool
+    {
+        if ($forumId === '') {
+            return false;
+        }
+
+        $admin = $this->adminRecord($user, $forumId);
+
+        return $admin !== null && (bool) $admin->can_manage_groups;
+    }
+
+    private function adminsGroupIn(User $user, string $forumId): bool
+    {
+        if ($forumId === '') {
+            return false;
+        }
+
+        $key = (string) $user->id . '|' . $forumId;
+        if (array_key_exists($key, $this->groupAdminForums)) {
+            return $this->groupAdminForums[$key];
+        }
+
+        return $this->groupAdminForums[$key] = ForumGroupMember::query()
+            ->where('user_id', $user->id)
+            ->where('role', ForumMemberRole::ADMIN->value)
+            ->whereHas('group', fn ($query) => $query->where('forum_id', $forumId))
+            ->exists();
     }
 }
