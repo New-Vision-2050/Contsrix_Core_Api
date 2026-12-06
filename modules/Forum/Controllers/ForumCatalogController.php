@@ -108,7 +108,7 @@ class ForumCatalogController extends Controller
                 'logo_url' => $forum->getFirstMedia(Forum::LOGO_COLLECTION)?->getFullUrl() ?: null,
             ],
             'is_forum_admin' => $this->access->isForumManager($user, (string) $forum->id),
-            'capabilities' => $this->forumCapabilities($user, $forum),
+            'capabilities' => $this->access->capabilitiesFor($user, $forum),
             'announcements' => [
                 'unread_count' => $this->announcements->unreadCount($user, (string) $forum->id),
                 'latest' => $latest ? ForumPresenter::announcement($latest) : null,
@@ -124,11 +124,11 @@ class ForumCatalogController extends Controller
         $user = $request->user();
 
         return Json::item([
-            'is_forum_admin' => $this->access->isForumAdmin($user),
+            'is_forum_admin' => $this->access->isForumManager($user, (string) $forum->id),
             'can_publish_announcements' => $this->access->canPublishAnnouncements($user, $forum),
             'can_delete_announcements' => $this->access->canDeleteAnnouncements($user, $forum),
-            'can_create_groups' => $this->access->allows($user, Permission::FORUM_GROUP_CREATE()),
-            'capabilities' => $this->forumCapabilities($user, $forum),
+            'can_create_groups' => $this->access->canCreateGroup($user, $forum),
+            'capabilities' => $this->access->capabilitiesFor($user, $forum),
             'groups' => $this->groups->listFor($user, 'all', null, (string) $forum->id, null, true)->pluck('access')->values()->all(),
         ]);
     }
@@ -152,7 +152,8 @@ class ForumCatalogController extends Controller
 
     public function members(Request $request, string $forumId): JsonResponse
     {
-        $forum = $this->managed($request, $forumId);
+        $forum = $this->open($request, $forumId);
+        $this->access->assertCanManageForumMembers($request->user(), $forum);
         $result = $this->catalog->members(
             $forum,
             max(1, (int) $request->query('page', 1)),
@@ -166,7 +167,7 @@ class ForumCatalogController extends Controller
     public function syncMembers(SyncForumMemberIdsRequest $request, string $forumId): JsonResponse
     {
         $forum = $this->managed($request, $forumId);
-        $this->access->assertAllows($request->user(), Permission::FORUM_MEMBER_UPDATE());
+        $this->access->assertCanManageForumMembers($request->user(), $forum);
         $this->catalog->replaceMembers($forum, $request->validated('member_ids'), $request->user());
 
         return Json::item(['member_ids' => $forum->members()->pluck('user_id')->all()]);
@@ -175,7 +176,7 @@ class ForumCatalogController extends Controller
     public function addMembers(SyncForumMemberIdsRequest $request, string $forumId): JsonResponse
     {
         $forum = $this->managed($request, $forumId);
-        $this->access->assertAllows($request->user(), Permission::FORUM_MEMBER_UPDATE());
+        $this->access->assertCanManageForumMembers($request->user(), $forum);
         $this->catalog->addMembers($forum, $request->validated('member_ids'), $request->user());
 
         $adminIds = array_values(array_intersect(
@@ -192,7 +193,7 @@ class ForumCatalogController extends Controller
     public function removeMember(Request $request, string $forumId, string $userId): JsonResponse
     {
         $forum = $this->managed($request, $forumId);
-        $this->access->assertAllows($request->user(), Permission::FORUM_MEMBER_UPDATE());
+        $this->access->assertCanManageForumMembers($request->user(), $forum);
         $this->catalog->removeMember($forum, $userId, $request->user());
 
         return Json::deleted();
@@ -201,7 +202,7 @@ class ForumCatalogController extends Controller
     public function distribute(DistributeForumMemberRequest $request, string $forumId, string $userId): JsonResponse
     {
         $forum = $this->managed($request, $forumId);
-        $this->access->assertAllows($request->user(), Permission::FORUM_MEMBER_UPDATE());
+        $this->access->assertCanManageForumMembers($request->user(), $forum);
         $this->catalog->distribute($forum, $userId, $request->validated('groups'), $request->user());
 
         return Json::item(['user_id' => $userId]);
@@ -242,19 +243,6 @@ class ForumCatalogController extends Controller
             $paginator->getCollection()->map(fn (ForumActivityLog $log) => ForumPresenter::activity($log))->all(),
             paginationSettings: ForumAnnouncementService::pagination($paginator),
         );
-    }
-
-    /**
-     * @return array<string, bool>
-     */
-    private function forumCapabilities(User $user, Forum $forum): array
-    {
-        $canPublish = $this->access->canPublishAnnouncements($user, $forum);
-
-        return array_merge($this->access->capabilities($user), [
-            'can_publish_announcements' => $canPublish,
-            'can_delete_announcements' => $canPublish,
-        ]);
     }
 
     private function managed(Request $request, string $forumId): Forum
