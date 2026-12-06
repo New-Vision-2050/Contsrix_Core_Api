@@ -78,6 +78,6 @@ class ForumGroup extends Model implements HasMedia
 
     public function lastMessage(): HasOne
     {
-        return $this->hasOne(ForumMessage::class, 'group_id')->latestOfMany();
+        return $this->hasOne(ForumMessage::class, 'group_id')->latestOfMany('created_at');
     }
 }
