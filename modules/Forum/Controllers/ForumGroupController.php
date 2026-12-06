@@ -210,7 +210,11 @@ class ForumGroupController extends Controller
         $this->access->assertCanView($group, $request->user());
         $this->groups->markRead($group, $request->user());
 
-        return Json::item(['group_id' => $group->id, 'unread_count' => 0]);
+        return Json::item([
+            'group_id' => $group->id,
+            'unread_count' => 0,
+            'forum_unread_count' => $this->groups->forumUnreadCount((string) $request->user()->id, (string) ($group->forum_id ?? '')),
+        ]);
     }
 
     /**
