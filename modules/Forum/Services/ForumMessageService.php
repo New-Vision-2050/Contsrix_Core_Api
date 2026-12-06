@@ -24,6 +24,7 @@ class ForumMessageService
 {
     public function __construct(
         private ForumAccessService $access,
+        private ForumGroupService $groups,
         private ForumPushNotificationService $push,
         private FileUploadService $fileUploadService,
     ) {}
@@ -262,13 +263,21 @@ class ForumMessageService
             return;
         }
 
-        event(new ForumGroupActivity(
-            $recipientIds,
-            (string) $group->id,
-            ForumPresenter::lastMessage($message) ?? [],
-            (string) $group->forum_id,
-            $group->name,
-        ));
+        $lastMessage = ForumPresenter::lastMessage($message) ?? [];
+        $snapshot = $this->groups->unreadSnapshot((string) $group->id, (string) ($group->forum_id ?? ''), $recipientIds);
+
+        foreach ($recipientIds as $recipientId) {
+            $counts = $snapshot[$recipientId] ?? ['group' => 1, 'forum' => 1];
+            event(new ForumGroupActivity(
+                [$recipientId],
+                (string) $group->id,
+                $lastMessage,
+                (string) $group->forum_id,
+                $group->name,
+                $counts['group'],
+                $counts['forum'],
+            ));
+        }
 
         $this->push->notifyMessage($group, $message, $recipientIds);
     }

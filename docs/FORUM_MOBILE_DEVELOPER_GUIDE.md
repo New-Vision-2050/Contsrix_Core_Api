@@ -419,7 +419,7 @@ Event names are used **as is**, with a leading dot: `.listen('.forum.message.cre
 
 `forum.message.deleted` → `{ "forum_id", "group_id", "message_id", "message": { } }`. Same tombstone as `forum.message.updated`. Replace the bubble. Do not remove it.
 
-`forum.group.activity` → `{ "forum_id", "group_id", "last_message": { "id", "type", "preview", "sender", "created_at" } }`. Sent to every member except the sender. Update that group's preview. Add 1 to the group `unread_count` and to the forum `unread_count`, unless that chat is open — then call `POST /forums/{forumId}/groups/{id}/read`.
+`forum.group.activity` → `{ "forum_id", "group_id", "group_name", "last_message", "unread_count", "forum_unread_count" }`. Sent to every member except the sender. Replace that group's preview. Set the group badge to `unread_count` and the forum badge to `forum_unread_count`. Do not add 1 to the previous badge. If that chat is open, call `POST /forums/{forumId}/groups/{id}/read` and use `forum_unread_count` from the response.
 
 `forum.membership.changed` → `{ "forum_id", "group_id", "change": "joined|removed|updated|group_deleted" }`. Refetch `GET /forums/{forumId}/overview` (or the open group). On `removed` or `group_deleted`, close the chat and unsubscribe from `forum.group.{groupId}`.
 

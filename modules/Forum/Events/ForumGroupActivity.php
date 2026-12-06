@@ -27,6 +27,8 @@ class ForumGroupActivity implements ShouldBroadcast
         public array $lastMessage,
         public ?string $forumId = null,
         public ?string $groupName = null,
+        public int $unreadCount = 0,
+        public int $forumUnreadCount = 0,
     ) {}
 
     public function broadcastOn(): array
@@ -49,6 +51,8 @@ class ForumGroupActivity implements ShouldBroadcast
             'group_id' => $this->groupId,
             'group_name' => $this->groupName,
             'last_message' => $this->lastMessage,
+            'unread_count' => $this->unreadCount,
+            'forum_unread_count' => $this->forumUnreadCount,
         ];
     }
 }

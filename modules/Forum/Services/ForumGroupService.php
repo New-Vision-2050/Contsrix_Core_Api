@@ -125,6 +125,71 @@ class ForumGroupService
     }
 
     /**
+     * Unread messages in one group, and in its forum, for each user.
+     * The new message is already stored, so these numbers are the badge to show.
+     *
+     * @param array<int, string> $userIds
+     * @return array<string, array{group: int, forum: int}>
+     */
+    public function unreadSnapshot(string $groupId, ?string $forumId, array $userIds): array
+    {
+        $userIds = array_values(array_unique(array_filter($userIds, fn ($id) => $id !== '')));
+        if ($userIds === []) {
+            return [];
+        }
+
+        $unread = function () use ($userIds) {
+            return DB::table('forum_messages as m')
+                ->join('forum_group_members as gm', function ($join) use ($userIds) {
+                    $join->on('gm.group_id', '=', 'm.group_id')->whereIn('gm.user_id', $userIds);
+                })
+                ->whereNull('m.deleted_at')
+                ->whereColumn('m.sender_id', '!=', 'gm.user_id')
+                ->where(function ($query) {
+                    $query->whereNull('gm.last_read_at')->orWhereColumn('m.created_at', '>', 'gm.last_read_at');
+                });
+        };
+
+        $groupCounts = $groupId === ''
+            ? collect()
+            : $unread()
+                ->where('m.group_id', $groupId)
+                ->groupBy('gm.user_id')
+                ->selectRaw('gm.user_id, count(*) as total')
+                ->pluck('total', 'user_id');
+
+        $forumCounts = collect();
+        if ($forumId !== null && $forumId !== '') {
+            $forumCounts = $unread()
+                ->join('forum_groups as g', 'g.id', '=', 'm.group_id')
+                ->where('g.forum_id', $forumId)
+                ->where('g.status', ForumStatus::ACTIVE->value)
+                ->groupBy('gm.user_id')
+                ->selectRaw('gm.user_id, count(*) as total')
+                ->pluck('total', 'user_id');
+        }
+
+        $snapshot = [];
+        foreach ($userIds as $userId) {
+            $snapshot[$userId] = [
+                'group' => (int) ($groupCounts[$userId] ?? 0),
+                'forum' => (int) ($forumCounts[$userId] ?? 0),
+            ];
+        }
+
+        return $snapshot;
+    }
+
+    public function forumUnreadCount(string $userId, string $forumId): int
+    {
+        if ($forumId === '') {
+            return 0;
+        }
+
+        return $this->unreadSnapshot('', $forumId, [$userId])[$userId]['forum'] ?? 0;
+    }
+
+    /**
      * @param array<string, mixed> $data
      * @param array<int, array<string, mixed>> $members
      */
@@ -327,10 +392,16 @@ class ForumGroupService
 
     public function markRead(ForumGroup $group, User $user): void
     {
+        $latest = DB::table('forum_messages')->where('group_id', $group->id)->max('created_at');
+        $readAt = now();
+        if (is_string($latest) && $latest !== '' && $readAt->lt($latest)) {
+            $readAt = \Illuminate\Support\Carbon::parse($latest);
+        }
+
         ForumGroupMember::query()
             ->where('group_id', $group->id)
             ->where('user_id', $user->id)
-            ->update(['last_read_at' => now()]);
+            ->update(['last_read_at' => $readAt]);
     }
 
     /**

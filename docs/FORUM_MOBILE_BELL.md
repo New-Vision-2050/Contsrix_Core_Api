@@ -40,7 +40,7 @@
 
 | الحدث | الشارة |
 |---|---|
-| `forum.group.activity` | +1، إلا لو شات المجموعة دي مفتوح |
+| `forum.group.activity` | حط شارة المجموعة على `unread_count`، وشارة المنتدى على `forum_unread_count`. متزودش 1 على الرقم القديم |
 | `forum.announcement.published` | متزودش شارة المنتدى. زود عدّاد الإعلانات فقط، إلا لو شاشة إعلانات المنتدى ده مفتوحة |
 | `forum.list.changed` و `change` = `published` | اعمل `GET /forums` من جديد وخد المجموع |
 
@@ -72,7 +72,7 @@
 }
 ```
 
-العنوان: `group_name`. النص: `{sender.name}: {preview}`. الضغط يفتح المنتدى ثم شات المجموعة، وبعدها طلب الـ read، والشارة تنقص واحد.
+العنوان: `group_name`. النص: `{sender.name}: {preview}`. الضغط يفتح المنتدى ثم شات المجموعة، وبعدها طلب الـ read. الرد فيه `unread_count: 0` للمجموعة و `forum_unread_count` للمنتدى. حط الشارة على `forum_unread_count`. متسيبش الرقم القديم وتزود عليه: لو الشارة كانت ٨ والإشعارات اختفت من غير ما العداد يتصفر، الرسالة الجاية هتبان ٩.
 
 `forum.announcement.published`:
 
