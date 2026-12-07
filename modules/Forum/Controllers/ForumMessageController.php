@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Modules\Forum\Models\Forum;
 use Modules\Forum\Models\ForumMessage;
 use Modules\Forum\Presenters\ForumPresenter;
+use Modules\Forum\Requests\EmailForumMessagesRequest;
 use Modules\Forum\Requests\FileForumReportRequest;
 use Modules\Forum\Requests\SendForumMessageRequest;
 use Modules\Forum\Requests\UpdateForumMessageRequest;
@@ -54,13 +55,29 @@ class ForumMessageController extends Controller
             $request->user(),
             $request->messageType(),
             $request->validated('body'),
-            $request->file('attachment'),
+            $request->attachments(),
             $request->durationSeconds(),
             $request->validated('reply_to_id'),
             $request->mentionIds(),
         );
 
         return Json::created(ForumPresenter::message($message));
+    }
+
+    public function email(EmailForumMessagesRequest $request, string $groupId): JsonResponse
+    {
+        $groupId = $this->groupId($request, $groupId);
+        $group = $this->groups->find($groupId, $this->forumId($request));
+        $this->access->assertCanView($group, $request->user());
+
+        return Json::item($this->messages->email(
+            $group,
+            $request->user(),
+            $request->validated('subject'),
+            $request->validated('body'),
+            $request->messageIds(),
+            $request->mentionIds(),
+        ));
     }
 
     public function update(UpdateForumMessageRequest $request, string $groupId, string $messageId): JsonResponse

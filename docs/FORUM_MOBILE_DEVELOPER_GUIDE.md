@@ -351,9 +351,11 @@ The app does not publish or delete announcements.
 | `type` | Required fields |
 |--------|-----------------|
 | `text` (default) | `body` |
-| `image` | `attachment` (image ≤ 10MB), `body?` caption |
-| `voice` | `attachment` (audio ≤ 20MB: m4a/aac/mp3/ogg/wav/webm), `duration_seconds` (waveform label, e.g. `0:24`) |
-| `file` | `attachment` (≤ 20MB), `body?` |
+| `image` | `attachments[]` (1–10 images, each ≤ 10MB) or one `attachment`. `body?` caption |
+| `voice` | one `attachment` (audio ≤ 20MB: m4a/aac/mp3/ogg/wav/webm), `duration_seconds` (waveform label, e.g. `0:24`) |
+| `file` | `attachments[]` (1–10 files, each ≤ 20MB) or one `attachment`. `body?` |
+
+A batch is one message. Every file comes back in `attachments`. See `docs/FORUM_MOBILE_ATTACHMENTS.md`.
 
 `403` if the user cannot send or the type is disabled for the group.
 

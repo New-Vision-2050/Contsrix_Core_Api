@@ -75,6 +75,7 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::get('/forums/{forumId}/groups/{groupId}/mentions', [ForumGroupController::class, 'mentions']);
 
     Route::get('/forums/{forumId}/groups/{groupId}/messages', [ForumMessageController::class, 'index']);
+    Route::post('/forums/{forumId}/groups/{groupId}/messages/email', [ForumMessageController::class, 'email']);
     Route::post('/forums/{forumId}/groups/{groupId}/messages', [ForumMessageController::class, 'store']);
     Route::put('/forums/{forumId}/groups/{groupId}/messages/{messageId}', [ForumMessageController::class, 'update']);
     Route::post('/forums/{forumId}/groups/{groupId}/messages/{messageId}', [ForumMessageController::class, 'update']);
@@ -83,6 +84,7 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
 
     Route::get('/groups/{groupId}/mentions', [ForumGroupController::class, 'mentions']);
     Route::get('/groups/{groupId}/messages', [ForumMessageController::class, 'index']);
+    Route::post('/groups/{groupId}/messages/email', [ForumMessageController::class, 'email']);
     Route::post('/groups/{groupId}/messages', [ForumMessageController::class, 'store']);
     Route::put('/groups/{groupId}/messages/{messageId}', [ForumMessageController::class, 'update']);
     Route::post('/groups/{groupId}/messages/{messageId}', [ForumMessageController::class, 'update']);
