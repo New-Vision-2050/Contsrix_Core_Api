@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Services;
 
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use Modules\Forum\Enums\ForumMessageType;
 use Modules\Forum\Events\ForumGroupActivity;
+use Modules\Forum\Mail\ForumMessageMail;
 use Modules\Forum\Events\ForumMessageCreated;
 use Modules\Forum\Events\ForumMessageDeleted;
 use Modules\Forum\Events\ForumMessageUpdated;
@@ -66,7 +67,7 @@ class ForumMessageService
         User $user,
         ForumMessageType $type,
         ?string $body,
-        ?UploadedFile $attachment,
+        array $attachments,
         ?int $durationSeconds,
         ?string $replyToId = null,
         array $mentionIds = [],
@@ -92,10 +93,10 @@ class ForumMessageService
             'duration_seconds' => $type === ForumMessageType::VOICE ? $durationSeconds : null,
         ]);
 
-        if ($attachment !== null) {
+        if ($attachments !== []) {
             $this->fileUploadService->uploadFile(
                 model: $message,
-                file: $attachment,
+                file: $attachments,
                 filePath: 'forum/messages',
                 collectionName: ForumMessage::ATTACHMENT_COLLECTION,
                 visibility: 'private',
@@ -171,6 +172,106 @@ class ForumMessageService
         ));
 
         return $message;
+    }
+
+    /**
+     * Email the selected group messages from the actor's Constrix account.
+     * Recipients are the messages' senders. Mentions are CC, and only if they belong to the group.
+     *
+     * @param array<int, string> $messageIds
+     * @param array<int, string> $mentionIds
+     * @return array{subject: string, to: array<int, string>, cc: array<int, string>, message_ids: array<int, string>}
+     */
+    public function email(ForumGroup $group, User $actor, string $subject, string $body, array $messageIds, array $mentionIds): array
+    {
+        $messages = ForumMessage::query()
+            ->where('group_id', $group->id)
+            ->whereIn('id', $messageIds)
+            ->with(['sender', 'media'])
+            ->orderBy('created_at')
+            ->get();
+
+        if ($messages->count() !== count(array_unique($messageIds))) {
+            throw ValidationException::withMessages([
+                'message_ids' => [__('forum::forum.email_messages_missing')],
+            ]);
+        }
+
+        $actorEmail = strtolower(trim((string) $actor->email));
+        $to = [];
+        foreach ($messages as $message) {
+            $email = strtolower(trim((string) ($message->sender?->email ?? '')));
+            if ($email === '' || $email === $actorEmail) {
+                continue;
+            }
+            $to[$email] = $message->sender->email;
+        }
+
+        $mentioned = $this->mentionPayload($group, $mentionIds);
+        $cc = [];
+        if ($mentioned !== []) {
+            $users = User::query()
+                ->whereIn('id', array_column($mentioned, 'id'))
+                ->get(['id', 'email']);
+            foreach ($users as $user) {
+                $email = strtolower(trim((string) $user->email));
+                if ($email === '' || $email === $actorEmail || isset($to[$email])) {
+                    continue;
+                }
+                $cc[$email] = $user->email;
+            }
+        }
+
+        if ($to === []) {
+            throw ValidationException::withMessages([
+                'message_ids' => [__('forum::forum.email_recipient_missing')],
+            ]);
+        }
+
+        $quotes = $messages->map(function (ForumMessage $message) {
+            $files = $message->deleted_at === null
+                ? $message->getMedia(ForumMessage::ATTACHMENT_COLLECTION)
+                    ->map(fn ($media) => $media->getFullUrl())
+                    ->filter(fn ($url) => is_string($url) && $url !== '')
+                    ->values()
+                    ->all()
+                : [];
+
+            return [
+                'sender' => (string) ($message->sender?->name ?? ''),
+                'at' => $message->created_at?->timezone(config('app.timezone'))->format('Y-m-d H:i') ?? '',
+                'text' => ForumPresenter::preview($message),
+                'files' => $files,
+            ];
+        })->all();
+
+        try {
+            $pending = Mail::to(array_values($to));
+            if ($cc !== []) {
+                $pending->cc(array_values($cc));
+            }
+            $pending->send(new ForumMessageMail(
+                $subject,
+                $body,
+                (string) $actor->name,
+                $actorEmail !== '' ? (string) $actor->email : null,
+                $group->name,
+                $quotes,
+            ));
+        } catch (\Throwable $exception) {
+            Log::error('Forum message email failed', [
+                'group_id' => (string) $group->id,
+                'error' => $exception->getMessage(),
+            ]);
+            abort(502, __('forum::forum.email_failed'));
+        }
+
+        return [
+            'subject' => $subject,
+            'to' => array_values($to),
+            'cc' => array_values($cc),
+            'message_ids' => $messages->pluck('id')->map(fn ($id) => (string) $id)->all(),
+        ];
     }
 
     /**
