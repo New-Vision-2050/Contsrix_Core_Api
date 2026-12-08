@@ -7,7 +7,12 @@ namespace Modules\Forum\Services;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
+use Modules\CompanyUser\Models\CompanyUser;
 use Modules\Forum\Events\ForumAnnouncementPublished;
+use Modules\Forum\Mail\ForumMessageMail;
 use Modules\Forum\Models\Forum;
 use Modules\Forum\Models\ForumAnnouncement;
 use Modules\Forum\Presenters\ForumPresenter;
@@ -35,6 +40,152 @@ class ForumAnnouncementService
     public function find(string $id, ?string $forumId = null): ForumAnnouncement
     {
         return $this->query($forumId)->findOrFail($id);
+    }
+
+    /**
+     * Same recipients as a group email: authors of the selected announcements are To,
+     * mentions are CC. Every selected announcement must belong to the actor.
+     *
+     * @param array<int, string> $announcementIds
+     * @param array<int, string> $mentionIds
+     * @return array{subject: string, to: array<int, string>, cc: array<int, string>, announcement_ids: array<int, string>}
+     */
+    public function email(Forum $forum, User $actor, string $subject, string $body, array $announcementIds, array $mentionIds): array
+    {
+        $announcements = $this->query((string) $forum->id)
+            ->whereIn('id', $announcementIds)
+            ->with(['author', 'media'])
+            ->orderBy('created_at')
+            ->get();
+
+        if ($announcements->count() !== count(array_unique($announcementIds))) {
+            throw ValidationException::withMessages([
+                'announcement_ids' => [__('forum::forum.email_announcements_missing')],
+            ]);
+        }
+
+        $actorId = strtolower((string) $actor->id);
+        foreach ($announcements as $announcement) {
+            abort_unless(
+                strtolower((string) $announcement->created_by) === $actorId,
+                403,
+                __('forum::forum.email_announcement_owner'),
+            );
+        }
+
+        $mentionIds = array_map(fn ($id) => strtolower((string) $id), $mentionIds);
+        $emails = $this->emailsFor(array_merge($mentionIds, [$actorId]));
+        $actorEmail = trim((string) $actor->email);
+        if ($actorEmail !== '') {
+            $emails[$actorId] = $emails[$actorId] ?? $actorEmail;
+        }
+
+        $to = [];
+        if (isset($emails[$actorId])) {
+            $to[strtolower($emails[$actorId])] = $emails[$actorId];
+        }
+
+        $cc = [];
+        foreach ($mentionIds as $mentionId) {
+            $email = $emails[$mentionId] ?? null;
+            if ($email === null) {
+                continue;
+            }
+            $key = strtolower($email);
+            if (isset($to[$key]) || isset($cc[$key])) {
+                continue;
+            }
+            $cc[$key] = $email;
+        }
+
+        if ($to === [] && $cc !== []) {
+            $to = $cc;
+            $cc = [];
+        }
+
+        if ($to === []) {
+            throw ValidationException::withMessages([
+                'mentions' => [__('forum::forum.email_recipient_missing')],
+            ]);
+        }
+
+        $quotes = $announcements->map(function (ForumAnnouncement $announcement) {
+            $files = $announcement->getMedia(ForumAnnouncement::ATTACHMENT_COLLECTION)
+                ->map(fn ($media) => $media->getFullUrl())
+                ->filter(fn ($url) => is_string($url) && $url !== '')
+                ->values()
+                ->all();
+
+            return [
+                'sender' => (string) ($announcement->author?->name ?? ''),
+                'at' => $announcement->created_at?->timezone(config('app.timezone'))->format('Y-m-d H:i') ?? '',
+                'text' => trim((string) $announcement->title . "\n" . (string) $announcement->body),
+                'files' => $files,
+            ];
+        })->all();
+
+        try {
+            $pending = Mail::to(array_values($to));
+            if ($cc !== []) {
+                $pending->cc(array_values($cc));
+            }
+            $pending->send(new ForumMessageMail(
+                $subject,
+                $body,
+                (string) $actor->name,
+                $actorEmail !== '' ? $actorEmail : null,
+                $forum->name,
+                $quotes,
+            ));
+        } catch (\Throwable $exception) {
+            Log::error('Forum announcement email failed', [
+                'forum_id' => (string) $forum->id,
+                'error' => $exception->getMessage(),
+            ]);
+            abort(502, __('forum::forum.email_failed'));
+        }
+
+        return [
+            'subject' => $subject,
+            'to' => array_values($to),
+            'cc' => array_values($cc),
+            'announcement_ids' => $announcements->pluck('id')->map(fn ($id) => (string) $id)->all(),
+        ];
+    }
+
+    /**
+     * @param array<int, string> $ids
+     * @return array<string, string>
+     */
+    private function emailsFor(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(
+            fn ($id) => strtolower(trim((string) $id)),
+            $ids,
+        ), fn ($id) => $id !== '')));
+        if ($ids === []) {
+            return [];
+        }
+
+        $emails = [];
+        $users = User::query()->whereIn('id', $ids)->with('companyUser')->get();
+        foreach ($users as $user) {
+            $email = trim((string) ($user->email ?? ''));
+            if ($email === '') {
+                $email = trim((string) ($user->companyUser?->email ?? ''));
+            }
+            if ($email === '' && $user->global_company_user_id) {
+                $email = trim((string) (CompanyUser::query()
+                    ->withoutParentModel()
+                    ->where('global_id', $user->global_company_user_id)
+                    ->value('email') ?? ''));
+            }
+            if ($email !== '') {
+                $emails[strtolower((string) $user->id)] = $email;
+            }
+        }
+
+        return $emails;
     }
 
     /**

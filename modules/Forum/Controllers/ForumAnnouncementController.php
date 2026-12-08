@@ -11,9 +11,11 @@ use Illuminate\Http\Request;
 use Modules\Forum\Models\Forum;
 use Modules\Forum\Models\ForumAnnouncement;
 use Modules\Forum\Presenters\ForumPresenter;
+use Modules\Forum\Requests\EmailForumAnnouncementsRequest;
 use Modules\Forum\Requests\PublishForumAnnouncementRequest;
 use Modules\Forum\Services\ForumAccessService;
 use Modules\Forum\Services\ForumAnnouncementService;
+use Modules\User\Models\User;
 
 class ForumAnnouncementController extends Controller
 {
@@ -103,6 +105,43 @@ class ForumAnnouncementController extends Controller
         $this->announcements->delete($announcement, $request->user());
 
         return Json::deleted();
+    }
+
+    public function email(EmailForumAnnouncementsRequest $request): JsonResponse
+    {
+        $forum = $this->forum($request, false);
+        abort_if($forum === null, 404);
+
+        return Json::item($this->announcements->email(
+            $forum,
+            $request->user(),
+            $request->validated('subject'),
+            $request->validated('body'),
+            $request->announcementIds(),
+            $request->mentionIds(),
+        ));
+    }
+
+    public function mentions(Request $request): JsonResponse
+    {
+        $forum = $this->forum($request, false);
+        abort_if($forum === null, 404);
+
+        $ids = $forum->members()->pluck('user_id')
+            ->merge($forum->admins()->pluck('user_id'))
+            ->map(fn ($id) => (string) $id)
+            ->unique()
+            ->values();
+
+        $users = User::query()
+            ->whereIn('id', $ids)
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        return Json::items($users->map(fn (User $user) => [
+            'id' => (string) $user->id,
+            'name' => $user->name,
+        ])->filter(fn (array $row) => is_string($row['name']) && $row['name'] !== '')->values()->all());
     }
 
     public function markRead(Request $request): JsonResponse

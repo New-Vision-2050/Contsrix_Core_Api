@@ -54,7 +54,9 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::post('/forums/{forumId}/reports/{reportId}/resolve', [ForumReportController::class, 'resolve']);
 
     Route::get('/forums/{forumId}/announcements', [ForumAnnouncementController::class, 'index']);
+    Route::get('/forums/{forumId}/mentions', [ForumAnnouncementController::class, 'mentions']);
     Route::post('/forums/{forumId}/announcements/read', [ForumAnnouncementController::class, 'markRead']);
+    Route::post('/forums/{forumId}/announcements/email', [ForumAnnouncementController::class, 'email']);
     Route::post('/forums/{forumId}/announcements', [ForumAnnouncementController::class, 'store']);
     Route::post('/forums/{forumId}/announcements/{id}', [ForumAnnouncementController::class, 'update']);
     Route::delete('/forums/{forumId}/announcements/{id}', [ForumAnnouncementController::class, 'destroy']);
