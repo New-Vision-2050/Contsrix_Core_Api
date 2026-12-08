@@ -15,6 +15,7 @@ use Modules\Forum\Mail\ForumMessageMail;
 use Modules\Forum\Events\ForumMessageCreated;
 use Modules\Forum\Events\ForumMessageDeleted;
 use Modules\Forum\Events\ForumMessageUpdated;
+use Modules\CompanyUser\Models\CompanyUser;
 use Modules\Forum\Models\ForumGroup;
 use Modules\Forum\Models\ForumGroupMember;
 use Modules\Forum\Models\ForumMessage;
@@ -203,7 +204,7 @@ class ForumMessageService
         $actorEmail = strtolower(trim((string) $actor->email));
         $senderIds = $messages->pluck('sender_id')->map(fn ($id) => strtolower((string) $id))->all();
         $mentionIds = array_map(fn ($id) => strtolower((string) $id), $mentionIds);
-        $emails = $this->emailsByUserId(array_merge($senderIds, $mentionIds));
+        $emails = $this->emailsByUserId($group, array_merge($senderIds, $mentionIds));
 
         $to = [];
         foreach ($senderIds as $senderId) {
@@ -288,13 +289,12 @@ class ForumMessageService
     }
 
     /**
-     * Read the address straight from the users table, then company_users.
-     * The User model cast was hiding a stored email and the send was rejected.
+     * The mention id is forum_group_members.user_id, the same users.id the picker sends.
      *
      * @param array<int, string> $ids
      * @return array<string, string> lowercase user id => email
      */
-    private function emailsByUserId(array $ids): array
+    private function emailsByUserId(ForumGroup $group, array $ids): array
     {
         $ids = array_values(array_unique(array_filter(array_map(
             fn ($id) => strtolower(trim((string) $id)),
@@ -304,52 +304,37 @@ class ForumMessageService
             return [];
         }
 
-        $rows = DB::table('users')->whereIn('id', $ids)->get(['id', 'email', 'global_company_user_id']);
+        $members = ForumGroupMember::query()
+            ->where('group_id', $group->id)
+            ->whereIn('user_id', $ids)
+            ->with(['user.companyUser'])
+            ->get();
+
         $emails = [];
-        $globalIds = [];
-        foreach ($rows as $row) {
-            $id = strtolower((string) $row->id);
-            $email = trim((string) ($row->email ?? ''));
+        foreach ($members as $member) {
+            $id = strtolower((string) $member->user_id);
+            $email = trim((string) ($member->user?->email ?? ''));
+            if ($email === '') {
+                $email = trim((string) ($member->user?->companyUser?->email ?? ''));
+            }
+            if ($email === '' && $member->user?->global_company_user_id) {
+                $email = trim((string) (CompanyUser::query()
+                    ->withoutParentModel()
+                    ->where('global_id', $member->user->global_company_user_id)
+                    ->value('email') ?? ''));
+            }
             if ($email !== '') {
                 $emails[$id] = $email;
-                continue;
-            }
-            $globalId = strtolower(trim((string) ($row->global_company_user_id ?? '')));
-            if ($globalId !== '') {
-                $globalIds[$id] = $globalId;
             }
         }
 
-        $companyLookup = array_values(array_unique(array_merge(
-            array_values($globalIds),
-            array_values(array_diff($ids, array_keys($emails))),
-        )));
-        if ($companyLookup !== [] && DB::getSchemaBuilder()->hasTable('company_users')) {
-            $companyRows = DB::table('company_users')
-                ->where(function ($query) use ($companyLookup) {
-                    $query->whereIn('id', $companyLookup)->orWhereIn('global_id', $companyLookup);
-                })
-                ->get(['id', 'global_id', 'email']);
-            $byCompanyKey = [];
-            foreach ($companyRows as $row) {
+        $missing = array_values(array_diff($ids, array_keys($emails)));
+        if ($missing !== []) {
+            $rows = DB::table('users')->whereIn('id', $missing)->get(['id', 'email']);
+            foreach ($rows as $row) {
                 $email = trim((string) ($row->email ?? ''));
-                if ($email === '') {
-                    continue;
-                }
-                $byCompanyKey[strtolower((string) $row->id)] = $email;
-                if ($row->global_id !== null && $row->global_id !== '') {
-                    $byCompanyKey[strtolower((string) $row->global_id)] = $email;
-                }
-            }
-            foreach ($ids as $id) {
-                if (isset($emails[$id])) {
-                    continue;
-                }
-                $globalId = $globalIds[$id] ?? $id;
-                if (isset($byCompanyKey[$globalId])) {
-                    $emails[$id] = $byCompanyKey[$globalId];
-                } elseif (isset($byCompanyKey[$id])) {
-                    $emails[$id] = $byCompanyKey[$id];
+                if ($email !== '') {
+                    $emails[strtolower((string) $row->id)] = $email;
                 }
             }
         }
