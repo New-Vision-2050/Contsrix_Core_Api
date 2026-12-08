@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Forum\Services;
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
@@ -198,9 +199,10 @@ class ForumMessageService
             ]);
         }
 
-        $actorId = (string) $actor->id;
+        $actorId = strtolower((string) $actor->id);
         $actorEmail = strtolower(trim((string) $actor->email));
-        $senderIds = $messages->pluck('sender_id')->map(fn ($id) => (string) $id)->all();
+        $senderIds = $messages->pluck('sender_id')->map(fn ($id) => strtolower((string) $id))->all();
+        $mentionIds = array_map(fn ($id) => strtolower((string) $id), $mentionIds);
         $emails = $this->emailsByUserId(array_merge($senderIds, $mentionIds));
 
         $to = [];
@@ -286,28 +288,70 @@ class ForumMessageService
     }
 
     /**
+     * Read the address straight from the users table, then company_users.
+     * The User model cast was hiding a stored email and the send was rejected.
+     *
      * @param array<int, string> $ids
-     * @return array<string, string> user id => email from users
+     * @return array<string, string> lowercase user id => email
      */
     private function emailsByUserId(array $ids): array
     {
-        $ids = array_values(array_unique(array_filter($ids, fn ($id) => is_string($id) && $id !== '')));
+        $ids = array_values(array_unique(array_filter(array_map(
+            fn ($id) => strtolower(trim((string) $id)),
+            $ids,
+        ), fn ($id) => $id !== '')));
         if ($ids === []) {
             return [];
         }
 
-        $rows = User::query()
-            ->withoutGlobalScopes()
-            ->whereIn('id', $ids)
-            ->get(['id', 'email']);
-
+        $rows = DB::table('users')->whereIn('id', $ids)->get(['id', 'email', 'global_company_user_id']);
         $emails = [];
-        foreach ($rows as $user) {
-            $email = trim((string) $user->email);
-            if ($email === '') {
+        $globalIds = [];
+        foreach ($rows as $row) {
+            $id = strtolower((string) $row->id);
+            $email = trim((string) ($row->email ?? ''));
+            if ($email !== '') {
+                $emails[$id] = $email;
                 continue;
             }
-            $emails[(string) $user->id] = $email;
+            $globalId = strtolower(trim((string) ($row->global_company_user_id ?? '')));
+            if ($globalId !== '') {
+                $globalIds[$id] = $globalId;
+            }
+        }
+
+        $companyLookup = array_values(array_unique(array_merge(
+            array_values($globalIds),
+            array_values(array_diff($ids, array_keys($emails))),
+        )));
+        if ($companyLookup !== [] && DB::getSchemaBuilder()->hasTable('company_users')) {
+            $companyRows = DB::table('company_users')
+                ->where(function ($query) use ($companyLookup) {
+                    $query->whereIn('id', $companyLookup)->orWhereIn('global_id', $companyLookup);
+                })
+                ->get(['id', 'global_id', 'email']);
+            $byCompanyKey = [];
+            foreach ($companyRows as $row) {
+                $email = trim((string) ($row->email ?? ''));
+                if ($email === '') {
+                    continue;
+                }
+                $byCompanyKey[strtolower((string) $row->id)] = $email;
+                if ($row->global_id !== null && $row->global_id !== '') {
+                    $byCompanyKey[strtolower((string) $row->global_id)] = $email;
+                }
+            }
+            foreach ($ids as $id) {
+                if (isset($emails[$id])) {
+                    continue;
+                }
+                $globalId = $globalIds[$id] ?? $id;
+                if (isset($byCompanyKey[$globalId])) {
+                    $emails[$id] = $byCompanyKey[$globalId];
+                } elseif (isset($byCompanyKey[$id])) {
+                    $emails[$id] = $byCompanyKey[$id];
+                }
+            }
         }
 
         return $emails;
