@@ -201,18 +201,18 @@ class ForumMessageService
         }
 
         $actorId = strtolower((string) $actor->id);
-        $actorEmail = strtolower(trim((string) $actor->email));
+        $actorEmail = trim((string) $actor->email);
         $senderIds = $messages->pluck('sender_id')->map(fn ($id) => strtolower((string) $id))->all();
         $mentionIds = array_map(fn ($id) => strtolower((string) $id), $mentionIds);
-        $emails = $this->emailsByUserId($group, array_merge($senderIds, $mentionIds));
+        $emails = $this->emailsByUserId($group, array_merge($senderIds, $mentionIds, [$actorId]));
+        if ($actorId !== '' && $actorEmail !== '' && ! isset($emails[$actorId])) {
+            $emails[$actorId] = $actorEmail;
+        }
 
         $to = [];
         foreach ($senderIds as $senderId) {
-            if ($senderId === '' || $senderId === $actorId) {
-                continue;
-            }
             $email = $emails[$senderId] ?? null;
-            if ($email === null || strtolower($email) === $actorEmail) {
+            if ($email === null) {
                 continue;
             }
             $to[strtolower($email)] = $email;
@@ -221,7 +221,7 @@ class ForumMessageService
         $cc = [];
         foreach ($mentionIds as $mentionId) {
             $email = $emails[(string) $mentionId] ?? null;
-            if ($email === null || strtolower($email) === $actorEmail) {
+            if ($email === null) {
                 continue;
             }
             $key = strtolower($email);
