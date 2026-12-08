@@ -176,7 +176,8 @@ class ForumMessageService
 
     /**
      * Email the selected group messages from the actor's Constrix account.
-     * Recipients are the messages' senders. Mentions are CC, and only if they belong to the group.
+     * Other authors of the selected messages are To. Mentions are CC.
+     * Replying to your own message makes the mentions the To list.
      *
      * @param array<int, string> $messageIds
      * @param array<int, string> $mentionIds
@@ -197,34 +198,44 @@ class ForumMessageService
             ]);
         }
 
+        $actorId = (string) $actor->id;
         $actorEmail = strtolower(trim((string) $actor->email));
+        $senderIds = $messages->pluck('sender_id')->map(fn ($id) => (string) $id)->all();
+        $emails = $this->emailsByUserId(array_merge($senderIds, $mentionIds));
+
         $to = [];
-        foreach ($messages as $message) {
-            $email = strtolower(trim((string) ($message->sender?->email ?? '')));
-            if ($email === '' || $email === $actorEmail) {
+        foreach ($senderIds as $senderId) {
+            if ($senderId === '' || $senderId === $actorId) {
                 continue;
             }
-            $to[$email] = $message->sender->email;
+            $email = $emails[$senderId] ?? null;
+            if ($email === null || strtolower($email) === $actorEmail) {
+                continue;
+            }
+            $to[strtolower($email)] = $email;
         }
 
-        $mentioned = $this->mentionPayload($group, $mentionIds);
         $cc = [];
-        if ($mentioned !== []) {
-            $users = User::query()
-                ->whereIn('id', array_column($mentioned, 'id'))
-                ->get(['id', 'email']);
-            foreach ($users as $user) {
-                $email = strtolower(trim((string) $user->email));
-                if ($email === '' || $email === $actorEmail || isset($to[$email])) {
-                    continue;
-                }
-                $cc[$email] = $user->email;
+        foreach ($mentionIds as $mentionId) {
+            $email = $emails[(string) $mentionId] ?? null;
+            if ($email === null || strtolower($email) === $actorEmail) {
+                continue;
             }
+            $key = strtolower($email);
+            if (isset($to[$key]) || isset($cc[$key])) {
+                continue;
+            }
+            $cc[$key] = $email;
+        }
+
+        if ($to === [] && $cc !== []) {
+            $to = $cc;
+            $cc = [];
         }
 
         if ($to === []) {
             throw ValidationException::withMessages([
-                'message_ids' => [__('forum::forum.email_recipient_missing')],
+                'mentions' => [__('forum::forum.email_recipient_missing')],
             ]);
         }
 
@@ -272,6 +283,34 @@ class ForumMessageService
             'cc' => array_values($cc),
             'message_ids' => $messages->pluck('id')->map(fn ($id) => (string) $id)->all(),
         ];
+    }
+
+    /**
+     * @param array<int, string> $ids
+     * @return array<string, string> user id => email from users
+     */
+    private function emailsByUserId(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids, fn ($id) => is_string($id) && $id !== '')));
+        if ($ids === []) {
+            return [];
+        }
+
+        $rows = User::query()
+            ->withoutGlobalScopes()
+            ->whereIn('id', $ids)
+            ->get(['id', 'email']);
+
+        $emails = [];
+        foreach ($rows as $user) {
+            $email = trim((string) $user->email);
+            if ($email === '') {
+                continue;
+            }
+            $emails[(string) $user->id] = $email;
+        }
+
+        return $emails;
     }
 
     /**
