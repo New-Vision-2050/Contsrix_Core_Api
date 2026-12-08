@@ -11,6 +11,8 @@ return [
     'email_recipient_missing' => 'The recipient has no email on their Constrix account.',
     'email_messages_missing' => 'Choose messages from this group.',
     'email_failed' => 'The email could not be sent.',
+    'email_announcement_owner' => 'Only the announcement author can email it.',
+    'email_announcements_missing' => 'Choose announcements from this forum.',
     'announcements' => 'Announcements',
     'new_announcement' => 'New announcement',
     'image' => 'Photo',

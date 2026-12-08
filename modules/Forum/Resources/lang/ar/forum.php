@@ -11,6 +11,8 @@ return [
     'email_recipient_missing' => 'لا يوجد بريد على حساب كونستريكس للمستلم.',
     'email_messages_missing' => 'اختر رسائل من هذه المجموعة.',
     'email_failed' => 'تعذر إرسال البريد.',
+    'email_announcement_owner' => 'إرسال بريد الإعلان متاح لصاحب الإعلان فقط.',
+    'email_announcements_missing' => 'اختر إعلانات من هذا المنتدى.',
     'announcements' => 'الإعلانات العامة',
     'new_announcement' => 'إعلان جديد',
     'image' => 'صورة',
