@@ -47,10 +47,11 @@ class ForumAnnouncementService
      * mentions are CC. Every selected announcement must belong to the actor.
      *
      * @param array<int, string> $announcementIds
+     * @param array<int, string> $toIds
      * @param array<int, string> $mentionIds
      * @return array{subject: string, to: array<int, string>, cc: array<int, string>, announcement_ids: array<int, string>}
      */
-    public function email(Forum $forum, User $actor, string $subject, string $body, array $announcementIds, array $mentionIds): array
+    public function email(Forum $forum, User $actor, string $subject, string $body, array $announcementIds, array $toIds, bool $toAll, array $mentionIds): array
     {
         $announcements = $this->query((string) $forum->id)
             ->whereIn('id', $announcementIds)
@@ -73,16 +74,32 @@ class ForumAnnouncementService
             );
         }
 
-        $mentionIds = array_map(fn ($id) => strtolower((string) $id), $mentionIds);
-        $emails = $this->emailsFor(array_merge($mentionIds, [$actorId]));
         $actorEmail = trim((string) $actor->email);
-        if ($actorEmail !== '') {
+        $mentionIds = array_map(fn ($id) => strtolower((string) $id), $mentionIds);
+        if ($toAll) {
+            $toIds = $forum->members()->pluck('user_id')
+                ->merge($forum->admins()->pluck('user_id'))
+                ->map(fn ($id) => strtolower((string) $id))
+                ->unique()
+                ->reject(fn (string $id) => $id === $actorId)
+                ->values()
+                ->all();
+        } else {
+            $toIds = array_map(fn ($id) => strtolower((string) $id), $toIds);
+        }
+
+        $emails = $this->emailsFor(array_merge($toIds, $mentionIds));
+        if ($actorId !== '' && $actorEmail !== '') {
             $emails[$actorId] = $emails[$actorId] ?? $actorEmail;
         }
 
         $to = [];
-        if (isset($emails[$actorId])) {
-            $to[strtolower($emails[$actorId])] = $emails[$actorId];
+        foreach ($toIds as $toId) {
+            $email = $emails[$toId] ?? null;
+            if ($email === null) {
+                continue;
+            }
+            $to[strtolower($email)] = $email;
         }
 
         $cc = [];
@@ -98,14 +115,9 @@ class ForumAnnouncementService
             $cc[$key] = $email;
         }
 
-        if ($to === [] && $cc !== []) {
-            $to = $cc;
-            $cc = [];
-        }
-
         if ($to === []) {
             throw ValidationException::withMessages([
-                'mentions' => [__('forum::forum.email_recipient_missing')],
+                'to' => [__('forum::forum.email_recipient_missing')],
             ]);
         }
 

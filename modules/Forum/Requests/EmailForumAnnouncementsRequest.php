@@ -15,7 +15,10 @@ class EmailForumAnnouncementsRequest extends FormRequest
             'body' => ['required', 'string', 'max:5000'],
             'announcement_ids' => ['required', 'array', 'min:1', 'max:10'],
             'announcement_ids.*' => ['uuid', 'distinct'],
-            'mentions' => ['sometimes', 'array', 'max:20'],
+            'to' => ['sometimes', 'array', 'max:100'],
+            'to.*' => ['uuid', 'distinct'],
+            'to_all' => ['sometimes', 'boolean'],
+            'mentions' => ['sometimes', 'array', 'max:100'],
             'mentions.*' => ['uuid', 'distinct'],
         ];
     }
@@ -26,6 +29,22 @@ class EmailForumAnnouncementsRequest extends FormRequest
     public function announcementIds(): array
     {
         return array_values($this->validated('announcement_ids'));
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function toIds(): array
+    {
+        return array_values(array_filter(
+            $this->validated('to') ?? [],
+            fn ($id) => is_string($id) && $id !== '',
+        ));
+    }
+
+    public function toAll(): bool
+    {
+        return (bool) ($this->validated('to_all') ?? false);
     }
 
     /**

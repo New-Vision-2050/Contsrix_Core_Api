@@ -118,6 +118,8 @@ class ForumAnnouncementController extends Controller
             $request->validated('subject'),
             $request->validated('body'),
             $request->announcementIds(),
+            $request->toIds(),
+            $request->toAll(),
             $request->mentionIds(),
         ));
     }
