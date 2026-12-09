@@ -21,6 +21,7 @@ class UpdateForumSendSettingsRequest extends FormRequest
             'allow_files' => ['required', 'boolean'],
             'allow_reactions' => ['sometimes', 'boolean'],
             'allow_forward' => ['sometimes', 'boolean'],
+            'allow_polls' => ['sometimes', 'boolean'],
         ];
     }
 }

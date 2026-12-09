@@ -90,6 +90,11 @@ Schedule::command(\App\Console\Commands\GenerateAnnualPublicHolidaysCommand::cla
     ->appendOutputTo(storage_path('logs/public-holidays-annual.log'));
 
 // Truncate the api_request_logs table every 3 days to keep its size under control.
+Schedule::command('forum:dispatch-due')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/forum-dispatch-due.log'));
+
 Schedule::command('api-request-logs:truncate')
     ->cron('0 0 */3 * *')
     ->timezone('Asia/Riyadh')

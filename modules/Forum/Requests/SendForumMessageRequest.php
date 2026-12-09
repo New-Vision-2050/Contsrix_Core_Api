@@ -29,6 +29,12 @@ class SendForumMessageRequest extends FormRequest
             }
             $this->merge(['mentions' => array_values($decoded)]);
         }
+
+        $options = $this->input('options');
+        if (is_string($options)) {
+            $decoded = json_decode($options, true);
+            $this->merge(['options' => is_array($decoded) ? array_values($decoded) : []]);
+        }
     }
 
     public function rules(): array
@@ -38,11 +44,16 @@ class SendForumMessageRequest extends FormRequest
         return [
             'type' => ['sometimes', Rule::enum(ForumMessageType::class)],
             'body' => [
-                Rule::requiredIf($type === ForumMessageType::TEXT->value),
+                Rule::requiredIf(in_array($type, [ForumMessageType::TEXT->value, ForumMessageType::POLL->value], true)),
                 'nullable',
                 'string',
                 'max:5000',
             ],
+            'options' => $type === ForumMessageType::POLL->value
+                ? ['required', 'array', 'min:2', 'max:6']
+                : ['prohibited'],
+            'options.*' => ['string', 'max:120'],
+            'scheduled_for' => ['sometimes', 'nullable', 'date', 'after:now'],
             'attachment' => match ($type) {
                 ForumMessageType::IMAGE->value => ['required_without:attachments', 'image', 'max:10240'],
                 ForumMessageType::VOICE->value => ['required', 'file', 'mimetypes:audio/*,video/mp4,video/webm,application/ogg', 'max:20480'],
@@ -110,6 +121,26 @@ class SendForumMessageRequest extends FormRequest
     public function durationSeconds(): ?int
     {
         return $this->filled('duration_seconds') ? (int) $this->input('duration_seconds') : null;
+    }
+
+    public function scheduledFor(): ?\DateTimeInterface
+    {
+        if (! $this->filled('scheduled_for')) {
+            return null;
+        }
+
+        return \Illuminate\Support\Carbon::parse($this->validated('scheduled_for'));
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function pollOptions(): array
+    {
+        return array_values(array_filter(array_map(
+            fn ($label) => trim((string) $label),
+            $this->validated('options') ?? [],
+        ), fn ($label) => $label !== ''));
     }
 
     /**

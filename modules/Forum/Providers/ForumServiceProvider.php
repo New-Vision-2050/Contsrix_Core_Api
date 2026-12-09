@@ -23,6 +23,9 @@ class ForumServiceProvider extends ModuleServiceProvider
     public function register(): void
     {
         $this->registerRoutes();
+        $this->commands([
+            \Modules\Forum\Console\DispatchForumDueCommand::class,
+        ]);
     }
 
     public function mapRoutes(): void
