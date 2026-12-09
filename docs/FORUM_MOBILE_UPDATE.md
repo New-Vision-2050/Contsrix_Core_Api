@@ -54,7 +54,9 @@
 ]
 ```
 
-رياكشنك لو `user_ids` فيها id بتاعك. `forum.message.updated` يستبدل الرسالة وفيها `reactions`.
+رياكشنك لو `user_ids` فيها id بتاعك.
+
+الحدث `forum.message.reacted` على `private-forum.group.{groupId}` يستبدل الرسالة وفيها `reactions`. متستخدمهوش كإشعار، ومتزودش عداد غير المقروء. الرياكشن مفيهوش push ومفيهوش `forum.group.activity`.
 
 ## 4. فوروارد
 

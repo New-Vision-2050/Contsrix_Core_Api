@@ -22,7 +22,7 @@
 ]
 ```
 
-`mine` تتحسب محليًا: `user_ids` فيها id المستخدم الحالي. حدث `forum.message.updated` على `private-forum.group.{groupId}` يستبدل الرسالة كلها، ومنها `reactions`.
+`mine` تتحسب محليًا: `user_ids` فيها id المستخدم الحالي. حدث `forum.message.reacted` على `private-forum.group.{groupId}` يستبدل الرسالة كلها، ومنها `reactions`. الرياكشن لا يرسل إشعارًا ولا يغيّر عداد غير المقروء.
 
 ## مين شاف
 
