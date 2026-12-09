@@ -40,6 +40,8 @@ class ForumGroup extends Model implements HasMedia
         'allow_files',
         'allow_reactions',
         'allow_forward',
+        'allow_polls',
+        'max_pins',
         'created_by',
     ];
 
@@ -48,6 +50,8 @@ class ForumGroup extends Model implements HasMedia
         'show_name_in_chat' => true,
         'allow_reactions' => true,
         'allow_forward' => true,
+        'allow_polls' => true,
+        'max_pins' => 3,
     ];
 
     protected $casts = [
@@ -60,6 +64,8 @@ class ForumGroup extends Model implements HasMedia
         'allow_files' => 'boolean',
         'allow_reactions' => 'boolean',
         'allow_forward' => 'boolean',
+        'allow_polls' => 'boolean',
+        'max_pins' => 'integer',
     ];
 
     public function registerMediaCollections(): void
@@ -84,6 +90,13 @@ class ForumGroup extends Model implements HasMedia
 
     public function lastMessage(): HasOne
     {
-        return $this->hasOne(ForumMessage::class, 'group_id')->latestOfMany('created_at');
+        return $this->hasOne(ForumMessage::class, 'group_id')->ofMany(
+            ['created_at' => 'max'],
+            function ($query) {
+                $query->whereNull('cancelled_at')->where(function ($query) {
+                    $query->whereNull('scheduled_for')->orWhere('scheduled_for', '<=', now());
+                });
+            },
+        );
     }
 }

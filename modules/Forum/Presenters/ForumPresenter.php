@@ -30,7 +30,7 @@ class ForumPresenter
         }
 
         return [
-            'id' => $user->id,
+            'id' => (string) $user->id,
             'name' => $user->name,
             'avatar_url' => self::avatarUrl($user),
         ];
@@ -46,6 +46,7 @@ class ForumPresenter
             ForumMessageType::IMAGE => $message->body ?: __('forum::forum.image'),
             ForumMessageType::VOICE => __('forum::forum.voice'),
             ForumMessageType::FILE => $message->body ?: __('forum::forum.file'),
+            ForumMessageType::POLL => $message->body ?: __('forum::forum.poll'),
             default => (string) $message->body,
         };
     }
@@ -72,6 +73,9 @@ class ForumPresenter
             'forum_id' => $message->group?->forum_id,
             'attachments' => $deleted ? [] : self::attachments($message->getMedia(ForumMessage::ATTACHMENT_COLLECTION)),
             'reactions' => $deleted ? [] : self::reactions($message),
+            'poll' => $deleted ? null : self::poll($message),
+            'pinned_at' => $deleted ? null : $message->pinned_at?->toISOString(),
+            'scheduled_for' => $message->dispatched_at === null ? $message->scheduled_for?->toISOString() : null,
             'reply_to' => $deleted ? null : self::replyPreview($message->replyTo),
             'is_deleted' => $deleted,
             'edited_at' => $deleted ? null : $message->edited_at?->toISOString(),
@@ -96,6 +100,39 @@ class ForumPresenter
         }
 
         return array_values($grouped);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public static function poll(ForumMessage $message): ?array
+    {
+        $poll = $message->relationLoaded('poll') ? $message->poll : $message->poll()->with(['options', 'votes'])->first();
+        if ($poll === null) {
+            return null;
+        }
+        if (! $poll->relationLoaded('options')) {
+            $poll->load(['options', 'votes']);
+        }
+
+        $votes = $poll->votes ?? collect();
+        $byOption = $votes->groupBy(fn ($vote) => (string) $vote->option_id);
+
+        return [
+            'closes_at' => $poll->closes_at?->toISOString(),
+            'closed' => $poll->closes_at !== null && $poll->closes_at->isPast(),
+            'total' => $votes->count(),
+            'options' => $poll->options->map(function ($option) use ($byOption) {
+                $optionVotes = $byOption->get((string) $option->id, collect());
+
+                return [
+                    'id' => $option->id,
+                    'label' => $option->label,
+                    'votes' => $optionVotes->count(),
+                    'user_ids' => $optionVotes->pluck('user_id')->map(fn ($id) => (string) $id)->values()->all(),
+                ];
+            })->values()->all(),
+        ];
     }
 
     /**
@@ -151,6 +188,12 @@ class ForumPresenter
             'body' => $announcement->body,
             'status' => $announcement->status ?? 'published',
             'notify' => (bool) $announcement->notify,
+            'requires_ack' => (bool) ($announcement->requires_ack ?? false),
+            'ack_user_ids' => array_values($announcement->ack_user_ids ?? []),
+            'ack_count' => (int) ($announcement->ack_count ?? 0),
+            'ack_total' => count($announcement->ack_user_ids ?? []),
+            'acknowledged' => (bool) ($announcement->viewer_acked ?? false),
+            'scheduled_for' => $announcement->status === 'scheduled' ? $announcement->scheduled_for?->toISOString() : null,
             'author' => self::user($announcement->author),
             'attachments' => self::attachments($announcement->getMedia(ForumAnnouncement::ATTACHMENT_COLLECTION)),
             'is_read' => $isRead,
@@ -184,6 +227,8 @@ class ForumPresenter
             'allow_files' => $group->allow_files,
             'allow_reactions' => (bool) ($group->allow_reactions ?? true),
             'allow_forward' => (bool) ($group->allow_forward ?? true),
+            'allow_polls' => (bool) ($group->allow_polls ?? true),
+            'max_pins' => (int) ($group->max_pins ?? 3),
             'is_locked' => ! $canRead,
             'unread_count' => $canRead ? $unreadCount : 0,
             'last_message' => $canRead ? self::lastMessage($group->lastMessage) : null,

@@ -145,3 +145,169 @@ GET /forums/{forumId}/announcements/{announcementId}/readers
 | `@all` | `to_all: true` و `to` فاضي. كل أعضاء وأدمنز المنتدى غير المرسل |
 
 لو To اتحدد، دول المستلمون. صاحب الإعلان مش بيتضاف لوحده. **CC** = `mentions` اللي مش في To. من غير To الطلب `422`.
+
+## 8. مهمة من الرسائل
+
+نفس تحديد الإيميل. من غير رسائل متعملش الطلب.
+
+`POST /groups/{groupId}/tasks`
+
+```json
+{
+  "title": "ابعت ملف الموقع",
+  "body": "من رسائل الشات",
+  "assignee_id": "users.id",
+  "message_ids": ["id-الرسالة"],
+  "due_at": "2026-12-10T09:00:00.000Z"
+}
+```
+
+`assignee_id` من منشن المجموعة، ولازم يكون عضو. `due_at` اختياري. المسؤول يوصله إشعار `type=forum_task`. لو هو اللي أنشأ المهمة لنفسه مفيش إشعار.
+
+`GET /groups/{groupId}/tasks` آخر ٥٠ مهمة. `POST /groups/{groupId}/tasks/{taskId}/complete` يقفلها. اللي يقفل: المسؤول أو اللي أنشأها.
+
+```json
+{
+  "id": "uuid",
+  "title": "ابعت ملف الموقع",
+  "body": "من رسائل الشات",
+  "message_ids": ["uuid"],
+  "due_at": "2026-12-10T09:00:00.000000Z",
+  "status": "open",
+  "assignee": { "id": "uuid", "name": "سعد", "avatar_url": null },
+  "author": { "id": "uuid", "name": "عمرو", "avatar_url": null }
+}
+```
+
+`status` يبقى `done` بعد الإكمال، ومعاه `completed_at`.
+
+## 9. إقرار الإعلان
+
+وقت النشر:
+
+```json
+{
+  "title": "تعميم",
+  "body": "النص",
+  "requires_ack": true,
+  "ack_all": true,
+  "ack_user_ids": []
+}
+```
+
+`ack_all: true` أو `ack_user_ids` فاضي: كل جمهور المنتدى غير صاحب الإعلان. لو `ack_user_ids` فيها ناس، دول بس المطلوب منهم الإقرار، وصاحب الإعلان مش بيتضاف.
+
+على الإعلان:
+
+```json
+"requires_ack": true,
+"ack_count": 1,
+"ack_total": 4,
+"acknowledged": false,
+"ack_user_ids": ["uuid"]
+```
+
+الزر «تم الاطلاع» يظهر لو `requires_ack` و `acknowledged` = false و id المستخدم جوه `ack_user_ids`.
+
+`POST /forums/{forumId}/announcements/{id}/ack`
+
+صاحب الإعلان وأدمن المنتدى:
+
+`GET /forums/{forumId}/announcements/{id}/acks`
+
+```json
+{
+  "ack_count": 1,
+  "ack_total": 4,
+  "acked": [{ "id": "uuid", "name": "سعد", "acknowledged_at": "2026-12-09T12:00:00.000000Z" }],
+  "pending": [{ "id": "uuid", "name": "عمرو" }]
+}
+```
+
+## 10. تذكير
+
+`POST /groups/{groupId}/messages/{messageId}/reminder`
+
+```json
+{ "user_id": "users.id", "remind_at": "2026-12-10T09:00:00.000Z" }
+```
+
+`user_id` عضو في المجموعة، و`remind_at` في المستقبل. في المعاد يوصل إشعار `type=forum_reminder` وفيه نص الرسالة.
+
+`DELETE /groups/{groupId}/reminders/{reminderId}` قبل ما يتبعت. اللي يلغي هو اللي أنشأه.
+
+## 11. تثبيت
+
+أدمن الجروب أو أدمن المنتدى بس. الحد `max_pins` على الجروب، والافتراضي ٣.
+
+`POST /groups/{groupId}/messages/{messageId}/pin`
+
+`DELETE /groups/{groupId}/messages/{messageId}/pin`
+
+الرسالة فيها `pinned_at`. قائمة الرسائل ترجع كمان `pins` فوق، حتى لو الرسالة قديمة ومش في الصفحة الحالية. اعرضها فوق الشات، والضغط ينقل للرسالة. لو الحد خلص الرد `422`.
+
+## 12. تصويت
+
+`allow_polls` على الجروب. لو `false` متعملش الزر والرد `403`.
+
+`POST /groups/{groupId}/messages` والـ `type=poll`. `body` هو السؤال. `options` من ٢ إلى ٦.
+
+```json
+{ "type": "poll", "body": "موعد الاجتماع؟", "options": ["٩", "١٠"] }
+```
+
+على الرسالة:
+
+```json
+"poll": {
+  "closed": false,
+  "total": 1,
+  "options": [
+    { "id": "uuid", "label": "٩", "votes": 1, "user_ids": ["users.id"] }
+  ]
+}
+```
+
+صوتك لو `user_ids` فيها id بتاعك. صوت تاني على اختيار تاني يبدّل صوتك.
+
+`POST /groups/{groupId}/messages/{messageId}/vote`
+
+```json
+{ "option_id": "uuid" }
+```
+
+`forum.message.updated` يستبدل الرسالة وفيها `poll`. التصويت ما يتحولش لفوروارد.
+
+## 13. محضر
+
+نفس تحديد الإيميل.
+
+`POST /groups/{groupId}/messages/minutes`
+
+```json
+{
+  "subject": "محضر الاجتماع",
+  "body": "ملخص",
+  "message_ids": ["uuid"],
+  "mentions": [],
+  "delivery": "email"
+}
+```
+
+`delivery=email` نفس قواعد إيميل الرسائل، والرد JSON فيه `to` و `cc`.
+
+`delivery=download` الرد ملف `application/pdf` باسم `forum-minutes.pdf`.
+
+## 14. جدولة
+
+رسالة: نفس إرسال الرسالة، ومعاه `scheduled_for` وقت في المستقبل. الرسالة متظهرش في الشات لحد المعاد. صاحبها يشوفها في:
+
+`GET /groups/{groupId}/scheduled`
+
+`DELETE /groups/{groupId}/messages/{messageId}/schedule` يلغيها قبل الإرسال.
+
+إعلان: `scheduled_for` مع النشر. `status` يبقى `scheduled` ومتظهرش لغير صاحبه. الإشعار بيحصل في المعاد.
+
+`POST /forums/{forumId}/announcements/{id}/cancel` يلغي إعلان لسه متجدول. صاحب الإعلان بس.
+
+السيرفر يشغّل `forum:dispatch-due` كل دقيقة. الموبايل مش محتاج يعمل حاجة غير إنه يبعَت الوقت ويستنى الرسالة تيجي بالوقت الحقيقي.

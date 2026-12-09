@@ -360,6 +360,7 @@ class ForumGroupService
             'allow_files' => $group->allow_files,
             'allow_reactions' => $group->allow_reactions,
             'allow_forward' => $group->allow_forward,
+            'allow_polls' => $group->allow_polls,
         ];
 
         DB::transaction(function () use ($group, $settings, $allowedUserIds) {
@@ -387,6 +388,7 @@ class ForumGroupService
                 'allow_files' => $group->allow_files,
                 'allow_reactions' => $group->allow_reactions,
                 'allow_forward' => $group->allow_forward,
+                'allow_polls' => $group->allow_polls,
             ],
         );
         $this->dispatchMembership($group->members()->pluck('user_id')->all(), $group->id, 'updated', (string) $group->forum_id);

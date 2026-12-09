@@ -20,6 +20,7 @@ use Modules\CompanyUser\Models\CompanyUser;
 use Modules\Forum\Models\ForumGroup;
 use Modules\Forum\Models\ForumGroupMember;
 use Modules\Forum\Models\ForumMessage;
+use Modules\Forum\Models\ForumPollVote;
 use Modules\Forum\Presenters\ForumPresenter;
 use Modules\Shared\Media\Services\FileUploadService;
 use Modules\User\Models\User;
@@ -40,7 +41,8 @@ class ForumMessageService
     {
         $query = ForumMessage::query()
             ->where('group_id', $group->id)
-            ->with(['sender.companyUser.media', 'media', 'group:id,forum_id,allow_reactions', 'replyTo.sender.companyUser.media', 'reactions'])
+            ->visible()
+            ->with(['sender.companyUser.media', 'media', 'group:id,forum_id,allow_reactions', 'replyTo.sender.companyUser.media', 'reactions', 'poll.options', 'poll.votes'])
             ->orderByDesc('created_at')
             ->orderByDesc('id');
 
@@ -74,15 +76,25 @@ class ForumMessageService
         ?int $durationSeconds,
         ?string $replyToId = null,
         array $mentionIds = [],
+        ?\DateTimeInterface $scheduledFor = null,
+        array $pollOptions = [],
     ): ForumMessage {
         $member = $this->access->membership($group, $user);
 
         abort_unless($this->access->canSend($group, $user, $member), 403, __('forum::forum.cannot_send'));
-        abort_unless(
-            in_array($type->value, $this->access->allowedTypes($group, $user, $member), true),
-            403,
-            __('forum::forum.type_not_allowed'),
-        );
+        if ($type === ForumMessageType::POLL) {
+            abort_unless((bool) ($group->allow_polls ?? true), 403, __('forum::forum.polls_disabled'));
+            abort_if(count($pollOptions) < 2, 422, __('forum::forum.poll_options'));
+        } else {
+            abort_unless(
+                in_array($type->value, $this->access->allowedTypes($group, $user, $member), true),
+                403,
+                __('forum::forum.type_not_allowed'),
+            );
+        }
+
+        $pendingAt = $scheduledFor !== null ? \Illuminate\Support\Carbon::parse($scheduledFor) : null;
+        $pending = $pendingAt !== null && $pendingAt->isFuture();
 
         $reply = $this->replyTarget($group, $replyToId);
 
@@ -94,7 +106,18 @@ class ForumMessageService
             'body' => $body,
             'mentions' => $this->mentionPayload($group, $mentionIds),
             'duration_seconds' => $type === ForumMessageType::VOICE ? $durationSeconds : null,
+            'scheduled_for' => $pending ? $pendingAt : null,
         ]);
+
+        if ($type === ForumMessageType::POLL) {
+            $poll = $message->poll()->create([]);
+            foreach (array_values($pollOptions) as $position => $label) {
+                $poll->options()->create([
+                    'label' => $label,
+                    'position' => $position,
+                ]);
+            }
+        }
 
         if ($attachments !== []) {
             $this->fileUploadService->uploadFile(
@@ -109,7 +132,11 @@ class ForumMessageService
         $message->setRelation('sender', $user);
         $message->setRelation('group', $group);
         $message->setRelation('replyTo', $reply);
-        $message->load('media');
+        $message->load(['media', 'poll.options', 'poll.votes']);
+
+        if ($pending) {
+            return $message;
+        }
 
         if ($member !== null) {
             $member->update(['last_read_at' => now()]);
@@ -118,6 +145,91 @@ class ForumMessageService
         $this->publish($group, $message, $user);
 
         return $message;
+    }
+
+    public function release(ForumMessage $message): void
+    {
+        $message->loadMissing(['sender', 'group']);
+        if ($message->group === null || $message->sender === null || $message->cancelled_at !== null || $message->dispatched_at !== null) {
+            return;
+        }
+
+        $updated = ForumMessage::query()
+            ->whereKey($message->id)
+            ->whereNull('dispatched_at')
+            ->whereNull('cancelled_at')
+            ->update(['dispatched_at' => now()]);
+        if ($updated === 0) {
+            return;
+        }
+
+        $message->refresh();
+        $this->publish($message->group, $message, $message->sender);
+    }
+
+    public function pin(ForumGroup $group, ForumMessage $message, User $user): ForumMessage
+    {
+        $member = $this->access->membership($group, $user);
+        abort_unless($this->access->canEditGroup($user, $group, $member), 403, __('forum::forum.only_admins'));
+        abort_if($message->deleted_at !== null || $message->cancelled_at !== null, 422, __('forum::forum.cannot_edit'));
+
+        if ($message->pinned_at === null) {
+            $limit = max(1, (int) ($group->max_pins ?? 3));
+            $count = ForumMessage::query()
+                ->where('group_id', $group->id)
+                ->whereNotNull('pinned_at')
+                ->whereNull('deleted_at')
+                ->count();
+            abort_if($count >= $limit, 422, __('forum::forum.pin_limit', ['max' => $limit]));
+            $message->update(['pinned_at' => now(), 'pinned_by' => $user->id]);
+        }
+
+        $message->setRelation('group', $group);
+
+        return $this->broadcastUpdate($message);
+    }
+
+    public function unpin(ForumGroup $group, ForumMessage $message, User $user): ForumMessage
+    {
+        $member = $this->access->membership($group, $user);
+        abort_unless($this->access->canEditGroup($user, $group, $member), 403, __('forum::forum.only_admins'));
+        $message->update(['pinned_at' => null, 'pinned_by' => null]);
+        $message->setRelation('group', $group);
+
+        return $this->broadcastUpdate($message);
+    }
+
+    public function vote(ForumGroup $group, ForumMessage $message, User $user, string $optionId): ForumMessage
+    {
+        $member = $this->access->membership($group, $user);
+        abort_unless($this->access->canView($group, $user, $member), 403, __('forum::forum.not_member'));
+        abort_unless($message->type === ForumMessageType::POLL && $message->deleted_at === null, 422, __('forum::forum.poll_closed'));
+
+        $poll = $message->poll()->with('options')->first();
+        abort_if($poll === null, 422, __('forum::forum.poll_closed'));
+        abort_if($poll->closes_at !== null && $poll->closes_at->isPast(), 422, __('forum::forum.poll_closed'));
+
+        $option = $poll->options->first(fn ($item) => (string) $item->id === $optionId);
+        abort_if($option === null, 422, __('forum::forum.poll_closed'));
+
+        ForumPollVote::query()->updateOrCreate(
+            ['poll_id' => $poll->id, 'user_id' => $user->id],
+            ['option_id' => $option->id],
+        );
+
+        $message->setRelation('group', $group);
+
+        return $this->broadcastUpdate($message);
+    }
+
+    public function cancelSchedule(ForumGroup $group, ForumMessage $message, User $user): ForumMessage
+    {
+        abort_unless((string) $message->sender_id === (string) $user->id, 403, __('forum::forum.cannot_edit'));
+        abort_if($message->dispatched_at !== null || $message->scheduled_for === null, 422, __('forum::forum.schedule_closed'));
+        $message->update(['cancelled_at' => now()]);
+        $message->setRelation('group', $group);
+
+        return $this->presentable($message);
     }
 
     /**
@@ -431,7 +543,7 @@ class ForumMessageService
     public function forward(ForumGroup $source, ForumMessage $message, ForumGroup $target, User $user): ForumMessage
     {
         abort_unless((bool) ($source->allow_forward ?? true), 403, __('forum::forum.forward_disabled'));
-        abort_if($message->deleted_at !== null, 403, __('forum::forum.cannot_edit'));
+        abort_if($message->deleted_at !== null || $message->type === ForumMessageType::POLL, 403, __('forum::forum.cannot_edit'));
 
         $member = $this->access->membership($target, $user);
         abort_unless($this->access->canSend($target, $user, $member), 403, __('forum::forum.cannot_send'));
@@ -509,9 +621,39 @@ class ForumMessageService
         return $message;
     }
 
+    /**
+     * @return Collection<int, ForumMessage>
+     */
+    public function pins(ForumGroup $group): Collection
+    {
+        return ForumMessage::query()
+            ->where('group_id', $group->id)
+            ->whereNotNull('pinned_at')
+            ->whereNull('deleted_at')
+            ->with(['sender.companyUser.media', 'media', 'reactions', 'poll.options', 'poll.votes'])
+            ->orderByDesc('pinned_at')
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, ForumMessage>
+     */
+    public function scheduled(ForumGroup $group, User $user): Collection
+    {
+        return ForumMessage::query()
+            ->where('group_id', $group->id)
+            ->where('sender_id', $user->id)
+            ->whereNotNull('scheduled_for')
+            ->whereNull('dispatched_at')
+            ->whereNull('cancelled_at')
+            ->with(['sender.companyUser.media', 'media', 'poll.options', 'poll.votes'])
+            ->orderBy('scheduled_for')
+            ->get();
+    }
+
     private function presentable(ForumMessage $message): ForumMessage
     {
-        return $message->load(['sender.companyUser.media', 'media', 'group:id,forum_id,allow_reactions', 'replyTo.sender.companyUser.media', 'reactions']);
+        return $message->load(['sender.companyUser.media', 'media', 'group:id,forum_id,allow_reactions', 'replyTo.sender.companyUser.media', 'reactions', 'poll.options', 'poll.votes']);
     }
 
     private function publish(ForumGroup $group, ForumMessage $message, User $sender): void

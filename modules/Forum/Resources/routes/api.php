@@ -58,6 +58,9 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::get('/forums/{forumId}/mentions', [ForumAnnouncementController::class, 'mentions']);
     Route::post('/forums/{forumId}/announcements/read', [ForumAnnouncementController::class, 'markRead']);
     Route::post('/forums/{forumId}/announcements/email', [ForumAnnouncementController::class, 'email']);
+    Route::post('/forums/{forumId}/announcements/{id}/ack', [ForumAnnouncementController::class, 'acknowledge']);
+    Route::get('/forums/{forumId}/announcements/{id}/acks', [ForumAnnouncementController::class, 'acks']);
+    Route::post('/forums/{forumId}/announcements/{id}/cancel', [ForumAnnouncementController::class, 'cancel']);
     Route::post('/forums/{forumId}/announcements', [ForumAnnouncementController::class, 'store']);
     Route::post('/forums/{forumId}/announcements/{id}', [ForumAnnouncementController::class, 'update']);
     Route::delete('/forums/{forumId}/announcements/{id}', [ForumAnnouncementController::class, 'destroy']);
@@ -78,7 +81,12 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::get('/forums/{forumId}/groups/{groupId}/mentions', [ForumGroupController::class, 'mentions']);
 
     Route::get('/forums/{forumId}/groups/{groupId}/messages', [ForumMessageController::class, 'index']);
+    Route::get('/forums/{forumId}/groups/{groupId}/scheduled', [ForumMessageController::class, 'scheduled']);
+    Route::get('/forums/{forumId}/groups/{groupId}/tasks', [ForumMessageController::class, 'tasks']);
+    Route::post('/forums/{forumId}/groups/{groupId}/tasks', [ForumMessageController::class, 'task']);
+    Route::post('/forums/{forumId}/groups/{groupId}/tasks/{taskId}/complete', [ForumMessageController::class, 'completeTask']);
     Route::post('/forums/{forumId}/groups/{groupId}/messages/email', [ForumMessageController::class, 'email']);
+    Route::post('/forums/{forumId}/groups/{groupId}/messages/minutes', [ForumMessageController::class, 'minutes']);
     Route::post('/forums/{forumId}/groups/{groupId}/messages', [ForumMessageController::class, 'store']);
     Route::put('/forums/{forumId}/groups/{groupId}/messages/{messageId}', [ForumMessageController::class, 'update']);
     Route::post('/forums/{forumId}/groups/{groupId}/messages/{messageId}', [ForumMessageController::class, 'update']);
@@ -86,11 +94,22 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::post('/forums/{forumId}/groups/{groupId}/messages/{messageId}/forward', [ForumMessageController::class, 'forward']);
     Route::get('/forums/{forumId}/groups/{groupId}/messages/{messageId}/readers', [ForumMessageController::class, 'readers']);
     Route::post('/forums/{forumId}/groups/{groupId}/messages/{messageId}/reactions', [ForumMessageController::class, 'react']);
+    Route::post('/forums/{forumId}/groups/{groupId}/messages/{messageId}/pin', [ForumMessageController::class, 'pin']);
+    Route::delete('/forums/{forumId}/groups/{groupId}/messages/{messageId}/pin', [ForumMessageController::class, 'unpin']);
+    Route::post('/forums/{forumId}/groups/{groupId}/messages/{messageId}/vote', [ForumMessageController::class, 'vote']);
+    Route::post('/forums/{forumId}/groups/{groupId}/messages/{messageId}/reminder', [ForumMessageController::class, 'remind']);
+    Route::delete('/forums/{forumId}/groups/{groupId}/messages/{messageId}/schedule', [ForumMessageController::class, 'cancelSchedule']);
+    Route::delete('/forums/{forumId}/groups/{groupId}/reminders/{reminderId}', [ForumMessageController::class, 'cancelReminder']);
     Route::post('/forums/{forumId}/groups/{groupId}/messages/{messageId}/reports', [ForumMessageController::class, 'report']);
 
     Route::get('/groups/{groupId}/mentions', [ForumGroupController::class, 'mentions']);
     Route::get('/groups/{groupId}/messages', [ForumMessageController::class, 'index']);
+    Route::get('/groups/{groupId}/scheduled', [ForumMessageController::class, 'scheduled']);
+    Route::get('/groups/{groupId}/tasks', [ForumMessageController::class, 'tasks']);
+    Route::post('/groups/{groupId}/tasks', [ForumMessageController::class, 'task']);
+    Route::post('/groups/{groupId}/tasks/{taskId}/complete', [ForumMessageController::class, 'completeTask']);
     Route::post('/groups/{groupId}/messages/email', [ForumMessageController::class, 'email']);
+    Route::post('/groups/{groupId}/messages/minutes', [ForumMessageController::class, 'minutes']);
     Route::post('/groups/{groupId}/messages', [ForumMessageController::class, 'store']);
     Route::put('/groups/{groupId}/messages/{messageId}', [ForumMessageController::class, 'update']);
     Route::post('/groups/{groupId}/messages/{messageId}', [ForumMessageController::class, 'update']);
@@ -98,4 +117,10 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::post('/groups/{groupId}/messages/{messageId}/forward', [ForumMessageController::class, 'forward']);
     Route::get('/groups/{groupId}/messages/{messageId}/readers', [ForumMessageController::class, 'readers']);
     Route::post('/groups/{groupId}/messages/{messageId}/reactions', [ForumMessageController::class, 'react']);
+    Route::post('/groups/{groupId}/messages/{messageId}/pin', [ForumMessageController::class, 'pin']);
+    Route::delete('/groups/{groupId}/messages/{messageId}/pin', [ForumMessageController::class, 'unpin']);
+    Route::post('/groups/{groupId}/messages/{messageId}/vote', [ForumMessageController::class, 'vote']);
+    Route::post('/groups/{groupId}/messages/{messageId}/reminder', [ForumMessageController::class, 'remind']);
+    Route::delete('/groups/{groupId}/messages/{messageId}/schedule', [ForumMessageController::class, 'cancelSchedule']);
+    Route::delete('/groups/{groupId}/reminders/{reminderId}', [ForumMessageController::class, 'cancelReminder']);
 });

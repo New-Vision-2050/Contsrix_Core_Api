@@ -67,6 +67,10 @@ class ForumAnnouncementController extends Controller
     {
         $forum = $this->forum($request, true) ?? $this->publishingForum($request);
 
+        $scheduled = $request->filled('scheduled_for')
+            ? \Illuminate\Support\Carbon::parse($request->validated('scheduled_for'))
+            : null;
+
         $announcement = $this->announcements->publish(
             $request->user(),
             $request->validated('title'),
@@ -75,7 +79,12 @@ class ForumAnnouncementController extends Controller
             $forum->id,
             $request->validated()['status'] ?? 'published',
             $request->boolean('notify', true),
+            $request->boolean('requires_ack'),
+            $request->boolean('ack_all'),
+            $request->validated('ack_user_ids') ?? [],
+            $scheduled,
         );
+        $announcement = $this->announcements->withAckState($announcement, $request->user());
 
         return Json::created(ForumPresenter::announcement($announcement, false));
     }
@@ -92,6 +101,32 @@ class ForumAnnouncementController extends Controller
             $request->safe()->only(['title', 'body', 'status', 'notify']),
             $request->file('attachments', []) ?? [],
         );
+
+        return Json::item(ForumPresenter::announcement($announcement, false));
+    }
+
+    public function acknowledge(Request $request, string $id): JsonResponse
+    {
+        $id = $this->resourceId($request, $id);
+        $announcement = $this->announcements->find($id, $this->forum($request, false)?->id);
+        $announcement = $this->announcements->acknowledge($announcement, $request->user());
+
+        return Json::item(ForumPresenter::announcement($announcement, true));
+    }
+
+    public function acks(Request $request, string $id): JsonResponse
+    {
+        $id = $this->resourceId($request, $id);
+        $announcement = $this->announcements->find($id, $this->forum($request, false)?->id);
+
+        return Json::item($this->announcements->acks($announcement, $request->user()));
+    }
+
+    public function cancel(Request $request, string $id): JsonResponse
+    {
+        $id = $this->resourceId($request, $id);
+        $announcement = $this->announcements->find($id, $this->forum($request, false)?->id);
+        $announcement = $this->announcements->cancelSchedule($announcement, $request->user());
 
         return Json::item(ForumPresenter::announcement($announcement, false));
     }

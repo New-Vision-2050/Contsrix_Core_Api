@@ -34,7 +34,8 @@ class ForumAnnouncementService
         return ForumAnnouncement::query()
             ->where('company_id', tenant('id'))
             ->when($forumId, fn (Builder $q) => $q->where('forum_id', $forumId))
-            ->when($status, fn (Builder $q) => $q->where('status', $status));
+            ->when($status, fn (Builder $q) => $q->where('status', $status))
+            ->when($status === null, fn (Builder $q) => $q->where('status', '!=', 'cancelled'));
     }
 
     /**
@@ -258,8 +259,24 @@ class ForumAnnouncementService
             ->pluck('announcement_id')
             ->all();
 
+        $ackRows = DB::table('forum_announcement_acks')
+            ->whereIn('announcement_id', $paginator->pluck('id'))
+            ->get(['announcement_id', 'user_id']);
+        $ackCounts = [];
+        $viewerAck = [];
+        $viewerId = strtolower((string) $user->id);
+        foreach ($ackRows as $row) {
+            $announcementId = (string) $row->announcement_id;
+            $ackCounts[$announcementId] = ($ackCounts[$announcementId] ?? 0) + 1;
+            if (strtolower((string) $row->user_id) === $viewerId) {
+                $viewerAck[$announcementId] = true;
+            }
+        }
+
         return [
-            'items' => $paginator->getCollection()->map(function (ForumAnnouncement $a) use ($user, $readIds, $manageForumIds) {
+            'items' => $paginator->getCollection()->map(function (ForumAnnouncement $a) use ($user, $readIds, $manageForumIds, $ackCounts, $viewerAck) {
+                $a->setAttribute('ack_count', $ackCounts[(string) $a->id] ?? 0);
+                $a->setAttribute('viewer_acked', (bool) ($viewerAck[(string) $a->id] ?? false));
                 $row = ForumPresenter::announcement(
                     $a,
                     in_array($a->id, $readIds, true) || (string) $a->created_by === (string) $user->id,
@@ -300,15 +317,25 @@ class ForumAnnouncementService
         ?string $forumId = null,
         string $status = 'published',
         bool $notify = true,
+        bool $requiresAck = false,
+        bool $ackAll = false,
+        array $ackUserIds = [],
+        ?\DateTimeInterface $scheduledFor = null,
     ): ForumAnnouncement {
         $forumId ??= $this->forums->defaultForum()->id;
+        $when = $scheduledFor !== null ? \Illuminate\Support\Carbon::parse($scheduledFor) : null;
+        $pending = $when !== null && $when->isFuture();
+        $forum = Forum::query()->findOrFail($forumId);
 
         $announcement = ForumAnnouncement::query()->create([
             'forum_id' => $forumId,
             'title' => $title,
             'body' => $body,
-            'status' => $status,
+            'status' => $pending ? 'scheduled' : $status,
             'notify' => $notify,
+            'requires_ack' => $requiresAck,
+            'ack_user_ids' => $requiresAck ? $this->ackAudience($forum, $author, $ackAll, $ackUserIds) : null,
+            'scheduled_for' => $pending ? $when : null,
             'created_by' => $author->id,
         ]);
 
@@ -324,7 +351,139 @@ class ForumAnnouncementService
 
         $announcement->setRelation('author', $author);
         $announcement->load('media');
-        $this->afterSave($announcement, $author);
+        if (! $pending) {
+            $this->afterSave($announcement, $author);
+        }
+
+        return $announcement;
+    }
+
+    public function release(ForumAnnouncement $announcement): void
+    {
+        $announcement->loadMissing('author');
+        if ($announcement->author === null || $announcement->cancelled_at !== null || $announcement->dispatched_at !== null) {
+            return;
+        }
+
+        $updated = ForumAnnouncement::query()
+            ->whereKey($announcement->id)
+            ->whereNull('dispatched_at')
+            ->whereNull('cancelled_at')
+            ->update(['status' => 'published', 'dispatched_at' => now()]);
+        if ($updated === 0) {
+            return;
+        }
+
+        $announcement->refresh();
+        $announcement->loadMissing('author');
+        if ($announcement->author === null) {
+            return;
+        }
+        $this->afterSave($announcement, $announcement->author);
+    }
+
+    public function acknowledge(ForumAnnouncement $announcement, User $user): ForumAnnouncement
+    {
+        abort_unless($announcement->status === 'published' && $announcement->requires_ack, 422, __('forum::forum.ack_closed'));
+        $expected = array_map('strval', $announcement->ack_user_ids ?? []);
+        abort_unless(in_array((string) $user->id, $expected, true), 403, __('forum::forum.ack_forbidden'));
+
+        DB::table('forum_announcement_acks')->insertOrIgnore([
+            'announcement_id' => $announcement->id,
+            'user_id' => $user->id,
+            'acknowledged_at' => now(),
+        ]);
+
+        return $this->withAckState($announcement, $user);
+    }
+
+    /**
+     * @return array{ack_count: int, ack_total: int, acked: array<int, array{id: string, name: string|null, acknowledged_at: string|null}>, pending: array<int, array{id: string, name: string|null}>}
+     */
+    public function acks(ForumAnnouncement $announcement, User $viewer): array
+    {
+        $isAuthor = strtolower((string) $announcement->created_by) === strtolower((string) $viewer->id);
+        $isForumAdmin = app(ForumAccessService::class)->isForumManager($viewer, (string) $announcement->forum_id);
+        abort_unless($isAuthor || $isForumAdmin, 403, __('forum::forum.readers_forbidden'));
+
+        $rows = DB::table('forum_announcement_acks')
+            ->where('announcement_id', $announcement->id)
+            ->get(['user_id', 'acknowledged_at']);
+        $ackedIds = $rows->map(fn ($row) => strtolower((string) $row->user_id))->all();
+        $expected = array_map(fn ($id) => (string) $id, $announcement->ack_user_ids ?? []);
+        $users = User::query()
+            ->whereIn('id', array_merge($expected, $rows->pluck('user_id')->all()))
+            ->get(['id', 'name'])
+            ->keyBy(fn (User $user) => strtolower((string) $user->id));
+
+        $acked = $rows->map(function ($row) use ($users) {
+            $id = strtolower((string) $row->user_id);
+
+            return [
+                'id' => (string) $row->user_id,
+                'name' => $users->get($id)?->name,
+                'acknowledged_at' => $row->acknowledged_at ? \Illuminate\Support\Carbon::parse($row->acknowledged_at)->toISOString() : null,
+            ];
+        })->values()->all();
+
+        $pending = [];
+        foreach ($expected as $id) {
+            if (in_array(strtolower($id), $ackedIds, true)) {
+                continue;
+            }
+            $pending[] = [
+                'id' => $id,
+                'name' => $users->get(strtolower($id))?->name,
+            ];
+        }
+
+        return [
+            'ack_count' => count($acked),
+            'ack_total' => count($expected),
+            'acked' => $acked,
+            'pending' => $pending,
+        ];
+    }
+
+    public function cancelSchedule(ForumAnnouncement $announcement, User $user): ForumAnnouncement
+    {
+        abort_unless((string) $announcement->created_by === (string) $user->id, 403, __('forum::forum.email_announcement_owner'));
+        abort_if($announcement->status !== 'scheduled' || $announcement->dispatched_at !== null, 422, __('forum::forum.schedule_closed'));
+        $announcement->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+
+        return $announcement->load(['author', 'media']);
+    }
+
+    /**
+     * @param array<int, string> $ackUserIds
+     * @return array<int, string>
+     */
+    private function ackAudience(Forum $forum, User $author, bool $ackAll, array $ackUserIds): array
+    {
+        if ($ackAll || $ackUserIds === []) {
+            return array_values(array_filter(
+                $this->audience->ids($forum, (string) $author->id),
+                fn ($id) => $id !== '',
+            ));
+        }
+
+        $authorId = strtolower((string) $author->id);
+
+        return array_values(array_unique(array_filter(array_map(
+            fn ($id) => (string) $id,
+            $ackUserIds,
+        ), fn ($id) => $id !== '' && strtolower($id) !== $authorId)));
+    }
+
+    public function withAckState(ForumAnnouncement $announcement, User $user): ForumAnnouncement
+    {
+        $ackedIds = DB::table('forum_announcement_acks')
+            ->where('announcement_id', $announcement->id)
+            ->pluck('user_id')
+            ->map(fn ($id) => strtolower((string) $id))
+            ->all();
+        $announcement->setAttribute('ack_count', count($ackedIds));
+        $announcement->setAttribute('viewer_acked', in_array(strtolower((string) $user->id), $ackedIds, true));
 
         return $announcement;
     }

@@ -27,6 +27,7 @@ class SaveForumGroupRequest extends FormRequest
             'allow_files' => ['sometimes', 'boolean'],
             'allow_reactions' => ['sometimes', 'boolean'],
             'allow_forward' => ['sometimes', 'boolean'],
+            'allow_polls' => ['sometimes', 'boolean'],
             'members' => ['sometimes', 'array'],
             'members.*.user_id' => ['required', 'string'],
             'members.*.role' => ['sometimes', Rule::enum(ForumMemberRole::class)],
@@ -50,6 +51,7 @@ class SaveForumGroupRequest extends FormRequest
             'allow_files',
             'allow_reactions',
             'allow_forward',
+            'allow_polls',
         ]);
     }
 }

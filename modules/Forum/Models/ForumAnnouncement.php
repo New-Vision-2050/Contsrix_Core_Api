@@ -32,6 +32,11 @@ class ForumAnnouncement extends Model implements HasMedia
         'body',
         'status',
         'notify',
+        'requires_ack',
+        'ack_user_ids',
+        'scheduled_for',
+        'dispatched_at',
+        'cancelled_at',
         'created_by',
     ];
 
@@ -43,6 +48,11 @@ class ForumAnnouncement extends Model implements HasMedia
     protected $casts = [
         'id' => 'string',
         'notify' => 'boolean',
+        'requires_ack' => 'boolean',
+        'ack_user_ids' => 'array',
+        'scheduled_for' => 'datetime',
+        'dispatched_at' => 'datetime',
+        'cancelled_at' => 'datetime',
     ];
 
     public function forum(): BelongsTo

@@ -10,4 +10,5 @@ enum ForumMessageType: string
     case IMAGE = 'image';
     case VOICE = 'voice';
     case FILE = 'file';
+    case POLL = 'poll';
 }

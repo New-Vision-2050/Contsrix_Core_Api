@@ -42,6 +42,19 @@ class ForumPushNotificationService
 
     /**
      * @param array<int, string> $recipientIds
+     * @param array<string, string> $data
+     */
+    public function notifyUsers(array $recipientIds, string $title, string $body, array $data, string $companyId): void
+    {
+        if ($recipientIds === []) {
+            return;
+        }
+
+        SendForumPushJob::dispatch(array_values($recipientIds), $title, $body, $data, $companyId);
+    }
+
+    /**
+     * @param array<int, string> $recipientIds
      */
     public function notifyAnnouncement(ForumAnnouncement $announcement, array $recipientIds): void
     {
