@@ -15,6 +15,7 @@ use Modules\Forum\Events\ForumGroupActivity;
 use Modules\Forum\Mail\ForumMessageMail;
 use Modules\Forum\Events\ForumMessageCreated;
 use Modules\Forum\Events\ForumMessageDeleted;
+use Modules\Forum\Events\ForumMessageReacted;
 use Modules\Forum\Events\ForumMessageUpdated;
 use Modules\CompanyUser\Models\CompanyUser;
 use Modules\Forum\Models\ForumGroup;
@@ -604,7 +605,25 @@ class ForumMessageService
 
         $message->setRelation('group', $group);
 
-        return $this->broadcastUpdate($message);
+        return $this->broadcastReaction($message);
+    }
+
+    /**
+     * A reaction updates the open chat only. It does not notify anyone
+     * and it does not change unread counts.
+     */
+    private function broadcastReaction(ForumMessage $message): ForumMessage
+    {
+        $message = $this->presentable($message);
+        $forumId = $message->group?->forum_id;
+
+        event(new ForumMessageReacted(
+            (string) $message->group_id,
+            ForumPresenter::message($message),
+            $forumId !== null ? (string) $forumId : null,
+        ));
+
+        return $message;
     }
 
     private function broadcastUpdate(ForumMessage $message): ForumMessage

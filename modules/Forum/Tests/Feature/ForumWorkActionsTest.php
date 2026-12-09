@@ -18,6 +18,7 @@ use Modules\Forum\Events\ForumListChanged;
 use Modules\Forum\Events\ForumMembershipChanged;
 use Modules\Forum\Events\ForumMessageCreated;
 use Modules\Forum\Events\ForumMessageDeleted;
+use Modules\Forum\Events\ForumMessageReacted;
 use Modules\Forum\Events\ForumMessageUpdated;
 use Modules\Forum\Mail\ForumMessageMail;
 use Modules\Forum\Models\Forum;
@@ -74,6 +75,7 @@ class ForumWorkActionsTest extends TestCase
             ForumMembershipChanged::class,
             ForumMessageCreated::class,
             ForumMessageDeleted::class,
+            ForumMessageReacted::class,
             ForumMessageUpdated::class,
         ]);
         Mail::fake();
@@ -148,6 +150,30 @@ class ForumWorkActionsTest extends TestCase
         $voted = ForumPresenter::message($message->fresh(['poll.options', 'poll.votes']));
         $this->assertSame(1, $voted['poll']['total']);
         $this->assertSame([(string) $this->member->id], $voted['poll']['options'][1]['user_ids']);
+    }
+
+    public function test_reaction_updates_the_chat_without_a_notification(): void
+    {
+        $message = $this->text('تمام');
+        Event::fake([
+            ForumAnnouncementPublished::class,
+            ForumGroupActivity::class,
+            ForumListChanged::class,
+            ForumMembershipChanged::class,
+            ForumMessageCreated::class,
+            ForumMessageDeleted::class,
+            ForumMessageReacted::class,
+            ForumMessageUpdated::class,
+        ]);
+
+        $this->messages->toggleReaction($this->group, $message, $this->member, '👍');
+
+        Event::assertDispatched(ForumMessageReacted::class, function (ForumMessageReacted $event) use ($message) {
+            return $event->message['id'] === $message->id
+                && ($event->message['reactions'][0]['emoji'] ?? null) === '👍';
+        });
+        Event::assertNotDispatched(ForumMessageUpdated::class);
+        Event::assertNotDispatched(ForumGroupActivity::class);
     }
 
     public function test_polls_can_be_turned_off(): void
