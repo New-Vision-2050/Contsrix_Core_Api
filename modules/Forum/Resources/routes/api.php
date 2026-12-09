@@ -53,6 +53,7 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::get('/forums/{forumId}/reports', [ForumReportController::class, 'index']);
     Route::post('/forums/{forumId}/reports/{reportId}/resolve', [ForumReportController::class, 'resolve']);
 
+    Route::get('/forums/{forumId}/announcements/{id}/readers', [ForumAnnouncementController::class, 'readers']);
     Route::get('/forums/{forumId}/announcements', [ForumAnnouncementController::class, 'index']);
     Route::get('/forums/{forumId}/mentions', [ForumAnnouncementController::class, 'mentions']);
     Route::post('/forums/{forumId}/announcements/read', [ForumAnnouncementController::class, 'markRead']);
@@ -82,6 +83,9 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::put('/forums/{forumId}/groups/{groupId}/messages/{messageId}', [ForumMessageController::class, 'update']);
     Route::post('/forums/{forumId}/groups/{groupId}/messages/{messageId}', [ForumMessageController::class, 'update']);
     Route::delete('/forums/{forumId}/groups/{groupId}/messages/{messageId}', [ForumMessageController::class, 'destroy']);
+    Route::post('/forums/{forumId}/groups/{groupId}/messages/{messageId}/forward', [ForumMessageController::class, 'forward']);
+    Route::get('/forums/{forumId}/groups/{groupId}/messages/{messageId}/readers', [ForumMessageController::class, 'readers']);
+    Route::post('/forums/{forumId}/groups/{groupId}/messages/{messageId}/reactions', [ForumMessageController::class, 'react']);
     Route::post('/forums/{forumId}/groups/{groupId}/messages/{messageId}/reports', [ForumMessageController::class, 'report']);
 
     Route::get('/groups/{groupId}/mentions', [ForumGroupController::class, 'mentions']);
@@ -91,4 +95,7 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::put('/groups/{groupId}/messages/{messageId}', [ForumMessageController::class, 'update']);
     Route::post('/groups/{groupId}/messages/{messageId}', [ForumMessageController::class, 'update']);
     Route::delete('/groups/{groupId}/messages/{messageId}', [ForumMessageController::class, 'destroy']);
+    Route::post('/groups/{groupId}/messages/{messageId}/forward', [ForumMessageController::class, 'forward']);
+    Route::get('/groups/{groupId}/messages/{messageId}/readers', [ForumMessageController::class, 'readers']);
+    Route::post('/groups/{groupId}/messages/{messageId}/reactions', [ForumMessageController::class, 'react']);
 });

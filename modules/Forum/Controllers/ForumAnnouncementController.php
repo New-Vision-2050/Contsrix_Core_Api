@@ -146,6 +146,18 @@ class ForumAnnouncementController extends Controller
         ])->filter(fn (array $row) => is_string($row['name']) && $row['name'] !== '')->values()->all());
     }
 
+    public function readers(Request $request, string $id): JsonResponse
+    {
+        $id = $this->resourceId($request, $id);
+        $forum = $this->forum($request, false);
+        $announcement = $this->announcements->find($id, $forum?->id);
+        if ($forum !== null) {
+            $this->access->assertCanOpen($request->user(), $forum);
+        }
+
+        return Json::item($this->announcements->readers($announcement, $request->user()));
+    }
+
     public function markRead(Request $request): JsonResponse
     {
         $ids = $request->validate([

@@ -29,7 +29,11 @@ class ForumPresenter
             return null;
         }
 
-        return ['id' => $user->id, 'name' => $user->name];
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'avatar_url' => self::avatarUrl($user),
+        ];
     }
 
     public static function preview(ForumMessage $message): string
@@ -58,17 +62,40 @@ class ForumPresenter
             'group_id' => $message->group_id,
             'type' => $deleted ? 'deleted' : $message->type->value,
             'body' => $deleted ? null : $message->body,
+            'forwarded_from' => $deleted || $message->forwarded_from_name === null ? null : [
+                'name' => $message->forwarded_from_name,
+                'group' => $message->forwarded_from_group,
+            ],
             'mentions' => $deleted ? [] : array_values($message->mentions ?? []),
             'duration_seconds' => $deleted ? null : $message->duration_seconds,
             'sender' => self::user($message->sender),
             'forum_id' => $message->group?->forum_id,
             'attachments' => $deleted ? [] : self::attachments($message->getMedia(ForumMessage::ATTACHMENT_COLLECTION)),
+            'reactions' => $deleted ? [] : self::reactions($message),
             'reply_to' => $deleted ? null : self::replyPreview($message->replyTo),
             'is_deleted' => $deleted,
             'edited_at' => $deleted ? null : $message->edited_at?->toISOString(),
             'deleted_at' => $message->deleted_at?->toISOString(),
             'created_at' => $message->created_at?->toISOString(),
         ];
+    }
+
+    /**
+     * @return array<int, array{emoji: string, count: int, user_ids: array<int, string>}>
+     */
+    public static function reactions(ForumMessage $message): array
+    {
+        $grouped = [];
+        foreach ($message->reactions ?? [] as $reaction) {
+            $emoji = (string) $reaction->emoji;
+            if (! isset($grouped[$emoji])) {
+                $grouped[$emoji] = ['emoji' => $emoji, 'count' => 0, 'user_ids' => []];
+            }
+            $grouped[$emoji]['count']++;
+            $grouped[$emoji]['user_ids'][] = (string) $reaction->user_id;
+        }
+
+        return array_values($grouped);
     }
 
     /**
@@ -155,6 +182,8 @@ class ForumPresenter
             'allow_images' => $group->allow_images,
             'allow_voice' => $group->allow_voice,
             'allow_files' => $group->allow_files,
+            'allow_reactions' => (bool) ($group->allow_reactions ?? true),
+            'allow_forward' => (bool) ($group->allow_forward ?? true),
             'is_locked' => ! $canRead,
             'unread_count' => $canRead ? $unreadCount : 0,
             'last_message' => $canRead ? self::lastMessage($group->lastMessage) : null,
@@ -224,7 +253,7 @@ class ForumPresenter
             'employee_number' => $professional?->job_code,
             'job_title' => self::text($jobTitle),
             'branch_name' => self::text($professional?->branch?->name ?? $user?->managementHierarchy?->name),
-            'avatar_url' => null,
+            'avatar_url' => self::avatarUrl($user),
         ];
     }
 
@@ -292,6 +321,13 @@ class ForumPresenter
 
             return $file;
         }, MediaPresenter::collection($media));
+    }
+
+    public static function avatarUrl(?User $user): ?string
+    {
+        $photo = $user?->companyUser?->getFirstMedia('upload_user')?->getFullUrl();
+
+        return is_string($photo) && $photo !== '' ? $photo : null;
     }
 
     public static function text(mixed $value): ?string

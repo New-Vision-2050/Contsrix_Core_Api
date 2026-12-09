@@ -12,6 +12,7 @@ use Modules\Forum\Models\Forum;
 use Modules\Forum\Models\ForumMessage;
 use Modules\Forum\Presenters\ForumPresenter;
 use Modules\Forum\Requests\EmailForumMessagesRequest;
+use Modules\Forum\Requests\ReactToForumMessageRequest;
 use Modules\Forum\Requests\FileForumReportRequest;
 use Modules\Forum\Requests\SendForumMessageRequest;
 use Modules\Forum\Requests\UpdateForumMessageRequest;
@@ -39,8 +40,17 @@ class ForumMessageController extends Controller
         $limit = max(1, min((int) $request->query('limit', 30), 100));
         $result = $this->messages->list($group, $request->query('before_id'), $limit);
 
+        $viewerId = strtolower((string) $request->user()->id);
+        $forumAdmin = $this->access->isForumManager($request->user(), (string) ($group->forum_id ?? ''));
+        $groupAdmin = $this->access->membership($group, $request->user())?->role === \Modules\Forum\Enums\ForumMemberRole::ADMIN;
+
         return Json::items(
-            $result['messages']->map(fn (ForumMessage $m) => ForumPresenter::message($m))->all(),
+            $result['messages']->map(function (ForumMessage $m) use ($viewerId, $forumAdmin, $groupAdmin) {
+                $row = ForumPresenter::message($m);
+                $row['can_see_readers'] = $forumAdmin || $groupAdmin || strtolower((string) $m->sender_id) === $viewerId;
+
+                return $row;
+            })->all(),
             ['has_more' => $result['has_more']],
         );
     }
@@ -104,6 +114,48 @@ class ForumMessageController extends Controller
         $message = ForumMessage::query()->where('group_id', $group->id)->findOrFail($messageId);
         $message->setRelation('group', $group);
         $message = $this->messages->delete($message, $request->user());
+
+        return Json::item(ForumPresenter::message($message));
+    }
+
+    public function forward(Request $request, string $groupId, string $messageId): JsonResponse
+    {
+        $groupId = $this->groupId($request, $groupId);
+        $messageId = $this->messageId($request, $messageId);
+        $targetId = $request->validate([
+            'target_group_id' => ['required', 'uuid'],
+        ])['target_group_id'];
+
+        $source = $this->groups->find($groupId, $this->forumId($request));
+        $this->access->assertCanView($source, $request->user());
+        $message = ForumMessage::query()->where('group_id', $source->id)->findOrFail($messageId);
+        $target = $this->groups->find($targetId);
+
+        $copy = $this->messages->forward($source, $message, $target, $request->user());
+
+        return Json::created(ForumPresenter::message($copy));
+    }
+
+    public function readers(Request $request, string $groupId, string $messageId): JsonResponse
+    {
+        $groupId = $this->groupId($request, $groupId);
+        $messageId = $this->messageId($request, $messageId);
+        $group = $this->groups->find($groupId, $this->forumId($request));
+        $this->access->assertCanView($group, $request->user());
+        $message = ForumMessage::query()->where('group_id', $group->id)->findOrFail($messageId);
+
+        return Json::item($this->messages->readers($group, $message, $request->user()));
+    }
+
+    public function react(ReactToForumMessageRequest $request, string $groupId, string $messageId): JsonResponse
+    {
+        $groupId = $this->groupId($request, $groupId);
+        $messageId = $this->messageId($request, $messageId);
+        $group = $this->groups->find($groupId, $this->forumId($request));
+        $this->access->assertCanView($group, $request->user());
+        $message = ForumMessage::query()->where('group_id', $group->id)->findOrFail($messageId);
+
+        $message = $this->messages->toggleReaction($group, $message, $request->user(), $request->validated('emoji'));
 
         return Json::item(ForumPresenter::message($message));
     }

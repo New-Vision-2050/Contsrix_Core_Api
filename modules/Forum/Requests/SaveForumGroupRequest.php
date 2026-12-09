@@ -25,6 +25,8 @@ class SaveForumGroupRequest extends FormRequest
             'allow_images' => ['sometimes', 'boolean'],
             'allow_voice' => ['sometimes', 'boolean'],
             'allow_files' => ['sometimes', 'boolean'],
+            'allow_reactions' => ['sometimes', 'boolean'],
+            'allow_forward' => ['sometimes', 'boolean'],
             'members' => ['sometimes', 'array'],
             'members.*.user_id' => ['required', 'string'],
             'members.*.role' => ['sometimes', Rule::enum(ForumMemberRole::class)],
@@ -46,6 +48,8 @@ class SaveForumGroupRequest extends FormRequest
             'allow_images',
             'allow_voice',
             'allow_files',
+            'allow_reactions',
+            'allow_forward',
         ]);
     }
 }

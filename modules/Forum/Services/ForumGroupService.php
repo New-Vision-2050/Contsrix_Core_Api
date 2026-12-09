@@ -358,6 +358,8 @@ class ForumGroupService
             'allow_images' => $group->allow_images,
             'allow_voice' => $group->allow_voice,
             'allow_files' => $group->allow_files,
+            'allow_reactions' => $group->allow_reactions,
+            'allow_forward' => $group->allow_forward,
         ];
 
         DB::transaction(function () use ($group, $settings, $allowedUserIds) {
@@ -383,6 +385,8 @@ class ForumGroupService
                 'allow_images' => $group->allow_images,
                 'allow_voice' => $group->allow_voice,
                 'allow_files' => $group->allow_files,
+                'allow_reactions' => $group->allow_reactions,
+                'allow_forward' => $group->allow_forward,
             ],
         );
         $this->dispatchMembership($group->members()->pluck('user_id')->all(), $group->id, 'updated', (string) $group->forum_id);

@@ -19,6 +19,8 @@ class UpdateForumSendSettingsRequest extends FormRequest
             'allow_images' => ['required', 'boolean'],
             'allow_voice' => ['required', 'boolean'],
             'allow_files' => ['required', 'boolean'],
+            'allow_reactions' => ['sometimes', 'boolean'],
+            'allow_forward' => ['sometimes', 'boolean'],
         ];
     }
 }
