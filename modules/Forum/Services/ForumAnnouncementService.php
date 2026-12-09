@@ -37,6 +37,42 @@ class ForumAnnouncementService
             ->when($status, fn (Builder $q) => $q->where('status', $status));
     }
 
+    /**
+     * People who opened this announcement, excluding its author.
+     *
+     * @return array{seen_count: int, readers: array<int, array{id: string, name: string|null, seen_at: string|null}>}
+     */
+    public function readers(ForumAnnouncement $announcement, User $viewer): array
+    {
+        $isAuthor = strtolower((string) $announcement->created_by) === strtolower((string) $viewer->id);
+        $isForumAdmin = app(ForumAccessService::class)->isForumManager($viewer, (string) $announcement->forum_id);
+        abort_unless($isAuthor || $isForumAdmin, 403, __('forum::forum.readers_forbidden'));
+
+        $reads = DB::table('forum_announcement_reads')
+            ->where('announcement_id', $announcement->id)
+            ->where('user_id', '!=', $announcement->created_by)
+            ->orderBy('read_at')
+            ->get(['user_id', 'read_at']);
+
+        $users = User::query()
+            ->whereIn('id', $reads->pluck('user_id'))
+            ->get(['id', 'name'])
+            ->keyBy(fn (User $user) => strtolower((string) $user->id));
+
+        $readers = $reads->map(function ($read) use ($users) {
+            $id = strtolower((string) $read->user_id);
+            $user = $users->get($id);
+
+            return [
+                'id' => (string) $read->user_id,
+                'name' => $user?->name,
+                'seen_at' => $read->read_at ? \Illuminate\Support\Carbon::parse($read->read_at)->toISOString() : null,
+            ];
+        })->values()->all();
+
+        return ['seen_count' => count($readers), 'readers' => $readers];
+    }
+
     public function find(string $id, ?string $forumId = null): ForumAnnouncement
     {
         return $this->query($forumId)->findOrFail($id);
@@ -223,13 +259,17 @@ class ForumAnnouncementService
             ->all();
 
         return [
-            'items' => $paginator->getCollection()->map(
-                fn (ForumAnnouncement $a) => ForumPresenter::announcement(
+            'items' => $paginator->getCollection()->map(function (ForumAnnouncement $a) use ($user, $readIds, $manageForumIds) {
+                $row = ForumPresenter::announcement(
                     $a,
                     in_array($a->id, $readIds, true) || (string) $a->created_by === (string) $user->id,
                     in_array((string) $a->forum_id, $manageForumIds, true),
-                )
-            ),
+                );
+                $row['can_see_readers'] = strtolower((string) $a->created_by) === strtolower((string) $user->id)
+                    || app(ForumAccessService::class)->isForumManager($user, (string) $a->forum_id);
+
+                return $row;
+            }),
             'pagination' => self::pagination($paginator),
         ];
     }

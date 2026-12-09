@@ -8,6 +8,7 @@ use App\Traits\CustomBelongsToTenant;
 use BasePackage\Shared\Traits\UuidTrait;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Forum\Enums\ForumMessageType;
 use Modules\User\Models\User;
 use Spatie\MediaLibrary\HasMedia;
@@ -32,6 +33,8 @@ class ForumMessage extends Model implements HasMedia
         'reply_to_id',
         'type',
         'body',
+        'forwarded_from_name',
+        'forwarded_from_group',
         'mentions',
         'duration_seconds',
         'edited_at',
@@ -60,5 +63,10 @@ class ForumMessage extends Model implements HasMedia
     public function replyTo(): BelongsTo
     {
         return $this->belongsTo(self::class, 'reply_to_id');
+    }
+
+    public function reactions(): HasMany
+    {
+        return $this->hasMany(ForumMessageReaction::class, 'message_id');
     }
 }

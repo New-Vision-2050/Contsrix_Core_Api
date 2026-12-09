@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
+use Modules\Forum\Enums\ForumMemberRole;
 use Modules\Forum\Enums\ForumMessageType;
 use Modules\Forum\Events\ForumGroupActivity;
 use Modules\Forum\Mail\ForumMessageMail;
@@ -39,7 +40,7 @@ class ForumMessageService
     {
         $query = ForumMessage::query()
             ->where('group_id', $group->id)
-            ->with(['sender', 'media', 'group:id,forum_id', 'replyTo.sender'])
+            ->with(['sender.companyUser.media', 'media', 'group:id,forum_id,allow_reactions', 'replyTo.sender.companyUser.media', 'reactions'])
             ->orderByDesc('created_at')
             ->orderByDesc('id');
 
@@ -390,6 +391,110 @@ class ForumMessageService
         return $reply;
     }
 
+    /**
+     * Members who opened the chat at or after this message. The author is not included.
+     *
+     * @return array{seen_count: int, readers: array<int, array{id: string, name: string|null, seen_at: string|null}>}
+     */
+    public function readers(ForumGroup $group, ForumMessage $message, User $viewer): array
+    {
+        $this->assertCanSeeMessageReaders($group, $message, $viewer);
+
+        $members = ForumGroupMember::query()
+            ->where('group_id', $group->id)
+            ->where('user_id', '!=', $message->sender_id)
+            ->whereNotNull('last_read_at')
+            ->where('last_read_at', '>=', $message->created_at)
+            ->with('user:id,name')
+            ->orderBy('last_read_at')
+            ->get();
+
+        $readers = $members->map(fn (ForumGroupMember $member) => [
+            'id' => (string) $member->user_id,
+            'name' => $member->user?->name,
+            'seen_at' => $member->last_read_at?->toISOString(),
+        ])->values()->all();
+
+        return ['seen_count' => count($readers), 'readers' => $readers];
+    }
+
+    public function assertCanSeeMessageReaders(ForumGroup $group, ForumMessage $message, User $viewer): void
+    {
+        $isAuthor = strtolower((string) $message->sender_id) === strtolower((string) $viewer->id);
+        $member = $this->access->membership($group, $viewer);
+        $isGroupAdmin = $member?->role === ForumMemberRole::ADMIN;
+        $isForumAdmin = $this->access->isForumManager($viewer, (string) ($group->forum_id ?? ''));
+
+        abort_unless($isAuthor || $isGroupAdmin || $isForumAdmin, 403, __('forum::forum.readers_forbidden'));
+    }
+
+    public function forward(ForumGroup $source, ForumMessage $message, ForumGroup $target, User $user): ForumMessage
+    {
+        abort_unless((bool) ($source->allow_forward ?? true), 403, __('forum::forum.forward_disabled'));
+        abort_if($message->deleted_at !== null, 403, __('forum::forum.cannot_edit'));
+
+        $member = $this->access->membership($target, $user);
+        abort_unless($this->access->canSend($target, $user, $member), 403, __('forum::forum.cannot_send'));
+
+        $type = $message->type instanceof ForumMessageType ? $message->type->value : (string) $message->type;
+        abort_unless(
+            in_array($type, $this->access->allowedTypes($target, $user, $member), true),
+            403,
+            __('forum::forum.type_not_allowed'),
+        );
+
+        $message->loadMissing('sender');
+        $copy = ForumMessage::query()->create([
+            'group_id' => $target->id,
+            'sender_id' => $user->id,
+            'type' => $type,
+            'body' => $message->body,
+            'mentions' => [],
+            'duration_seconds' => $message->duration_seconds,
+            'forwarded_from_name' => $message->sender?->name,
+            'forwarded_from_group' => $source->name,
+        ]);
+
+        foreach ($message->getMedia(ForumMessage::ATTACHMENT_COLLECTION) as $media) {
+            $media->copy($copy, ForumMessage::ATTACHMENT_COLLECTION);
+        }
+
+        $copy->setRelation('sender', $user);
+        $copy->setRelation('group', $target);
+        if ($member !== null) {
+            $member->update(['last_read_at' => now()]);
+        }
+
+        $copy = $this->presentable($copy);
+        $this->publish($target, $copy, $user);
+
+        return $copy;
+    }
+
+    public function toggleReaction(ForumGroup $group, ForumMessage $message, User $user, string $emoji): ForumMessage
+    {
+        abort_unless((bool) ($group->allow_reactions ?? true), 403, __('forum::forum.reactions_disabled'));
+        abort_if($message->deleted_at !== null, 403, __('forum::forum.cannot_edit'));
+
+        $existing = $message->reactions()
+            ->where('user_id', $user->id)
+            ->where('emoji', $emoji)
+            ->first();
+
+        if ($existing !== null) {
+            $existing->delete();
+        } else {
+            $message->reactions()->create([
+                'user_id' => $user->id,
+                'emoji' => $emoji,
+            ]);
+        }
+
+        $message->setRelation('group', $group);
+
+        return $this->broadcastUpdate($message);
+    }
+
     private function broadcastUpdate(ForumMessage $message): ForumMessage
     {
         $message = $this->presentable($message);
@@ -406,7 +511,7 @@ class ForumMessageService
 
     private function presentable(ForumMessage $message): ForumMessage
     {
-        return $message->load(['sender', 'media', 'group:id,forum_id', 'replyTo.sender']);
+        return $message->load(['sender.companyUser.media', 'media', 'group:id,forum_id,allow_reactions', 'replyTo.sender.companyUser.media', 'reactions']);
     }
 
     private function publish(ForumGroup $group, ForumMessage $message, User $sender): void

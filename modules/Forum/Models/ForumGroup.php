@@ -38,12 +38,16 @@ class ForumGroup extends Model implements HasMedia
         'allow_images',
         'allow_voice',
         'allow_files',
+        'allow_reactions',
+        'allow_forward',
         'created_by',
     ];
 
     protected $attributes = [
         'status' => 'active',
         'show_name_in_chat' => true,
+        'allow_reactions' => true,
+        'allow_forward' => true,
     ];
 
     protected $casts = [
@@ -54,6 +58,8 @@ class ForumGroup extends Model implements HasMedia
         'allow_images' => 'boolean',
         'allow_voice' => 'boolean',
         'allow_files' => 'boolean',
+        'allow_reactions' => 'boolean',
+        'allow_forward' => 'boolean',
     ];
 
     public function registerMediaCollections(): void
