@@ -39,7 +39,7 @@ class ForumGroupService
     public function find(string $id, ?string $forumId = null): ForumGroup
     {
         return $this->query()
-            ->with('lastMessage.sender')
+            ->with(['lastMessage.sender', 'media'])
             ->when($forumId, fn (Builder $q) => $q->where('forum_id', $forumId))
             ->findOrFail($id);
     }
@@ -56,7 +56,7 @@ class ForumGroupService
         bool $activeOnly = false,
         ?string $sendPermission = null,
     ): Collection {
-        $query = $this->query()->with('lastMessage.sender');
+        $query = $this->query()->with(['lastMessage.sender', 'media']);
 
         if ($forumId !== null && $forumId !== '') {
             $query->where('forum_id', $forumId);
