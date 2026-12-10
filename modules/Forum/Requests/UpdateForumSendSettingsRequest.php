@@ -10,6 +10,20 @@ use Modules\Forum\Enums\ForumSendPermission;
 
 class UpdateForumSendSettingsRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $merged = [];
+        foreach (['allow_images', 'allow_voice', 'allow_files', 'allow_reactions', 'allow_forward', 'allow_polls'] as $flag) {
+            if ($this->exists($flag)) {
+                $merged[$flag] = SaveForumGroupRequest::booleanValue($this->input($flag));
+            }
+        }
+
+        if ($merged !== []) {
+            $this->merge($merged);
+        }
+    }
+
     public function rules(): array
     {
         return [

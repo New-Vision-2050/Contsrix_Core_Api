@@ -11,6 +11,40 @@ use Modules\Forum\Enums\ForumSendPermission;
 
 class SaveForumGroupRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $flags = [
+            'show_name_in_chat',
+            'allow_images',
+            'allow_voice',
+            'allow_files',
+            'allow_reactions',
+            'allow_forward',
+            'allow_polls',
+        ];
+
+        $merged = [];
+        foreach ($flags as $flag) {
+            if ($this->exists($flag)) {
+                $merged[$flag] = self::booleanValue($this->input($flag));
+            }
+        }
+
+        $members = $this->input('members');
+        if (is_array($members)) {
+            foreach ($members as $index => $member) {
+                if (is_array($member) && array_key_exists('can_send', $member)) {
+                    $members[$index]['can_send'] = self::booleanValue($member['can_send']);
+                }
+            }
+            $merged['members'] = $members;
+        }
+
+        if ($merged !== []) {
+            $this->merge($merged);
+        }
+    }
+
     public function rules(): array
     {
         $required = $this->route('id') === null ? 'required' : 'sometimes';
@@ -53,5 +87,17 @@ class SaveForumGroupRequest extends FormRequest
             'allow_forward',
             'allow_polls',
         ]);
+    }
+
+    /**
+     * Multipart forms send booleans as the strings "true" and "false".
+     */
+    public static function booleanValue(mixed $value): bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        return in_array(strtolower(trim((string) $value)), ['1', 'true', 'on', 'yes'], true);
     }
 }
