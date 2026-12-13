@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\Forum\Enums\ForumMemberRole;
 use Modules\Forum\Enums\ForumSendPermission;
 use Modules\Forum\Enums\ForumStatus;
@@ -301,15 +302,28 @@ class ForumGroupService
      */
     public function syncMembers(ForumGroup $group, array $members, ?User $actor = null): void
     {
-        $incoming = collect($members)->keyBy('user_id');
+        $incoming = collect($members)
+            ->filter(fn ($row) => is_array($row) && ($row['user_id'] ?? '') !== '')
+            ->keyBy(fn ($row) => (string) $row['user_id']);
 
-        $validIds = User::query()
-            ->where('company_id', tenant('id'))
+        $existing = $group->members()->with('user:id,name')->get()
+            ->keyBy(fn (ForumGroupMember $member) => (string) $member->user_id);
+
+        if ($incoming->isEmpty() && $existing->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'members' => [__('forum::forum.members_empty_forbidden')],
+            ]);
+        }
+
+        $knownUsers = User::query()
             ->whereIn('id', $incoming->keys())
-            ->pluck('id')
-            ->map(fn ($id) => (string) $id);
+            ->get(['id', 'name'])
+            ->keyBy(fn (User $user) => (string) $user->id);
 
-        $existing = $group->members()->get()->keyBy('user_id');
+        $validIds = $incoming->keys()->filter(
+            fn ($id) => $existing->has($id) || $knownUsers->has($id),
+        )->values();
+
         $removed = $existing->keys()->diff($validIds)->values()->all();
         $joined = [];
 
@@ -319,11 +333,15 @@ class ForumGroupService
             }
 
             foreach ($validIds as $userId) {
-                $row = $incoming[$userId];
+                $row = $incoming[$userId] ?? [];
                 $attributes = [
                     'role' => $row['role'] ?? ForumMemberRole::MEMBER->value,
-                    'can_send' => (bool) ($row['can_send'] ?? false),
                 ];
+                if (array_key_exists('can_send', $row)) {
+                    $attributes['can_send'] = (bool) $row['can_send'];
+                } elseif (! $existing->has($userId)) {
+                    $attributes['can_send'] = false;
+                }
 
                 if ($existing->has($userId)) {
                     $existing[$userId]->update($attributes);
@@ -335,8 +353,31 @@ class ForumGroupService
             }
         });
 
+        $label = function (string $id) use ($existing, $knownUsers, $incoming): string {
+            $name = $existing->get($id)?->user?->name ?? $knownUsers->get($id)?->name ?? $id;
+            $role = $incoming[$id]['role']
+                ?? ($existing->get($id)?->role instanceof ForumMemberRole
+                    ? $existing->get($id)->role->value
+                    : ($existing->get($id)?->role ?? ForumMemberRole::MEMBER->value));
+
+            return $name . ' (' . $role . ')';
+        };
+
         $forumId = (string) $group->forum_id;
-        $this->activity->log($forumId, $actor, 'group.members_updated', 'group', (string) $group->id, $group->name);
+        $this->activity->log(
+            $forumId,
+            $actor,
+            'group.members_updated',
+            'group',
+            (string) $group->id,
+            $group->name,
+            ['members' => $existing->keys()->map(fn ($id) => $label((string) $id))->values()->all()],
+            [
+                'members' => $validIds->map(fn ($id) => $label((string) $id))->values()->all(),
+                'added' => collect($joined)->map(fn ($id) => $label((string) $id))->values()->all(),
+                'removed' => collect($removed)->map(fn ($id) => $label((string) $id))->values()->all(),
+            ],
+        );
         $this->dispatchMembership($removed, $group->id, 'removed', $forumId);
         $this->dispatchMembership($joined, $group->id, 'joined', $forumId);
         $this->dispatchMembership(
