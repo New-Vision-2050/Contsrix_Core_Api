@@ -11,8 +11,10 @@ use Illuminate\Http\Request;
 use Modules\Forum\Models\Forum;
 use Modules\Forum\Models\ForumAnnouncement;
 use Modules\Forum\Presenters\ForumPresenter;
+use Modules\Forum\Models\ForumAnnouncementReply;
 use Modules\Forum\Requests\EmailForumAnnouncementsRequest;
 use Modules\Forum\Requests\PublishForumAnnouncementRequest;
+use Modules\Forum\Requests\ReactToForumMessageRequest;
 use Modules\Forum\Services\ForumAccessService;
 use Modules\Forum\Services\ForumAnnouncementService;
 use Modules\User\Models\User;
@@ -103,6 +105,47 @@ class ForumAnnouncementController extends Controller
         );
 
         return Json::item(ForumPresenter::announcement($announcement, false));
+    }
+
+    public function replies(Request $request, string $id): JsonResponse
+    {
+        $announcement = $this->openAnnouncement($request, $id);
+
+        return Json::items($this->announcements->replies($announcement));
+    }
+
+    public function reply(Request $request, string $id): JsonResponse
+    {
+        $announcement = $this->openAnnouncement($request, $id);
+        $body = $request->validate([
+            'body' => ['required', 'string', 'max:2000'],
+        ])['body'];
+
+        return Json::created($this->announcements->reply($announcement, $request->user(), $body));
+    }
+
+    public function deleteReply(Request $request, string $id, string $replyId): JsonResponse
+    {
+        $announcement = $this->openAnnouncement($request, $id);
+        $replyId = $request->route('replyId') ?: $replyId;
+        $reply = ForumAnnouncementReply::query()
+            ->where('announcement_id', $announcement->id)
+            ->findOrFail($replyId);
+        $this->announcements->deleteReply($announcement, $reply, $request->user());
+
+        return Json::deleted();
+    }
+
+    public function react(ReactToForumMessageRequest $request, string $id): JsonResponse
+    {
+        $announcement = $this->openAnnouncement($request, $id);
+        $announcement = $this->announcements->toggleReaction(
+            $announcement,
+            $request->user(),
+            $request->validated('emoji'),
+        );
+
+        return Json::item(ForumPresenter::announcement($announcement, null));
     }
 
     public function acknowledge(Request $request, string $id): JsonResponse
@@ -204,6 +247,15 @@ class ForumAnnouncementController extends Controller
         $this->announcements->markRead($request->user(), $ids, $forum?->id);
 
         return Json::item(['unread_count' => $this->announcements->unreadCount($request->user(), $forum?->id)]);
+    }
+
+    private function openAnnouncement(Request $request, string $id): ForumAnnouncement
+    {
+        $id = $this->resourceId($request, $id);
+        $forum = $this->forum($request, false);
+        abort_if($forum === null, 404);
+
+        return $this->announcements->find($id, (string) $forum->id);
     }
 
     private function resourceId(Request $request, string $injected): string

@@ -313,3 +313,58 @@ GET /forums/{forumId}/announcements/{announcementId}/readers
 `POST /forums/{forumId}/announcements/{id}/cancel` يلغي إعلان لسه متجدول. صاحب الإعلان بس.
 
 السيرفر يشغّل `forum:dispatch-due` كل دقيقة. الموبايل مش محتاج يعمل حاجة غير إنه يبعَت الوقت ويستنى الرسالة تيجي بالوقت الحقيقي.
+
+## 15. ردود ورياكشن على الإعلان
+
+أي شخص يقدر يفتح المنتدى يقدر يرد ويعمل رياكشن على الإعلان المنشور. الإعلان المتجدول أو الملغي `403`.
+
+على كارت الإعلان:
+
+```json
+"replies_count": 2,
+"reactions": [
+  { "emoji": "👍", "count": 1, "user_ids": ["users.id"] }
+]
+```
+
+رياكشنك لو `user_ids` فيها id بتاعك. نفس الإيموجي تاني يشيله.
+
+`POST /forums/{forumId}/announcements/{id}/reactions`
+
+```json
+{ "emoji": "👍" }
+```
+
+المسموح: `👍` `❤️` `😂` `😮` `😢` `🙏`.
+
+الرياكشن مش بيبعت إشعار ومش بيزود عداد الإعلانات. الحدث `forum.announcement.updated` على `private-forum.announcements.{forumId}` يستبدل الكارت وفيه `reactions` و `replies_count`.
+
+الردود:
+
+`GET /forums/{forumId}/announcements/{id}/replies`
+
+```json
+[
+  {
+    "id": "uuid",
+    "announcement_id": "uuid",
+    "body": "تمام",
+    "author": { "id": "users.id", "name": "سعد", "avatar_url": null },
+    "created_at": "2026-12-14T09:00:00.000000Z"
+  }
+]
+```
+
+`POST /forums/{forumId}/announcements/{id}/replies`
+
+```json
+{ "body": "تمام" }
+```
+
+النص حتى ٢٠٠٠ حرف. الرد الجديد يبعت إشعار لصاحب الإعلان فقط، مش لكل المنتدى، ونوعه `forum_announcement_reply`. لو صاحب الإعلان هو اللي رد، مفيش إشعار. الرد مش بيعلّم الإعلان كرسالة جديدة في عداد غير المقروء.
+
+`DELETE /forums/{forumId}/announcements/{id}/replies/{replyId}`
+
+الحذف لصاحب الرد أو أدمن المنتدى. غيرهم `403`.
+
+اعرض الردود تحت الإعلان، والرياكشن على نفس الكارت. `forum.announcement.updated` يحدّث العدد والرياكشن من غير ما تفتح شاشة جديدة. لو شاشة الردود مفتوحة، اعمل `GET` للردود تاني بعد الحدث.

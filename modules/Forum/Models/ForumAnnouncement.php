@@ -69,4 +69,14 @@ class ForumAnnouncement extends Model implements HasMedia
     {
         return $this->hasMany(ForumAnnouncementRead::class, 'announcement_id');
     }
+
+    public function replies(): HasMany
+    {
+        return $this->hasMany(ForumAnnouncementReply::class, 'announcement_id');
+    }
+
+    public function reactions(): HasMany
+    {
+        return $this->hasMany(ForumAnnouncementReaction::class, 'announcement_id');
+    }
 }
