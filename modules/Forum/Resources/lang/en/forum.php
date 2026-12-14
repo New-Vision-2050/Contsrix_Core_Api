@@ -18,6 +18,8 @@ return [
     'schedule_future' => 'Choose a time in the future.',
     'ack_closed' => 'This announcement does not require acknowledgement.',
     'ack_forbidden' => 'You are not required to acknowledge this announcement.',
+    'announcement_closed' => 'Replies and reactions are only available on a published announcement.',
+    'reply_forbidden' => 'Only the reply author or a forum admin can delete this reply.',
     'readers_forbidden' => 'The reader list is available to the author or a group or forum admin.',
     'body_required' => 'Message text is required.',
     'attachment_required' => 'An attachment is required for this message type.',

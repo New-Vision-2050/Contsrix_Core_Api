@@ -58,6 +58,10 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::get('/forums/{forumId}/mentions', [ForumAnnouncementController::class, 'mentions']);
     Route::post('/forums/{forumId}/announcements/read', [ForumAnnouncementController::class, 'markRead']);
     Route::post('/forums/{forumId}/announcements/email', [ForumAnnouncementController::class, 'email']);
+    Route::get('/forums/{forumId}/announcements/{id}/replies', [ForumAnnouncementController::class, 'replies']);
+    Route::post('/forums/{forumId}/announcements/{id}/replies', [ForumAnnouncementController::class, 'reply']);
+    Route::delete('/forums/{forumId}/announcements/{id}/replies/{replyId}', [ForumAnnouncementController::class, 'deleteReply']);
+    Route::post('/forums/{forumId}/announcements/{id}/reactions', [ForumAnnouncementController::class, 'react']);
     Route::post('/forums/{forumId}/announcements/{id}/ack', [ForumAnnouncementController::class, 'acknowledge']);
     Route::get('/forums/{forumId}/announcements/{id}/acks', [ForumAnnouncementController::class, 'acks']);
     Route::post('/forums/{forumId}/announcements/{id}/cancel', [ForumAnnouncementController::class, 'cancel']);

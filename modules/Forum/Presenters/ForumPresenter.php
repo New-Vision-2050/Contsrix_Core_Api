@@ -72,7 +72,7 @@ class ForumPresenter
             'sender' => self::user($message->sender),
             'forum_id' => $message->group?->forum_id,
             'attachments' => $deleted ? [] : self::attachments($message->getMedia(ForumMessage::ATTACHMENT_COLLECTION)),
-            'reactions' => $deleted ? [] : self::reactions($message),
+            'reactions' => $deleted ? [] : self::reactions($message->reactions ?? []),
             'poll' => $deleted ? null : self::poll($message),
             'pinned_at' => $deleted ? null : $message->pinned_at?->toISOString(),
             'scheduled_for' => $message->dispatched_at === null ? $message->scheduled_for?->toISOString() : null,
@@ -87,10 +87,10 @@ class ForumPresenter
     /**
      * @return array<int, array{emoji: string, count: int, user_ids: array<int, string>}>
      */
-    public static function reactions(ForumMessage $message): array
+    public static function reactions(iterable $reactions): array
     {
         $grouped = [];
-        foreach ($message->reactions ?? [] as $reaction) {
+        foreach ($reactions as $reaction) {
             $emoji = (string) $reaction->emoji;
             if (! isset($grouped[$emoji])) {
                 $grouped[$emoji] = ['emoji' => $emoji, 'count' => 0, 'user_ids' => []];
@@ -196,6 +196,8 @@ class ForumPresenter
             'scheduled_for' => $announcement->status === 'scheduled' ? $announcement->scheduled_for?->toISOString() : null,
             'author' => self::user($announcement->author),
             'attachments' => self::attachments($announcement->getMedia(ForumAnnouncement::ATTACHMENT_COLLECTION)),
+            'replies_count' => (int) ($announcement->replies_count ?? 0),
+            'reactions' => self::reactions($announcement->relationLoaded('reactions') ? $announcement->reactions : []),
             'is_read' => $isRead,
             'can_manage' => $canManage,
             'created_at' => $announcement->created_at?->toISOString(),

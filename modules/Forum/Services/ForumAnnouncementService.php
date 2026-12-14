@@ -12,9 +12,11 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use Modules\CompanyUser\Models\CompanyUser;
 use Modules\Forum\Events\ForumAnnouncementPublished;
+use Modules\Forum\Events\ForumAnnouncementUpdated;
 use Modules\Forum\Mail\ForumMessageMail;
 use Modules\Forum\Models\Forum;
 use Modules\Forum\Models\ForumAnnouncement;
+use Modules\Forum\Models\ForumAnnouncementReply;
 use Modules\Forum\Presenters\ForumPresenter;
 use Modules\Shared\Media\Services\FileUploadService;
 use Modules\User\Models\User;
@@ -246,7 +248,8 @@ class ForumAnnouncementService
     public function paginate(User $user, int $page, int $perPage, ?string $forumId = null, ?string $status = null, ?string $search = null, array $manageForumIds = []): array
     {
         $paginator = $this->query($forumId, $status)
-            ->with(['author', 'media'])
+            ->with(['author', 'media', 'reactions'])
+            ->withCount('replies')
             ->when($search, fn (Builder $q) => $q->where(function (Builder $q) use ($search) {
                 $q->where('title', 'like', '%' . $search . '%')->orWhere('body', 'like', '%' . $search . '%');
             }))
@@ -288,6 +291,129 @@ class ForumAnnouncementService
                 return $row;
             }),
             'pagination' => self::pagination($paginator),
+        ];
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public function replies(ForumAnnouncement $announcement): array
+    {
+        return $announcement->replies()
+            ->with('author.companyUser.media')
+            ->oldest()
+            ->limit(100)
+            ->get()
+            ->map(fn (ForumAnnouncementReply $reply) => $this->replyPayload($reply))
+            ->all();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function reply(ForumAnnouncement $announcement, User $user, string $body): array
+    {
+        $this->assertOpen($announcement);
+        $reply = $announcement->replies()->create([
+            'user_id' => $user->id,
+            'body' => $body,
+        ]);
+        $reply->setRelation('author', $user);
+
+        $announcement->loadCount('replies');
+        $this->broadcast($announcement, $user);
+
+        if ((string) $announcement->created_by !== '' && (string) $announcement->created_by !== (string) $user->id) {
+            $this->push->notifyUsers(
+                [(string) $announcement->created_by],
+                $announcement->title ?: __('forum::forum.new_announcement'),
+                $user->name . ': ' . $body,
+                [
+                    'type' => 'forum_announcement_reply',
+                    'forum_id' => (string) $announcement->forum_id,
+                    'announcement_id' => (string) $announcement->id,
+                    'reply_id' => (string) $reply->id,
+                ],
+                (string) ($announcement->company_id ?? ''),
+            );
+        }
+
+        return $this->replyPayload($reply);
+    }
+
+    public function deleteReply(ForumAnnouncement $announcement, ForumAnnouncementReply $reply, User $user): void
+    {
+        abort_unless((string) $reply->announcement_id === (string) $announcement->id, 404);
+        $isAuthor = (string) $reply->user_id === (string) $user->id;
+        $isManager = app(ForumAccessService::class)->isForumManager($user, (string) $announcement->forum_id);
+        abort_unless($isAuthor || $isManager, 403, __('forum::forum.reply_forbidden'));
+
+        $reply->delete();
+        $announcement->loadCount('replies');
+        $this->broadcast($announcement, $user);
+    }
+
+    public function toggleReaction(ForumAnnouncement $announcement, User $user, string $emoji): ForumAnnouncement
+    {
+        $this->assertOpen($announcement);
+        $existing = $announcement->reactions()
+            ->where('user_id', $user->id)
+            ->where('emoji', $emoji)
+            ->first();
+
+        if ($existing !== null) {
+            $existing->delete();
+        } else {
+            $announcement->reactions()->create([
+                'user_id' => $user->id,
+                'emoji' => $emoji,
+            ]);
+        }
+
+        $announcement->unsetRelation('reactions');
+        $announcement->load('reactions');
+        $announcement->loadCount('replies');
+
+        return $this->broadcast($announcement, $user);
+    }
+
+    private function assertOpen(ForumAnnouncement $announcement): void
+    {
+        abort_unless(
+            ($announcement->status ?? 'published') === 'published' && $announcement->cancelled_at === null,
+            403,
+            __('forum::forum.announcement_closed'),
+        );
+    }
+
+    private function broadcast(ForumAnnouncement $announcement, User $viewer): ForumAnnouncement
+    {
+        $announcement->loadMissing(['author', 'media', 'reactions']);
+        if (! isset($announcement->replies_count)) {
+            $announcement->loadCount('replies');
+        }
+        $this->withAckState($announcement, $viewer);
+
+        event(new ForumAnnouncementUpdated(
+            (string) ($announcement->company_id ?? ''),
+            ForumPresenter::announcement($announcement, null),
+            (string) $announcement->forum_id,
+        ));
+
+        return $announcement;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function replyPayload(ForumAnnouncementReply $reply): array
+    {
+        return [
+            'id' => (string) $reply->id,
+            'announcement_id' => (string) $reply->announcement_id,
+            'body' => $reply->body,
+            'author' => ForumPresenter::user($reply->author),
+            'created_at' => $reply->created_at?->toISOString(),
         ];
     }
 
