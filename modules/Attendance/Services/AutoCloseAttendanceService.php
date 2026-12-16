@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Attendance\Domain\Calculator\AttendanceCalculator;
 use Modules\Attendance\Domain\Calculator\CalculatorInput;
 use Modules\Attendance\Models\Attendance;
+use Modules\Attendance\Support\AutoClockOutRules;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -147,7 +148,7 @@ final class AutoCloseAttendanceService
             timezone:          $timezone,
             breakIntervals:    $breakIntervals,
             earlyWindowMinutes: (int) ($fresh->early_clock_in_minutes ?? 0),
-            extensionMinutes:  (int) ($fresh->extension_minutes ?? 0),
+            extensionMinutes:  AutoClockOutRules::extensionMinutes($fresh->extension_minutes),
             overtimeFlags:     \Modules\Attendance\Domain\Calculator\OvertimeFlags::fromArray($fresh->overtime_flags),
             excludeOvertimeFromWorkHours: (bool) config('attendance.exclude_overtime_from_work_hours', true),
         );

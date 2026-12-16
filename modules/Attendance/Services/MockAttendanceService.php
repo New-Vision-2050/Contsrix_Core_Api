@@ -14,6 +14,7 @@ use Modules\Attendance\DTO\ClockInDTO;
 use Modules\Attendance\Events\AttendanceClockedIn;
 use Modules\Attendance\Exceptions\AttendanceException;
 use Modules\Attendance\Models\AttendanceConstraint;
+use Modules\Attendance\Support\AutoClockOutRules;
 use Modules\Attendance\Support\EarlyClockInRules;
 use Modules\User\Models\User;
 use Carbon\Carbon;
@@ -234,8 +235,8 @@ class MockAttendanceService
             $period['extension_rules']['extension_minutes'] ?? null,
             $workRules['extension_rules']['extension_minutes'] ?? null,
         ] as $candidate) {
-            if ($candidate !== null && is_numeric($candidate)) {
-                return max(0, (int) $candidate);
+            if ($candidate !== null && is_numeric($candidate) && (int) $candidate > 0) {
+                return (int) $candidate;
             }
         }
 
@@ -244,7 +245,9 @@ class MockAttendanceService
             ?? $workRules['extension_rules']['extension_hours']
             ?? null;
 
-        return $legacyHours !== null ? max(0, (int) round(((float) $legacyHours) * 60)) : 0;
+        return AutoClockOutRules::extensionMinutes(
+            $legacyHours !== null ? (int) round(((float) $legacyHours) * 60) : null
+        );
     }
 
     private function resolveCanClockInBeforeMinutes(array $period, array $workRules): ?int

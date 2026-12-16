@@ -35,6 +35,13 @@ class AutoClockOutRulesTest extends TestCase
         );
     }
 
+    public function test_zero_or_null_extension_becomes_120_minutes(): void
+    {
+        $this->assertSame(120, AutoClockOutRules::extensionMinutes(null));
+        $this->assertSame(120, AutoClockOutRules::extensionMinutes(0));
+        $this->assertSame(45, AutoClockOutRules::extensionMinutes(45));
+    }
+
     public function test_enabled_without_extension_defaults_to_120_minutes(): void
     {
         $expected = CarbonImmutable::parse('2026-09-10 20:00:00', 'Asia/Riyadh');

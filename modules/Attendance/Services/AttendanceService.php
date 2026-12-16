@@ -218,7 +218,9 @@ class AttendanceService
             scheduledEnd: CarbonImmutable::parse($endTimeStr, $timezone),
             clockIn: $clockIn,
             earlyWindowMinutes: $earlyMinutes,
-            extensionMinutes: (int) ($constraints['extension_minutes'] ?? $constraints['extension_hours_shift'] ?? 0),
+            extensionMinutes: AutoClockOutRules::extensionMinutes(
+                $constraints['extension_minutes'] ?? $constraints['extension_hours_shift'] ?? null
+            ),
             canClockInBeforeMinutes: isset($constraints['can_clock_in_before_minutes'])
                 ? (int) $constraints['can_clock_in_before_minutes']
                 : null,
@@ -382,7 +384,9 @@ class AttendanceService
             // Rules V2 — per-row snapshots (INV-23) and computed boundaries (branch-TZ wall clock).
             'required_work_minutes' => $window->requiredWorkMinutes,
             'early_clock_in_minutes' => (int) ($constraints['early_clock_in_minutes'] ?? 0),
-            'extension_minutes' => (int) ($constraints['extension_minutes'] ?? $constraints['extension_hours_shift'] ?? 0),
+            'extension_minutes' => AutoClockOutRules::extensionMinutes(
+                $constraints['extension_minutes'] ?? $constraints['extension_hours_shift'] ?? null
+            ),
             'can_clock_in_before_minutes' => isset($constraints['can_clock_in_before_minutes'])
                 ? (int) $constraints['can_clock_in_before_minutes']
                 : null,
@@ -576,7 +580,7 @@ class AttendanceService
             timezone:           $timezone,
             breakIntervals:     $breakIntervals,
             earlyWindowMinutes: (int) ($attendance->early_clock_in_minutes ?? 0),
-            extensionMinutes:   (int) ($attendance->extension_minutes ?? 0),
+            extensionMinutes:   AutoClockOutRules::extensionMinutes($attendance->extension_minutes),
             overtimeFlags:      \Modules\Attendance\Domain\Calculator\OvertimeFlags::fromArray($attendance->overtime_flags),
             excludeOvertimeFromWorkHours: (bool) config('attendance.exclude_overtime_from_work_hours', true),
         );

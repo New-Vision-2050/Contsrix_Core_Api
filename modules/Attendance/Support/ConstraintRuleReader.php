@@ -67,13 +67,14 @@ final class ConstraintRuleReader
         $rules = $this->dayRules($dayName, 'extension_rules');
 
         if (isset($rules['extension_minutes']) && is_numeric($rules['extension_minutes'])) {
-            return max(0, (int) $rules['extension_minutes']);
+            return AutoClockOutRules::extensionMinutes($rules['extension_minutes']);
         }
 
-        // Legacy Rules API stored hours (decimal).
-        $hours = (float) ($rules['extension_hours'] ?? 0);
+        if (isset($rules['extension_hours']) && is_numeric($rules['extension_hours'])) {
+            return AutoClockOutRules::extensionMinutes((int) round(((float) $rules['extension_hours']) * 60));
+        }
 
-        return max(0, (int) round($hours * 60));
+        return AutoClockOutRules::DEFAULT_EXTENSION_MINUTES;
     }
 
     /**

@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Log;
 use Modules\Attendance\Domain\Calculator\AttendanceCalculator;
 use Modules\Attendance\Domain\Calculator\CalculatorInput;
 use Modules\Attendance\Models\Attendance;
+use Modules\Attendance\Support\AutoClockOutRules;
 use Modules\User\Models\User;
 
 class ProcessClockInAttendanceData implements ShouldQueue
@@ -176,7 +177,7 @@ class ProcessClockInAttendanceData implements ShouldQueue
             timezone:           $timezone,
             breakIntervals:     $breakIntervals,
             earlyWindowMinutes: (int) ($attendance->early_clock_in_minutes ?? 0),
-            extensionMinutes:   (int) ($attendance->extension_minutes ?? 0),
+            extensionMinutes:   AutoClockOutRules::extensionMinutes($attendance->extension_minutes),
             overtimeFlags:      \Modules\Attendance\Domain\Calculator\OvertimeFlags::fromArray($attendance->overtime_flags),
             excludeOvertimeFromWorkHours: (bool) config('attendance.exclude_overtime_from_work_hours', true),
         );

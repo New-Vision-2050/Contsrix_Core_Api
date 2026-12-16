@@ -10,6 +10,7 @@ use Modules\Attendance\Models\Attendance;
 use Modules\Attendance\Models\LeaveRequest;
 use Modules\Attendance\Services\AttendanceConstraintService;
 use Modules\Attendance\Services\AttendanceService;
+use Modules\Attendance\Support\AutoClockOutRules;
 use Modules\Attendance\Support\ManualAttendanceStatus;
 use Modules\Attendance\Support\PublicHolidayDates;
 use Modules\User\Models\User;
@@ -889,6 +890,8 @@ class UserAttendanceService
 
         $canClockIn = $isActiveByTime && ! $hasActiveAttendance && $currentAttendance === null && ! $periodIsAbsent;
 
+        [, $resolvedExtensionMinutes] = $this->earlyAndExtensionMinutes($workRules);
+
         $extra = [];
         if ($window !== null) {
             $extra = [
@@ -910,12 +913,8 @@ class UserAttendanceService
             'can_clock_in' => $canClockIn,
             'can_clock_out' => $currentAttendance !== null && $isActiveForDisplay,
             'early_clock_in_rules' => $this->buildEarlyClockInRulesForResponse($earlyClockInRules),
-            'extension_hours_shift' => isset($workRules['extension_minutes'])
-                ? (int) $workRules['extension_minutes']
-                : 0,
-            'extension_minutes' => isset($workRules['extension_minutes'])
-                ? (int) $workRules['extension_minutes']
-                : 0,
+            'extension_hours_shift' => $resolvedExtensionMinutes,
+            'extension_minutes' => $resolvedExtensionMinutes,
             'can_clock_in_before' => $workRules['can_clock_in_before_minutes'] ?? null,
             'attendance' => $attendance,
         ], $extra);
@@ -1106,14 +1105,14 @@ class UserAttendanceService
         $extensionMinutes = (int) ($workRules['extension_minutes'] ?? 0);
         if ($extensionMinutes <= 0) {
             $extRules = is_array($workRules['extension_rules'] ?? null) ? $workRules['extension_rules'] : [];
-            if (isset($extRules['extension_minutes'])) {
+            if (isset($extRules['extension_minutes']) && is_numeric($extRules['extension_minutes']) && (int) $extRules['extension_minutes'] > 0) {
                 $extensionMinutes = (int) $extRules['extension_minutes'];
-            } else {
-                $extensionMinutes = (int) round(((float) ($extRules['extension_hours'] ?? 0)) * 60);
+            } elseif (isset($extRules['extension_hours']) && is_numeric($extRules['extension_hours']) && (float) $extRules['extension_hours'] > 0) {
+                $extensionMinutes = (int) round(((float) $extRules['extension_hours']) * 60);
             }
         }
 
-        return [$earlyMinutes, $extensionMinutes];
+        return [$earlyMinutes, AutoClockOutRules::extensionMinutes($extensionMinutes)];
     }
 
     private function getTimezone(): string

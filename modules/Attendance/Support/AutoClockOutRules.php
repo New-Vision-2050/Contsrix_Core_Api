@@ -13,6 +13,7 @@ use Carbon\CarbonImmutable;
  * expected_clock_out + extension_minutes (the constraint's extension rule,
  * snapshotted on the row at clock-in), and the stored clock_out_time is
  * expected_clock_out minus a penalty of X% of the required shift minutes.
+ * A null or 0 extension is not valid — both become 120 minutes.
  *
  * Example (9h shift 11:00–20:00, extension 120, penalty 25%): the close job
  * fires at 22:00 and stores 20:00 − 2h15m = 17:45, so the day pays 6.75h.
@@ -28,6 +29,19 @@ use Carbon\CarbonImmutable;
 final class AutoClockOutRules
 {
     public const DEFAULT_EXTENSION_MINUTES = 120;
+
+    /**
+     * Extension window in minutes. Null and 0 are not a valid extension;
+     * both become {@see self::DEFAULT_EXTENSION_MINUTES}.
+     */
+    public static function extensionMinutes(mixed $minutes): int
+    {
+        if (is_numeric($minutes) && (int) $minutes > 0) {
+            return (int) $minutes;
+        }
+
+        return self::DEFAULT_EXTENSION_MINUTES;
+    }
 
     public static function enabledFromConfig(): bool
     {
@@ -84,9 +98,7 @@ final class AutoClockOutRules
             return $expectedClockOutAt;
         }
 
-        $extensionMinutes = $extensionMinutes > 0 ? $extensionMinutes : self::DEFAULT_EXTENSION_MINUTES;
-
-        return $expectedClockOutAt->addMinutes($extensionMinutes);
+        return $expectedClockOutAt->addMinutes(self::extensionMinutes($extensionMinutes));
     }
 
     /**

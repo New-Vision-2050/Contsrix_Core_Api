@@ -6,6 +6,7 @@ namespace Modules\EmployeeTask\Services;
 
 use Carbon\Carbon;
 use Modules\Attendance\Services\AttendanceService;
+use Modules\Attendance\Support\AutoClockOutRules;
 use Modules\Attendance\Services\UserAttendanceService;
 use Modules\EmployeeTask\Exceptions\EmployeeTaskException;
 use Ramsey\Uuid\Uuid;
@@ -163,7 +164,9 @@ final class EmployeeTaskAttendanceWindowGuard
             ?? $period['early_clock_in_rules']['allowed_minutes_before']
             ?? 0
         );
-        $extensionMinutes = (int) ($period['extension_minutes'] ?? $period['extension_hours_shift'] ?? 0);
+        $extensionMinutes = AutoClockOutRules::extensionMinutes(
+            $period['extension_minutes'] ?? $period['extension_hours_shift'] ?? null
+        );
 
         return [
             $start->copy()->subMinutes(max(0, $earlyMinutes)),
