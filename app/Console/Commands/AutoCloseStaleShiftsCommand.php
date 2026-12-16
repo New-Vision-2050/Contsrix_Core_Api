@@ -66,7 +66,7 @@ class AutoCloseStaleShiftsCommand extends Command
             // Rule-based auto clock-out: wait out the extension window snapshotted on
             // the row, then store expected minus the penalty. Disabled: fire at the
             // expected end and store it unchanged.
-            $extensionMinutes = (int) ($attendance->extension_minutes ?? 0);
+            $extensionMinutes = AutoClockOutRules::extensionMinutes($attendance->extension_minutes);
             $requiredMinutes  = $attendance->required_work_minutes !== null
                 ? (int) $attendance->required_work_minutes
                 : ($attendance->start_time

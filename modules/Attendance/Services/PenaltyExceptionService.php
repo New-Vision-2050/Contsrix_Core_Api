@@ -12,6 +12,7 @@ use Modules\Attendance\Domain\Calculator\CalculatorInput;
 use Modules\Attendance\Exceptions\AttendanceException;
 use Modules\Attendance\Models\Attendance;
 use Modules\Attendance\Models\AttendancePenaltyException;
+use Modules\Attendance\Support\AutoClockOutRules;
 use Modules\Attendance\Support\PenaltyDayException;
 use Modules\User\Models\User;
 
@@ -387,7 +388,7 @@ class PenaltyExceptionService
             timezone:          $timezone,
             breakIntervals:    $breakIntervals,
             earlyWindowMinutes: (int) ($attendance->early_clock_in_minutes ?? 0),
-            extensionMinutes:  (int) ($attendance->extension_minutes ?? 0),
+            extensionMinutes:  AutoClockOutRules::extensionMinutes($attendance->extension_minutes),
             overtimeFlags:     \Modules\Attendance\Domain\Calculator\OvertimeFlags::fromArray($attendance->overtime_flags),
             excludeOvertimeFromWorkHours: (bool) config('attendance.exclude_overtime_from_work_hours', true),
         );

@@ -670,7 +670,9 @@ class AttendanceConstraintService
             'clock_in_deadline_rules'     => $timeRulesResult['clock_in_deadline_rules'] ?? null,
             'overtime_rules'              => $timeRulesResult['overtime_rules'] ?? [],
             'early_clock_in_minutes'      => $timeRulesResult['early_clock_in_minutes'] ?? 0,
-            'extension_minutes'           => $timeRulesResult['extension_minutes'] ?? 0,
+            'extension_minutes'           => \Modules\Attendance\Support\AutoClockOutRules::extensionMinutes(
+                $timeRulesResult['extension_minutes'] ?? null
+            ),
             'can_clock_in_before_minutes' => $timeRulesResult['can_clock_in_before_minutes'] ?? null,
             'location_work'           => $locationRulesResult,
             'additional_locations'    => $additionalLocations,

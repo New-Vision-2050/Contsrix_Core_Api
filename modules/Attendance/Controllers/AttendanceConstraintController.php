@@ -29,6 +29,7 @@ use Modules\Attendance\Models\AttendanceConstraintLocation;
 use Modules\Attendance\Presenters\ConstraintListPresenter;
 use Carbon\Carbon;
 use Modules\Attendance\Presenters\ConstraintPresenter;
+use Modules\Attendance\Support\AutoClockOutRules;
 use Modules\CompanyUser\Enum\CompanyUserStatus;
 use Modules\UserInfo\UserProfessionalData\Models\UserProfessionalData;
 use Modules\User\Models\User;
@@ -1402,9 +1403,9 @@ class AttendanceConstraintController extends Controller
             'early_clock_in_minutes'                     => $earlyClockInMinutes,
             'working_hours'                              => $workingHours,
             'can_clock_in_before'                        => $canClockInBefore,
-            'extension_minutes'                          => $extensionMinutes,
+            'extension_minutes'                          => AutoClockOutRules::extensionMinutes($extensionMinutes),
             // Alias kept for older FE builds — same value, still minutes (not hours).
-            'extension_hours_shift'                      => $extensionMinutes,
+            'extension_hours_shift'                      => AutoClockOutRules::extensionMinutes($extensionMinutes),
             'is_overtime_before_early_clock_in'          => $overtimeRules['is_overtime_before_early_clock_in'],
             'is_overtime_after_extension_hours_shift'    => $overtimeRules['is_overtime_after_extension_hours_shift'],
             'is_after_finish_working_hours'              => $overtimeRules['is_after_finish_working_hours'],
@@ -1530,16 +1531,12 @@ class AttendanceConstraintController extends Controller
                 }
 
                 if ($hasExtension) {
-                    if ($extensionInput === null) {
-                        $config['time_rules']['weekly_schedule'][$day]['extension_rules'] = null;
-                    } else {
-                        $mins = (int) $extensionInput;
-                        $config['time_rules']['weekly_schedule'][$day]['extension_rules'] = [
-                            'extension_minutes' => $mins,
-                            // Dual-write legacy hours key so older readers keep working.
-                            'extension_hours' => round($mins / 60, 4),
-                        ];
-                    }
+                    $mins = AutoClockOutRules::extensionMinutes($extensionInput);
+                    $config['time_rules']['weekly_schedule'][$day]['extension_rules'] = [
+                        'extension_minutes' => $mins,
+                        // Dual-write legacy hours key so older readers keep working.
+                        'extension_hours' => round($mins / 60, 4),
+                    ];
                 }
             }
 
@@ -1594,10 +1591,10 @@ class AttendanceConstraintController extends Controller
 
         $extensionOut = null;
         if ($request->hasAny(['extension_minutes', 'extension_hours_shift', 'extention_hours_shift'])) {
-            $extensionOut = $request->input(
+            $extensionOut = AutoClockOutRules::extensionMinutes($request->input(
                 'extension_minutes',
                 $request->input('extension_hours_shift', $request->input('extention_hours_shift'))
-            );
+            ));
         }
 
         $maxOtOut = $request->has('max_over_time')
