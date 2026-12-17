@@ -7,6 +7,7 @@ namespace Modules\CompanyUser\Repositories;
 use App\Exceptions\CustomException;
 use BasePackage\Shared\Repositories\BaseRepository;
 use Carbon\Carbon;
+use Carbon\Exceptions\InvalidFormatException;
 use Composer\Autoload\ClassLoader;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -1215,8 +1216,10 @@ class CompanyUserRepository extends BaseRepository
                 continue;
             }
             try {
-                Carbon::parse($endDate)->lt($today) ? $expiredCount++ : $validCount++;
-            } catch (\Exception $e) {
+                // DATE column, read without a cast: "Y-m-d" (a time part may follow).
+                $date = Carbon::createFromFormat('Y-m-d', substr((string) $endDate, 0, 10))->startOfDay();
+                $date->lt($today) ? $expiredCount++ : $validCount++;
+            } catch (InvalidFormatException $e) {
                 $noVisaCount++;
             }
         }
@@ -1386,9 +1389,8 @@ class CompanyUserRepository extends BaseRepository
      * Country names are stored in English only; use ICU's name for the request
      * language (e.g. "مصر" for EG in Arabic) and fall back to the stored name.
      */
-    private function localizedCountryName($country): ?string
+    private function getLocalizedCountryName($country, string $locale): ?string
     {
-        $locale = app()->getLocale();
         $iso2 = $country->iso2 ?? null;
         if ($locale !== 'en' && $iso2 && class_exists(\Locale::class)) {
             $name = \Locale::getDisplayRegion('-' . strtoupper($iso2), $locale);
@@ -1426,6 +1428,7 @@ class CompanyUserRepository extends BaseRepository
 
         $unspecifiedCount = $total - $withCountry->count();
         $grouped = $withCountry->groupBy('country_id');
+        $locale = app()->getLocale();
 
         $data = [];
         foreach ($grouped as $countryId => $items) {
@@ -1433,7 +1436,7 @@ class CompanyUserRepository extends BaseRepository
             $count = $items->count();
             $data[] = [
                 'country_id' => $countryId,
-                'name' => $country ? $this->localizedCountryName($country) : null,
+                'name' => $country ? $this->getLocalizedCountryName($country, $locale) : null,
                 'count' => $count,
                 'percentage' => round(($count / $total) * 100, 2),
             ];
