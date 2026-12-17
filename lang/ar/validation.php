@@ -520,6 +520,10 @@ return [
     'cannot_delete_company_has_managements' => 'لا يمكن حذف الشركة لأنها تحتوي على :count إدارة/إدارات.',
     'cannot_delete_company_has_related_data' => 'لا يمكن حذف الشركة لأنها تحتوي على بيانات مرتبطة (موظفين، مشاريع، فروع، إدارات). يرجى حذف البيانات المرتبطة أولاً.',
     'cannot_delete_project_has_employees' => 'لا يمكن حذف المشروع لأنه يحتوي على :count موظف/موظفين.',
+    'cannot_remove_mandatory_project_employee' => [
+        'project_manager' => 'لا يمكن إزالة هذا الموظف من المشروع لأنه مدير المشروع. غيّر مدير المشروع أولاً ثم أعد المحاولة.',
+        'project_creator' => 'لا يمكن إزالة هذا الموظف من المشروع لأنه منشئ المشروع.',
+    ],
     'cannot_delete_project_has_roles' => 'لا يمكن حذف المشروع لأنه يحتوي على :count دور/أدوار.',
     'cannot_delete_project_has_related_data' => 'لا يمكن حذف المشروع لأنه يحتوي على بيانات مرتبطة (موظفين، أدوار). يرجى حذف البيانات المرتبطة أولاً.',
     'project-not-found' => 'المشروع غير موجود.',
