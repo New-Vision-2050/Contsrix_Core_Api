@@ -1137,8 +1137,9 @@ class CompanyUserRepository extends BaseRepository
         $query = $this->companyUsersQuery();
         $totalUsers = $query->count();
 
+        // entry_number_end_date is a DATE column: comparing it with '' made MySQL drop
+        // every row here, so only the NULL check is kept.
         $usersWithVisa = (clone $query)->whereNotNull('entry_number_end_date')
-            ->where('entry_number_end_date', '!=', '')
             ->get(['entry_number_end_date']);
 
         $totalWithVisa = $usersWithVisa->count();
@@ -1197,31 +1198,44 @@ class CompanyUserRepository extends BaseRepository
     public function getVisaStatusDistribution(): array
     {
         $query = $this->companyUsersQuery();
-        $totalUsers = $query->count();
 
-        $withVisa = (clone $query)->whereNotNull('entry_number_end_date')
-            ->where('entry_number_end_date', '!=', '');
-
-        $totalWithVisa = $withVisa->count();
-        $noVisaCount = $totalUsers - $totalWithVisa;
+        // Classify every employee from one list so the three buckets always add up
+        // to the total (the old count queries disagreed and gave a negative "valid").
+        $endDates = (clone $query)->pluck('entry_number_end_date');
+        $totalUsers = $endDates->count();
 
         $today = Carbon::today();
-        $expiredCount = (clone $withVisa)->where('entry_number_end_date', '<', $today)->count();
-        $validCount = $totalWithVisa - $expiredCount;
+        $expiredCount = 0;
+        $validCount = 0;
+        $noVisaCount = 0;
+
+        foreach ($endDates as $endDate) {
+            if (empty($endDate)) {
+                $noVisaCount++;
+                continue;
+            }
+            try {
+                Carbon::parse($endDate)->lt($today) ? $expiredCount++ : $validCount++;
+            } catch (\Exception $e) {
+                $noVisaCount++;
+            }
+        }
+
+        $percentage = fn (int $count) => $totalUsers > 0 ? round(($count / $totalUsers) * 100, 2) : 0;
 
         return [
             'total' => $totalUsers,
             'expired' => [
                 'count' => $expiredCount,
-                'percentage' => $totalUsers > 0 ? round(($expiredCount / $totalUsers) * 100, 2) : 0,
+                'percentage' => $percentage($expiredCount),
             ],
             'valid' => [
                 'count' => $validCount,
-                'percentage' => $totalUsers > 0 ? round(($validCount / $totalUsers) * 100, 2) : 0,
+                'percentage' => $percentage($validCount),
             ],
             'no_visa' => [
                 'count' => $noVisaCount,
-                'percentage' => $totalUsers > 0 ? round(($noVisaCount / $totalUsers) * 100, 2) : 0,
+                'percentage' => $percentage($noVisaCount),
             ],
         ];
     }
@@ -1368,6 +1382,24 @@ class CompanyUserRepository extends BaseRepository
         ];
     }
 
+    /**
+     * Country names are stored in English only; use ICU's name for the request
+     * language (e.g. "مصر" for EG in Arabic) and fall back to the stored name.
+     */
+    private function localizedCountryName($country): ?string
+    {
+        $locale = app()->getLocale();
+        $iso2 = $country->iso2 ?? null;
+        if ($locale !== 'en' && $iso2 && class_exists(\Locale::class)) {
+            $name = \Locale::getDisplayRegion('-' . strtoupper($iso2), $locale);
+            if ($name && strcasecmp($name, $iso2) !== 0) {
+                return $name;
+            }
+        }
+
+        return $country->name;
+    }
+
     public function getNationalityDistribution(): array
     {
         $query = $this->companyUsersQuery();
@@ -1401,7 +1433,7 @@ class CompanyUserRepository extends BaseRepository
             $count = $items->count();
             $data[] = [
                 'country_id' => $countryId,
-                'name' => $country ? $country->name : null,
+                'name' => $country ? $this->localizedCountryName($country) : null,
                 'count' => $count,
                 'percentage' => round(($count / $total) * 100, 2),
             ];
