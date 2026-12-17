@@ -1391,9 +1391,9 @@ class CompanyUserRepository extends BaseRepository
      */
     private function getLocalizedCountryName($country, string $locale): ?string
     {
-        $iso2 = $country->iso2 ?? null;
-        if ($locale !== 'en' && $iso2 && class_exists(\Locale::class)) {
-            $name = \Locale::getDisplayRegion('-' . strtoupper($iso2), $locale);
+        $iso2 = strtoupper((string) ($country->iso2 ?? ''));
+        if ($locale !== 'en' && preg_match('/^[A-Z]{2}$/', $iso2)) {
+            $name = \Locale::getDisplayRegion('-' . $iso2, $locale);
             if ($name && strcasecmp($name, $iso2) !== 0) {
                 return $name;
             }
