@@ -24,15 +24,18 @@ use Modules\Forum\Mail\ForumMessageMail;
 use Modules\Forum\Models\Forum;
 use Modules\Forum\Models\ForumGroup;
 use Modules\Forum\Models\ForumGroupMember;
+use Modules\Forum\Models\ForumMember;
 use Modules\Forum\Models\ForumMessage;
 use Modules\Forum\Models\ForumPollVote;
 use Modules\Forum\Presenters\ForumPresenter;
 use Modules\Forum\Services\ForumActionsService;
 use Modules\Forum\Services\ForumAnnouncementService;
+use Modules\Forum\Services\ForumGroupService;
 use Modules\Forum\Services\ForumMessageService;
 use Modules\User\Models\User;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
+use Illuminate\Validation\ValidationException;
 
 class ForumWorkActionsTest extends TestCase
 {
@@ -119,6 +122,53 @@ class ForumWorkActionsTest extends TestCase
     {
         Carbon::setTestNow();
         parent::tearDown();
+    }
+
+    public function test_adding_members_keeps_the_current_list_and_opens_the_forum(): void
+    {
+        $newcomer = $this->user('شادي');
+        $groups = app(ForumGroupService::class);
+
+        $groups->addMembers($this->group, [$newcomer->id, $this->member->id], $this->admin);
+
+        $memberIds = ForumGroupMember::query()->where('group_id', $this->group->id)->pluck('user_id')->map(fn ($id) => (string) $id)->all();
+        $this->assertEqualsCanonicalizing(
+            [(string) $this->admin->id, (string) $this->member->id, (string) $newcomer->id],
+            $memberIds,
+        );
+        $this->assertTrue(ForumMember::query()->where('forum_id', $this->forum->id)->where('user_id', $newcomer->id)->exists());
+        $joined = ForumGroupMember::query()->where('user_id', $newcomer->id)->first();
+        $this->assertSame('member', $joined->role instanceof \Modules\Forum\Enums\ForumMemberRole ? $joined->role->value : $joined->role);
+
+        Event::assertDispatched(ForumMembershipChanged::class, function (ForumMembershipChanged $event) use ($newcomer) {
+            return $event->change === 'joined' && in_array((string) $newcomer->id, $event->userIds, true);
+        });
+    }
+
+    public function test_unknown_member_is_rejected_without_changing_the_group(): void
+    {
+        $before = ForumGroupMember::query()->where('group_id', $this->group->id)->count();
+
+        try {
+            app(ForumGroupService::class)->addMembers($this->group, [(string) Str::uuid()], $this->admin);
+            $this->fail('Unknown employees should be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('user_ids', $exception->errors());
+        }
+
+        $this->assertSame($before, ForumGroupMember::query()->where('group_id', $this->group->id)->count());
+    }
+
+    public function test_renaming_the_group_tells_members_to_refresh_the_header(): void
+    {
+        app(ForumGroupService::class)->update($this->group, ['name' => 'ادارة الموارد البشرية'], null, $this->admin);
+
+        $this->assertSame('ادارة الموارد البشرية', $this->group->fresh()->name);
+        Event::assertDispatched(ForumMembershipChanged::class, function (ForumMembershipChanged $event) {
+            return $event->change === 'updated'
+                && $event->groupId === (string) $this->group->id
+                && in_array((string) $this->member->id, $event->userIds, true);
+        });
     }
 
     public function test_poll_accepts_one_vote_and_switching_replaces_it(): void
@@ -479,6 +529,14 @@ class ForumWorkActionsTest extends TestCase
             $table->boolean('can_manage_groups')->default(false);
             $table->boolean('can_publish_announcements')->default(false);
             $table->timestamps();
+        });
+
+        Schema::create('forum_members', function ($table) {
+            $table->uuid('id')->primary();
+            $table->uuid('forum_id');
+            $table->uuid('user_id');
+            $table->timestamps();
+            $table->unique(['forum_id', 'user_id']);
         });
 
         Schema::create('forum_groups', function ($table) {

@@ -161,7 +161,7 @@ Employee search for every picker: `GET /employees?search=` → `[ { "id", "name"
 | Button | Flag | Request |
 |--------|------|---------|
 | إضافة أعضاء للمنتدى | `can_manage_members` | `PUT /forums/{forumId}/members` |
-| إضافة أعضاء لمجموعة | `access.can_manage` on that group | `PUT /forums/{forumId}/groups/{groupId}/members` |
+| إضافة أعضاء لمجموعة | `access.can_manage` on that group | `POST /forums/{forumId}/groups/{groupId}/members` with `{ "user_ids": ["uuid"] }`. This adds people and leaves the current list in place |
 | تعيين أدمنز | `can_manage_admins` | `PUT /forums/{forumId}/admins` |
 | إنشاء مجموعة | `can_create_groups` | `POST /forums/{forumId}/groups` |
 | تعديل مجموعة / صلاحيات الإرسال | `access.can_manage` on that group | `POST /forums/{forumId}/groups/{groupId}` and `PUT .../send-settings` |
@@ -179,7 +179,9 @@ Employee search for every picker: `GET /employees?search=` → `[ { "id", "name"
 { "member_ids": ["uuid-existing", "uuid-new"] }
 ```
 
-**إضافة أعضاء لمجموعة.** Same idea, scoped to that group. Each person has a role.
+**إضافة أعضاء لمجموعة من شاشة الهيدر.** `POST /forums/{forumId}/groups/{groupId}/members` with `{ "user_ids": ["uuid"] }`. Anyone who can read the group can open the member list with `GET .../members`. Only `access.can_manage` can change the name, the icon, or add people. The POST adds the new ids and does not remove anyone. New people join as `member` and are added to the forum. Search with `GET /employees?search=`. Name and icon: `POST .../groups/{groupId}` (`name`, and `icon` as multipart). See `docs/FORUM_MOBILE_UPDATE.md` section 16.
+
+**استبدال أعضاء المجموعة.** `PUT` still replaces the whole list. Each person has a role. An omitted id is removed. Do not use it for the add button.
 
 ```json
 {
@@ -337,7 +339,9 @@ The app does not publish or delete announcements.
 | Method | Path | Notes |
 |--------|------|-------|
 | GET | `/forums/{forumId}/groups?scope=all\|mine\|others&search=` | List inside the forum |
-| GET | `/forums/{forumId}/groups/{id}` | Details |
+| GET | `/forums/{forumId}/groups/{id}` | Details. Open this when the chat header is tapped |
+| GET | `/forums/{forumId}/groups/{id}/members` | Member list for anyone who can read the group. Admins first |
+| POST | `/forums/{forumId}/groups/{id}/members` | `{ "user_ids": ["uuid"] }`. Adds members when `access.can_manage`. Does not remove anyone |
 | GET | `/forums/{forumId}/groups/{id}/access` | Access object for the current user |
 | POST | `/forums/{forumId}/groups/{id}/read` | Reset the unread badge. Call when opening the chat, and when a realtime message arrives while that chat is open |
 | GET | `/forums/{forumId}/groups/{groupId}/messages?limit=30&before_id=` | Newest page first. **Items inside a page are chronological.** `has_more` says older messages exist. Next page: `before_id` = id of the **oldest** message you have |
@@ -458,12 +462,12 @@ If a push arrives for a `forum_id` that is not in the cached list, refetch `GET 
 | المنتديات (list) | `GET /forums` (`capabilities`) + `forum.list.changed` on `forum.user.{userId}` |
 | إنشاء منتدى | `POST /forums` when `capabilities.can_create` |
 | إضافة أعضاء للمنتدى | `GET /employees`, `GET/PUT /forums/{forumId}/members` when `can_manage_members` |
-| إضافة أعضاء لمجموعة | `PUT /forums/{forumId}/groups/{groupId}/members` when `can_manage_members` |
+| هيدر المجموعة (أعضاء / اسم / صورة) | `GET .../groups/{id}` and `GET .../members` for every reader. Name, icon, and `POST .../members` only when `access.can_manage` |
 | إنشاء مجموعة | `POST /forums/{forumId}/groups` when `can_create_groups` |
 | نشر إعلان | `POST /forums/{forumId}/announcements` when `can_publish_announcements` |
 | منتدى (home) | `GET /forums/{forumId}/overview` + `forum.group.activity` |
 | الإعلانات | `GET /forums/{forumId}/announcements`, `POST .../announcements/read`, channel `forum.announcements.{forumId}` |
-| شات المجموعة | `GET/POST .../groups/{id}/messages`, `POST .../groups/{id}/read`, channel `forum.group.{id}` |
+| شات المجموعة | `GET/POST .../groups/{id}/messages`, `POST .../groups/{id}/read`, channel `forum.group.{id}`. Tapping the header opens the group screen in the row above |
 | إبلاغ عن رسالة | `POST .../messages/{messageId}/reports` |
 
 Show each management button only when its `capabilities` flag is true. The same screens also exist on the dashboard.

@@ -13,6 +13,7 @@ use Modules\RoleAndPermission\Enums\Permission;
 use Modules\Forum\Models\Forum;
 use Modules\Forum\Models\ForumGroup;
 use Modules\Forum\Presenters\ForumPresenter;
+use Modules\Forum\Requests\AddForumGroupMembersRequest;
 use Modules\Forum\Requests\SaveForumGroupRequest;
 use Modules\Forum\Requests\SyncForumMembersRequest;
 use Modules\Forum\Requests\UpdateForumSendSettingsRequest;
@@ -163,11 +164,17 @@ class ForumGroupController extends Controller
         $group = $this->groups->find($id, $this->forumId($request));
         $this->access->assertCanView($group, $request->user());
 
-        $members = $group->members()->with(['user.professionalData.jobTitle', 'user.professionalData.branch', 'user.managementHierarchy'])->get()
-            ->sortBy(fn ($m) => [$m->role->value === 'admin' ? 0 : 1, $m->user?->name])
-            ->values();
+        return Json::items($this->memberItems($group));
+    }
 
-        return Json::items($members->map(fn ($m) => ForumPresenter::member($m))->all());
+    public function addMembers(AddForumGroupMembersRequest $request, string $id): JsonResponse
+    {
+        $id = $this->groupId($request, $id);
+        $group = $this->groups->find($id, $this->forumId($request));
+        $this->access->assertCanEditGroupMembers($request->user(), $group);
+        $this->groups->addMembers($group, $request->validated('user_ids'), $request->user());
+
+        return Json::items($this->memberItems($group));
     }
 
     public function syncMembers(SyncForumMembersRequest $request, string $id): JsonResponse
@@ -215,6 +222,20 @@ class ForumGroupController extends Controller
             'unread_count' => 0,
             'forum_unread_count' => $this->groups->forumUnreadCount((string) $request->user()->id, (string) ($group->forum_id ?? '')),
         ]);
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function memberItems(ForumGroup $group): array
+    {
+        return $group->members()
+            ->with(['user.professionalData.jobTitle', 'user.professionalData.branch', 'user.managementHierarchy'])
+            ->get()
+            ->sortBy(fn ($member) => [$member->role->value === 'admin' ? 0 : 1, $member->user?->name])
+            ->values()
+            ->map(fn ($member) => ForumPresenter::member($member))
+            ->all();
     }
 
     /**

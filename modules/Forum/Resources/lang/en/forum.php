@@ -5,6 +5,8 @@ return [
     'announcements_forbidden' => 'Only this forum\'s admin can publish or delete announcements.',
     'not_member' => 'You are not a member of this group.',
     'members_empty_forbidden' => 'A group cannot be saved with every member removed. Open the members page, wait for the names, then save.',
+    'members_required' => 'Choose at least one employee.',
+    'unknown_members' => 'Some of these employees do not exist.',
     'cannot_send' => 'You are not allowed to send messages in this group.',
     'type_not_allowed' => 'This message type is not allowed in this group.',
     'reactions_disabled' => 'Reactions are turned off in this group.',

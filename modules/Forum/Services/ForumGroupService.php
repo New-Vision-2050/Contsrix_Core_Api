@@ -15,6 +15,7 @@ use Modules\Forum\Enums\ForumStatus;
 use Modules\Forum\Events\ForumMembershipChanged;
 use Modules\Forum\Models\ForumGroup;
 use Modules\Forum\Models\ForumGroupMember;
+use Modules\Forum\Models\ForumMember;
 use Modules\Shared\Media\Services\FileUploadService;
 use Modules\User\Models\User;
 
@@ -236,6 +237,7 @@ class ForumGroupService
     public function update(ForumGroup $group, array $data, ?UploadedFile $icon, ?User $actor = null): ForumGroup
     {
         $before = $group->only(['name', 'description', 'category', 'show_name_in_chat']);
+        $profileChanged = $icon !== null || $this->profileChanged($group, $data);
         $group->update($data);
 
         if ($icon !== null) {
@@ -245,6 +247,15 @@ class ForumGroupService
                 filePath: 'forum/groups',
                 collectionName: ForumGroup::ICON_COLLECTION,
                 visibility: 'private',
+            );
+        }
+
+        if ($profileChanged) {
+            $this->dispatchMembership(
+                $group->members()->pluck('user_id')->map(fn ($id) => (string) $id)->all(),
+                (string) $group->id,
+                'updated',
+                (string) $group->forum_id,
             );
         }
 
@@ -293,6 +304,60 @@ class ForumGroupService
         });
 
         $this->dispatchMembership($memberIds, $groupId, 'group_deleted', $forumId);
+    }
+
+    /**
+     * Add people without removing anyone already in the group.
+     * New people join as members and are added to the parent forum.
+     *
+     * @param array<int, string> $userIds
+     */
+    public function addMembers(ForumGroup $group, array $userIds, ?User $actor = null): void
+    {
+        $ids = collect($userIds)
+            ->map(fn ($id) => trim((string) $id))
+            ->filter(fn (string $id) => $id !== '')
+            ->unique()
+            ->values();
+
+        if ($ids->isEmpty()) {
+            throw ValidationException::withMessages([
+                'user_ids' => [__('forum::forum.members_required')],
+            ]);
+        }
+
+        $known = User::query()
+            ->whereIn('id', $ids)
+            ->pluck('id')
+            ->map(fn ($id) => (string) $id);
+
+        if ($ids->diff($known)->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'user_ids' => [__('forum::forum.unknown_members')],
+            ]);
+        }
+
+        $existing = $group->members()->get()->keyBy(fn (ForumGroupMember $member) => (string) $member->user_id);
+        $incoming = $ids->reject(fn (string $id) => $existing->has($id))->values();
+
+        if ($incoming->isNotEmpty()) {
+            $payload = $existing->map(fn (ForumGroupMember $member) => [
+                'user_id' => (string) $member->user_id,
+                'role' => $member->role instanceof ForumMemberRole ? $member->role->value : (string) $member->role,
+                'can_send' => (bool) $member->can_send,
+            ])->values()->all();
+
+            foreach ($incoming as $userId) {
+                $payload[] = [
+                    'user_id' => $userId,
+                    'role' => ForumMemberRole::MEMBER->value,
+                ];
+            }
+
+            $this->syncMembers($group, $payload, $actor);
+        }
+
+        $this->attachForumMembers($group, $ids->all());
     }
 
     /**
@@ -449,6 +514,48 @@ class ForumGroupService
             ->where('group_id', $group->id)
             ->where('user_id', $user->id)
             ->update(['last_read_at' => $readAt]);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function profileChanged(ForumGroup $group, array $data): bool
+    {
+        foreach (['name', 'description'] as $field) {
+            if (array_key_exists($field, $data) && (string) ($data[$field] ?? '') !== (string) ($group->{$field} ?? '')) {
+                return true;
+            }
+        }
+
+        if (array_key_exists('show_name_in_chat', $data) && (bool) $data['show_name_in_chat'] !== (bool) $group->show_name_in_chat) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * @param array<int, string> $userIds
+     */
+    private function attachForumMembers(ForumGroup $group, array $userIds): void
+    {
+        $forumId = (string) ($group->forum_id ?? '');
+        if ($forumId === '' || $userIds === []) {
+            return;
+        }
+
+        $current = ForumMember::query()
+            ->where('forum_id', $forumId)
+            ->whereIn('user_id', $userIds)
+            ->pluck('user_id')
+            ->map(fn ($id) => (string) $id);
+
+        foreach (collect($userIds)->map(fn ($id) => (string) $id)->unique()->diff($current) as $userId) {
+            ForumMember::query()->create([
+                'forum_id' => $forumId,
+                'user_id' => $userId,
+            ]);
+        }
     }
 
     /**
