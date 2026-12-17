@@ -75,8 +75,11 @@ class ProjectEmployeeController extends Controller
             }
 
             $companyId = $request->query('company_id');
-            $startDate = $request->query('start_date');
-            $endDate = $request->query('end_date', now()->toDateString());
+            $endDate = $request->query('end_date') ?: $this->todayInBranchTimezone();
+            // Without a start date the attendance lookup loaded every record the
+            // project's users ever had (~8s for ~50 users). The list only shows the
+            // current day's status, so default the window to a single day.
+            $startDate = $request->query('start_date') ?: $endDate;
             $perPage = $request->query('per_page');
             $page = (int) $request->query('page', 1);
 
@@ -135,6 +138,13 @@ class ProjectEmployeeController extends Controller
         }
     }
 
+    private function todayInBranchTimezone(): string
+    {
+        $timezone = function_exists('getTimeZoneBranchByRequest') ? getTimeZoneBranchByRequest() : null;
+
+        return now(is_string($timezone) && $timezone !== '' ? $timezone : null)->toDateString();
+    }
+
     private function resolvePaginationPerPage(mixed $perPage): ?int
     {
         if ($perPage === null || $perPage === '') {
@@ -167,8 +177,11 @@ class ProjectEmployeeController extends Controller
             }
 
             $companyId = $request->query('company_id');
-            $startDate = $request->query('start_date');
-            $endDate = $request->query('end_date', now()->toDateString());
+            $endDate = $request->query('end_date') ?: $this->todayInBranchTimezone();
+            // Without a start date the attendance lookup loaded every record the
+            // project's users ever had (~8s for ~50 users). The list only shows the
+            // current day's status, so default the window to a single day.
+            $startDate = $request->query('start_date') ?: $endDate;
 
             $employees = $this->service->getEmployeesByContractualEngagement($key, $companyId);
             $userIds = $employees

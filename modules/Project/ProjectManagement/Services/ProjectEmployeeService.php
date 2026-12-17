@@ -86,7 +86,7 @@ class ProjectEmployeeService
 
         if ($mandatoryReason !== null) {
             throw new UnprocessableEntityHttpException(
-                'Cannot remove mandatory project employee: '.$mandatoryReason
+                __('validation.cannot_remove_mandatory_project_employee.'.$mandatoryReason)
             );
         }
 
