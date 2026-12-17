@@ -28,6 +28,7 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::delete('/groups/{id}', [ForumGroupController::class, 'destroy']);
     Route::get('/groups/{id}/access', [ForumGroupController::class, 'access']);
     Route::get('/groups/{id}/members', [ForumGroupController::class, 'members']);
+    Route::post('/groups/{id}/members', [ForumGroupController::class, 'addMembers']);
     Route::put('/groups/{id}/members', [ForumGroupController::class, 'syncMembers']);
     Route::put('/groups/{id}/send-settings', [ForumGroupController::class, 'updateSendSettings']);
     Route::post('/groups/{id}/archive', [ForumGroupController::class, 'archive']);
@@ -79,6 +80,7 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::post('/forums/{forumId}/groups/{id}/restore', [ForumGroupController::class, 'restore'])->permission(Permission::FORUM_GROUP_RESTORE());
     Route::get('/forums/{forumId}/groups/{id}/access', [ForumGroupController::class, 'access']);
     Route::get('/forums/{forumId}/groups/{id}/members', [ForumGroupController::class, 'members']);
+    Route::post('/forums/{forumId}/groups/{id}/members', [ForumGroupController::class, 'addMembers']);
     Route::put('/forums/{forumId}/groups/{id}/members', [ForumGroupController::class, 'syncMembers']);
     Route::put('/forums/{forumId}/groups/{id}/send-settings', [ForumGroupController::class, 'updateSendSettings']);
     Route::post('/forums/{forumId}/groups/{id}/read', [ForumGroupController::class, 'markRead']);
