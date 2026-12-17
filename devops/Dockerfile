@@ -30,14 +30,20 @@ WORKDIR /var/www
 
 ## Install PHP dependencies first. This layer is only invalidated when
 ## composer.json/composer.lock change, instead of on every code change.
-COPY composer.json composer.lock ./
-RUN composer install --no-scripts --no-autoloader --optimize-autoloader
+## vendor is chowned in the same layer it is created in, so it costs nothing
+## extra on later builds (this layer stays cached).
+COPY --chown=www-data:www-data composer.json composer.lock ./
+RUN composer install --no-scripts --no-autoloader --optimize-autoloader \
+    && chown -R www-data:www-data vendor
 
-## Copy Laravel application
-COPY . .
+## Copy Laravel application, already owned by www-data.
+## Do NOT add a `chown -R /var/www` later: it rewrites every file (vendor + code)
+## into a new layer and was taking 4-15 minutes of every deploy.
+COPY --chown=www-data:www-data . .
 
 ## Regenerate the autoloader now that the app code is present
-RUN composer dump-autoload --optimize --no-scripts
+RUN composer dump-autoload --optimize --no-scripts \
+    && chown -R www-data:www-data vendor/composer vendor/autoload.php
 
 COPY devops/nginx/nginx.conf /etc/nginx/nginx.conf
 COPY devops/nginx/sites-enabled/default.conf /etc/nginx/sites-enabled/default.conf
@@ -91,12 +97,17 @@ RUN set -eux; \
 
 EXPOSE 80
 
-# Add health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+# Health check. deploy.sh waits for "healthy" before removing the old container,
+# and Traefik only routes to healthy containers. The entrypoint (migrations,
+# seeders, caches) takes a few minutes, so failures during the first 10 minutes
+# don't count; the first success marks the container healthy.
+HEALTHCHECK --interval=10s --timeout=10s --start-period=600s --retries=3 \
     CMD curl -f http://localhost/health || exit 1
 
-# Set permissions
-RUN chown -R www-data:www-data /var/www \
+# Set permissions. Code and vendor are already owned by www-data (COPY --chown above);
+# only fix the directories this Dockerfile created as root.
+RUN chown www-data:www-data /var/www \
+    && chown -R www-data:www-data storage bootstrap/cache \
     && chmod +x /usr/bin/supervisord
 
 RUN chmod +x devops/entrypoint.sh

@@ -234,16 +234,68 @@ chmod 600 .env
 
 cd "$DEPLOY_DIR/devops"
 
+# Only one backend build at a time on this server. dev and production pushes
+# used to build in parallel and slowed each other down to ~20 minutes.
+# The lock waits (it does not cancel anything) and is released when this script exits.
+DEPLOY_LOCK_FILE="${DEPLOY_LOCK_FILE:-/tmp/constrix-backend-deploy.lock}"
+exec 9>"$DEPLOY_LOCK_FILE"
+echo "Waiting for deploy lock $DEPLOY_LOCK_FILE ..."
+flock 9
+echo "✓ Got deploy lock"
+
 # Build the Docker images, reusing cached layers where possible.
 # --pull still ensures the base image is refreshed when a newer patch is available.
 docker compose build --pull
 
-# Start the containers with the new unique namespace and remove any orphaned containers
+# Start the containers with the new unique namespace and remove any orphaned containers.
+# The old containers keep serving traffic until the new one is healthy.
 docker compose -p $DOCKER_NAMESPACE up --force-recreate --remove-orphans -d
 
-# Wait for new containers to be fully up and running
-echo "Waiting for new containers to stabilize..."
-sleep 10
+# ============================================
+# ZERO-DOWNTIME SWITCH: wait for the new container to be healthy
+# ============================================
+# The entrypoint runs migrations, seeders and caches before the app starts
+# (~2 minutes). Traefik only routes to containers whose health check passes,
+# so the old container must stay up until then.
+NEW_CONTAINERS=$(docker compose -p $DOCKER_NAMESPACE ps -q)
+if [ -z "$NEW_CONTAINERS" ]; then
+    echo "ERROR: no new containers found for $DOCKER_NAMESPACE. Keeping the old containers running."
+    exit 1
+fi
+HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-600}"
+echo "Waiting up to ${HEALTH_TIMEOUT}s for new containers to become healthy..."
+SECONDS_WAITED=0
+while true; do
+    ALL_HEALTHY=true
+    for cid in $NEW_CONTAINERS; do
+        STATUS=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid" 2>/dev/null || echo "missing")
+        # The entrypoint exits on a failed migration and Docker restarts it: treat that as a failure.
+        RESTARTS=$(docker inspect -f '{{.RestartCount}}' "$cid" 2>/dev/null || echo 0)
+        if [ "$RESTARTS" -gt 0 ]; then STATUS="exited"; fi
+        case "$STATUS" in
+            healthy) ;;
+            unhealthy|exited|dead|missing)
+                echo "ERROR: new container $cid is $STATUS. Keeping the old containers running."
+                docker logs --tail 100 "$cid" || true
+                docker compose -p $DOCKER_NAMESPACE down || true
+                exit 1
+                ;;
+            *) ALL_HEALTHY=false ;;
+        esac
+    done
+    if [ "$ALL_HEALTHY" = true ]; then
+        echo "✓ New containers are healthy after ${SECONDS_WAITED}s"
+        break
+    fi
+    if [ "$SECONDS_WAITED" -ge "$HEALTH_TIMEOUT" ]; then
+        echo "ERROR: new containers not healthy after ${HEALTH_TIMEOUT}s. Keeping the old containers running."
+        for cid in $NEW_CONTAINERS; do docker logs --tail 100 "$cid" || true; done
+        docker compose -p $DOCKER_NAMESPACE down || true
+        exit 1
+    fi
+    sleep 5
+    SECONDS_WAITED=$((SECONDS_WAITED + 5))
+done
 
 # Stop and remove old containers related to this deployment
 if [ -n "$OLD_CONTAINERS" ]; then
