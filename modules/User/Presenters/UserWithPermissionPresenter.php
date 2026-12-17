@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\User\Presenters;
 
-use Modules\RoleAndPermission\Presenters\PermissionPresenter;
+use Modules\RoleAndPermission\Presenters\PermissionSimplePresenter;
 use Modules\RoleAndPermission\Presenters\RolePresenter;
 use Modules\RoleAndPermission\Presenters\RoleSimplePresenter;
 use Modules\User\Models\User;
@@ -31,7 +31,7 @@ class UserWithPermissionPresenter extends AbstractPresenter
             'management_hierarchy_id' => $this->user->management_hierarchy_id ,
             "branch_id"=>$this->user->managementHierarchy?->detail?->branch_id,
             "roles"=>RoleSimplePresenter::collection($this->user->roles),
-            "permissions"=>PermissionPresenter::collection($this->user->getAllPermissions()),
+            "permissions"=>PermissionSimplePresenter::collection($this->user->getAllPermissions()),
             "is_central_company"=>tenant("is_central_company"),
             "residence"=>$this->user->companyUser?->residence,
             "user_types"=>$this->user->companyUserCompanies->map(function($companyUserCompany) {

@@ -557,6 +557,10 @@ return [
     'cannot_delete_company_has_managements' => 'Cannot delete company because it has :count management(s).',
     'cannot_delete_company_has_related_data' => 'Cannot delete company because it has related data (employees, projects, branches, managements). Please delete the related data first.',
     'cannot_delete_project_has_employees' => 'Cannot delete project because it has :count employee(s).',
+    'cannot_remove_mandatory_project_employee' => [
+        'project_manager' => 'This employee cannot be removed from the project because they are the project manager. Change the project manager first, then try again.',
+        'project_creator' => 'This employee cannot be removed from the project because they created the project.',
+    ],
     'cannot_delete_project_has_roles' => 'Cannot delete project because it has :count role(s).',
     'cannot_delete_project_has_related_data' => 'Cannot delete project because it has related data (employees, roles). Please delete the related data first.',
     'project-not-found' => 'Project not found.',

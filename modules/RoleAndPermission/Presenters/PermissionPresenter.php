@@ -13,6 +13,12 @@ class PermissionPresenter extends AbstractPresenter
 {
     private Permission $permission;
 
+    /**
+     * user_count runs one users query per permission, so presenters used for
+     * large lists (e.g. /users/me) turn it off.
+     */
+    protected bool $withUserCount = true;
+
     public function __construct(Permission $permission)
     {
         $this->permission = $permission;
@@ -47,13 +53,19 @@ class PermissionPresenter extends AbstractPresenter
         } else {
             $translatedName = __('names.' . $this->permission->name);
         }
-        return [
+        $data = [
             'id' => $this->permission->id,
             'name' => $translatedName,
             'status' => $this->permission->status,
-            'user_count' => $this->getUserCount(),
-            "key" => $this->permission->key,
         ];
+
+        if ($this->withUserCount) {
+            $data['user_count'] = $this->getUserCount();
+        }
+
+        $data['key'] = $this->permission->key;
+
+        return $data;
     }
 
     /**
