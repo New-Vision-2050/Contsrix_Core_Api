@@ -1,8 +1,11 @@
 # Keep the Docker build context small: everything here is sent to the
 # Docker daemon and copied into the image on every deploy.
-# NOTE: .env must NOT be ignored, deploy.sh writes it and the image needs it.
+# The image is built in GitHub Actions and pushed to a registry, so it must
+# never contain secrets: .env is mounted at runtime by deploy.sh instead.
 
 .git
+.env
+.env.*
 .github
 .vs
 .idea

@@ -1,4 +1,5 @@
-# Official PHP image (always pulled at latest patch via --pull)
+# Official PHP image (always pulled at latest patch: the CI build uses pull: true)
+# Built in GitHub Actions, not on the server. Contains no secrets: .env is mounted at runtime.
 FROM php:8.4-cli-bookworm
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -24,7 +25,6 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 RUN php -r '$v=PHP_VERSION; $min=["8.2"=>"8.2.35","8.3"=>"8.3.36","8.4"=>"8.4.27","8.5"=>"8.5.12"]; $b=PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION; if(!isset($min[$b])||version_compare($v,$min[$b],"<")){fwrite(STDERR,"Vulnerable or unsupported PHP $v (RCE CVEs). Update base image.\n");exit(1);} echo "PHP $v OK\n";'
 
-ARG CACHEBUST=1
 ## Set working directory
 WORKDIR /var/www
 

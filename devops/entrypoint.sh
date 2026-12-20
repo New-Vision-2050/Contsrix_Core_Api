@@ -15,6 +15,14 @@ handle_error() {
 
 log "Starting container initialization..."
 
+# The image does not contain .env (it is built in CI and pushed to a registry).
+# deploy.sh mounts the server's .env here; copy it in, owned by www-data like before.
+if [ -f /run/secrets/app.env ]; then
+    cp /run/secrets/app.env /var/www/.env
+    chown www-data:www-data /var/www/.env
+    chmod 600 /var/www/.env
+fi
+
 # Check if .env file exists
 if [ ! -f /var/www/.env ]; then
     handle_error ".env file not found. Container cannot start without environment configuration."

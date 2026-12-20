@@ -9,6 +9,7 @@ set -x
 echo "Validating required environment variables..."
 
 REQUIRED_VARS=(
+    "IMAGE"
     "DEPLOYMENT_ID"
     "APP_ENV"
     "APP_DEBUG"
@@ -61,15 +62,9 @@ echo "✓ All required environment variables are present"
 # DEPLOYMENT CONFIGURATION
 # ============================================
 
-# Generate a unique cache bust value using the current timestamp
-CACHEBUST=$(date +%s)
-
 # Generate a random suffix for the docker compose project name
 RANDOM_SUFFIX=$(head /dev/urandom | tr -dc 'a-z0-9' | head -c 8)
 DOCKER_NAMESPACE="${DEPLOYMENT_ID}-${RANDOM_SUFFIX}"
-
-# Export variables as environment variables so Docker Compose can use them
-export CACHEBUST
 
 # Deployment directory configuration
 DEPLOY_DIR="${DEPLOY_BASE_DIR:-/home/deployer/laravel/deployments}/$DEPLOYMENT_ID/code"
@@ -85,9 +80,7 @@ cd $DEPLOY_DIR
 
 # Find containers and images related to the existing deployment
 OLD_CONTAINERS=$(docker ps -a --filter "name=${DEPLOYMENT_ID}-" --format "{{.ID}}" | tr '\n' ' ')
-OLD_IMAGES=$(docker images --filter "reference=*${DEPLOYMENT_ID}-*" --format "{{.ID}}" | tr '\n' ' ')
 echo "Found old containers: $OLD_CONTAINERS"
-echo "Found old images: $OLD_IMAGES"
 
 # ============================================
 # ENVIRONMENT-SPECIFIC CONFIGURATION
@@ -235,6 +228,13 @@ cat .env
 # Secure the .env file
 chmod 600 .env
 
+# The container reads .env from a path outside the code folder: the workflow
+# deletes the code folder after the deploy, and a restarted container still needs it.
+ENV_STORE_DIR="${ENV_STORE_DIR:-$(dirname "${DEPLOY_BASE_DIR:-/home/deployer/laravel/deployments}")/env}"
+mkdir -p "$ENV_STORE_DIR"
+chmod 700 "$ENV_STORE_DIR"
+export APP_ENV_FILE="$ENV_STORE_DIR/${DEPLOYMENT_ID}.env"
+
 cd "$DEPLOY_DIR/devops"
 
 # Only one backend build at a time on this server. dev and production pushes
@@ -246,9 +246,27 @@ echo "Waiting for deploy lock $DEPLOY_LOCK_FILE ..."
 flock 9
 echo "✓ Got deploy lock"
 
-# Build the Docker images, reusing cached layers where possible.
-# --pull still ensures the base image is refreshed when a newer patch is available.
-docker compose build --pull
+# The .env for this deploy (only replaced once we hold the lock, so a deploy that is
+# still waiting can't change the file used by the one that is running).
+install -m 600 "$DEPLOY_DIR/.env" "$APP_ENV_FILE"
+
+# ============================================
+# PULL THE IMAGE BUILT IN GITHUB ACTIONS (no build on the server any more)
+# ============================================
+export IMAGE
+echo "Pulling $IMAGE"
+if [ -n "$GHCR_TOKEN" ]; then
+    # Separate docker config per run, so parallel deploys (backend/frontend)
+    # never log each other out, and the token is not left on the server.
+    PULL_DOCKER_CONFIG=$(mktemp -d)
+    set +x
+    echo "$GHCR_TOKEN" | DOCKER_CONFIG="$PULL_DOCKER_CONFIG" docker login ghcr.io -u "${GHCR_USER:-github-actions}" --password-stdin
+    set -x
+    DOCKER_CONFIG="$PULL_DOCKER_CONFIG" docker pull "$IMAGE" || { rm -rf "$PULL_DOCKER_CONFIG"; exit 1; }
+    rm -rf "$PULL_DOCKER_CONFIG"
+else
+    docker pull "$IMAGE"
+fi
 
 # Start the containers with the new unique namespace and remove any orphaned containers.
 # The old containers keep serving traffic until the new one is healthy.
@@ -309,19 +327,14 @@ if [ -n "$OLD_CONTAINERS" ]; then
     done
 fi
 
-# Remove old images related to this deployment
-if [ -n "$OLD_IMAGES" ]; then
-    echo "Removing old Docker images for deployment $DEPLOYMENT_ID"
-    for img_id in $OLD_IMAGES; do
-        # Check if the image is not being used by any container
-        if ! docker ps -a --filter "ancestor=$img_id" --format "{{.ID}}" | grep -q .; then
-            echo "Removing image $img_id"
-            docker rmi -f $img_id || true
-        else
-            echo "Image $img_id is still in use, skipping removal"
-        fi
-    done
-fi
+# Remove older images of this deployment (keep the one now running).
+# Also removes the old server-built image (backend-<id>) from before images came from CI.
+IMAGE_REPO="${IMAGE%:*}"
+OLD_IMAGES=$( { docker images "$IMAGE_REPO" --format "{{.Repository}}:{{.Tag}}" | grep ":${DEPLOYMENT_ID}-" | grep -vxF "$IMAGE"; docker images "backend-${DEPLOYMENT_ID}" --format "{{.Repository}}:{{.Tag}}"; } || true)
+for img in $OLD_IMAGES; do
+    echo "Removing old image $img"
+    docker rmi "$img" || echo "Image $img is still in use, skipping removal"
+done
 
 # Clean up any dangling images
 docker image prune -f --filter "until=24h"

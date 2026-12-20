@@ -100,3 +100,12 @@ Schedule::command('api-request-logs:truncate')
     ->timezone('Asia/Riyadh')
     ->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/api-request-logs-truncate.log'));
+
+// Keep slow_requests / slow_queries to PERF_RETENTION_DAYS (default 14).
+Schedule::command('model:prune', [
+    '--model' => [\App\Models\SlowRequest::class, \App\Models\SlowQuery::class],
+])
+    ->dailyAt('03:30')
+    ->timezone('Asia/Riyadh')
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/performance-prune.log'));
