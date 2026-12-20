@@ -19,7 +19,7 @@ class SlowRequest extends Model
 
     protected $table = 'slow_requests';
 
-    protected $guarded = [];
+    protected $fillable = ['method', 'route', 'path', 'response_status', 'duration_ms', 'db_ms', 'query_count', 'top_repeated_sql', 'top_repeated_count', 'top_repeated_ms', 'company_id', 'user_id', 'created_at'];
 
     public function prunable(): Builder
     {

@@ -19,7 +19,7 @@ class SlowQuery extends Model
 
     protected $table = 'slow_queries';
 
-    protected $guarded = [];
+    protected $fillable = ['route', 'sql_hash', 'sql', 'duration_ms', 'connection', 'company_id', 'created_at'];
 
     public function prunable(): Builder
     {
