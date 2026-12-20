@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Company\CompanyCore\Repositories;
 
+use App\Support\TenantLookupCache;
 use BasePackage\Shared\Repositories\BaseRepository;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -91,7 +92,13 @@ class CompanyRepository extends BaseRepository
             $company = $this->find($id);
             if(isset($data["user_name"]))
             {
-                Domain::query()->where("company_id", $company->id)->update(["domain" => $this->parseDomain($data["user_name"])]);
+                $newDomain = $this->parseDomain($data["user_name"]);
+                // Bulk update skips model events: drop the cached X-Domain lookups by hand.
+                foreach (Domain::query()->where("company_id", $company->id)->pluck("domain") as $oldDomain) {
+                    TenantLookupCache::forgetDomain($oldDomain);
+                }
+                TenantLookupCache::forgetDomain($newDomain);
+                Domain::query()->where("company_id", $company->id)->update(["domain" => $newDomain]);
 
             }
             DB::commit();

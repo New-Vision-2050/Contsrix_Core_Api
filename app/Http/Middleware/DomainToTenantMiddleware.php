@@ -7,18 +7,13 @@ namespace App\Http\Middleware;
 use App\Exceptions\CustomException;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
+use App\Support\TenantLookupCache;
 use Modules\Company\CompanyCore\Models\Domain;
 use Modules\WebsiteCMS\WebsiteTheme\Models\WebsiteTheme;
 use Symfony\Component\HttpFoundation\Response;
 
 class DomainToTenantMiddleware
 {
-    /**
-     * Cache TTL in seconds (1 hour)
-     */
-    private const CACHE_TTL = 3600;
-
     /**
      * Handle an incoming request.
      *
@@ -33,12 +28,15 @@ class DomainToTenantMiddleware
 
         // If X-Domain header is present
         if ($domainName) {
-            // Use cache to avoid database query on every request
-            $domain = Domain::where('domain', $domainName)->first();
-            if (!$domain) {
-                $domain = WebsiteTheme::where('url', $domainName)->first();
-            }
-            $companyId = $domain?->company_id;
+            // Cached (Redis) to avoid 1-2 database queries on every request. Invalidated when a
+            // Domain or WebsiteTheme changes (AppServiceProvider::registerTenantLookupInvalidation).
+            $companyId = TenantLookupCache::companyIdForDomain($domainName, function () use ($domainName) {
+                $companyId = Domain::where('domain', $domainName)->value('company_id');
+                if (!$companyId) {
+                    $companyId = WebsiteTheme::withoutEagerLoads()->where('url', $domainName)->value('company_id');
+                }
+                return $companyId ? (string) $companyId : null;
+            });
             // If domain exists, set the X-Tenant header with the company_id
             if ($companyId) {
                 $request->headers->set('X-Tenant', (string)$companyId);
