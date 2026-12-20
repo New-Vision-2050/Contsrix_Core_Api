@@ -31,17 +31,31 @@ class ManagementHierarchyRepository extends BaseRepository
 {
     use PreDeclareComapnyAndBranchDependOnReqeuest;
 
-    public $nextId;
+    /** Next id to insert; resolved on first use (see nextId()). */
+    private ?int $nextId = null;
 
     public function __construct(ManagementHierarchy $model, private UserCanAccessManagementHierarchyRepository $userCanAccessManagementHierarchyRepository)
     {
         parent::__construct($model);
-        $last = $model->query()
-            ->orderBy("id", "desc")
-            ->withoutGlobalScope(CustomTenantScope::class)
-            ->first();
+    }
 
-        $this->nextId = $last ? $last->id + 1 : 1;
+    /**
+     * This repository is resolved many times per request (31 on the profile
+     * endpoint) and used to look up the last id in its constructor every time.
+     * Only the create methods need it, so look it up on first use.
+     */
+    private function nextId(): int
+    {
+        if ($this->nextId === null) {
+            $last = $this->model->query()
+                ->orderBy("id", "desc")
+                ->withoutGlobalScope(CustomTenantScope::class)
+                ->first();
+
+            $this->nextId = $last ? $last->id + 1 : 1;
+        }
+
+        return $this->nextId;
     }
 
     public function getManagementHierarchyList(?int $page, ?int $perPage = 10): Collection
@@ -141,9 +155,9 @@ class ManagementHierarchyRepository extends BaseRepository
         try {
             DB::beginTransaction();
             tenancy()->initialize((string)$branchData["company_id"]);
-            $managementHierarchy = $this->create($branchData + ["id" => $this->nextId]);
+            $managementHierarchy = $this->create($branchData + ["id" => $this->nextId()]);
 
-            $this->nextId = $this->nextId + 1;
+            $this->nextId = $this->nextId() + 1;
             //here we will clone main management
 
             if (isset($branchData["is_main"]) && $branchData["is_main"] == 1) {
@@ -180,7 +194,7 @@ class ManagementHierarchyRepository extends BaseRepository
     public function createManagementHierarchy(array $managementHierarchyData): ManagementHierarchy
     {
 
-        $managementHierarchy = $this->create($managementHierarchyData + ["id" => $this->nextId]);
+        $managementHierarchy = $this->create($managementHierarchyData + ["id" => $this->nextId()]);
         return $managementHierarchy;
     }
 
@@ -201,7 +215,7 @@ class ManagementHierarchyRepository extends BaseRepository
         }
 //            $managementHierarchyId = ManagementHierarchyDetail::where('reference_department_id', $sourceManagementHierarchy->id)->value('management_hierarchy_id');
 //            $managementData['parent_id'] = $managementHierarchyId;
-        $managementHierarchy = $this->create($managementData + ["id" => $this->nextId]);
+        $managementHierarchy = $this->create($managementData + ["id" => $this->nextId()]);
         $detail = $managementHierarchy->detail()->create(array_merge(["reference_department_id" => $sourceManagementHierarchy->id, "is_copied" => 1], $managementDetail));
 
         if ($deputyManagers != null && count($deputyManagers) > 0) {
@@ -228,7 +242,7 @@ class ManagementHierarchyRepository extends BaseRepository
 
         try {
             DB::beginTransaction();
-            $managementHierarchy = $this->create($departmentData + ["id" => $this->nextId]);
+            $managementHierarchy = $this->create($departmentData + ["id" => $this->nextId()]);
             $detail = $managementHierarchy->detail()->create(array_merge(["reference_department_id" => $managementHierarchy->id, "is_copied" => 0], $departmentDetail));
             if ($deputyManagers != null && count($deputyManagers) > 0) {
                 foreach ($deputyManagers as $deputyManager) {
