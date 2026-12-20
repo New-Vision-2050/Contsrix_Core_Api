@@ -1,9 +1,12 @@
 services:
     backend:
-        build:
-            context: ..
-            dockerfile: devops/Dockerfile
-        image: backend-${DEPLOYMENT_ID}
+        # Built and pushed by GitHub Actions (.github/workflows/ci_cd.yml).
+        # The server only pulls it, it never builds.
+        image: ${IMAGE:?IMAGE is not set}
+        volumes:
+            # .env is NOT inside the image (the image is in a registry).
+            # deploy.sh writes it on the server, the entrypoint copies it to /var/www/.env.
+            - ${APP_ENV_FILE:?APP_ENV_FILE is not set}:/run/secrets/app.env:ro
         restart: always
         deploy:
             replicas: ${REPLICAS:-1}
