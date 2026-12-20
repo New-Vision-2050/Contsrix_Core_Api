@@ -28,7 +28,7 @@ class CompanyUsersPresenter extends AbstractPresenter
             'name' => $this->company->name ?? $this->company->getTranslation('name', 'ar'),
             'country_id' => $this->company->country_id,
             'roles' => RolesPresenter::collection($this->companyUser->rolesForCompany($this->company->id)),
-            "phone"=>$this->companyUser->users()->where("company_id", $this->company->id)->first()?->phone,
+            "phone"=>$this->companyUser->users->where('company_id', $this->company->id)->first()?->phone,
             "logo"=> $this->company->getFirstMedia("logo")?->getFullUrl(),
             'users' => $this->companyUser->users->where('company_id', $this->company->id)->values(),
             'serial_no' => $this->company->serial_no ,

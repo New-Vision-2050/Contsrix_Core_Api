@@ -97,6 +97,54 @@ class UserListQueryCountTest extends TestCase
         $this->assertSame($few, $many, "GET /company-users/employees ran {$few} queries for 4 users and {$many} for 19.");
     }
 
+    public function test_employee_records_list_query_count_does_not_grow_with_users(): void
+    {
+        $registrationFormId = (string) Str::uuid();
+        DB::table('registration_forms')->insert([
+            'id' => $registrationFormId,
+            'name' => json_encode(['en' => 'Employees']),
+            'slug' => 'employees-'.Str::random(5),
+            'company_user_role_map' => 1,
+            'is_active' => 1,
+        ]);
+        $programId = (string) Str::uuid();
+        DB::table('programs')->insert([
+            'id' => $programId,
+            'name' => json_encode(['en' => 'HR']),
+            'slug' => 'hr-'.Str::random(5),
+        ]);
+        $subEntityId = (string) Str::uuid();
+        DB::table('sub_entities')->insert([
+            'id' => $subEntityId,
+            'super_entity' => (string) Str::uuid(),
+            'name' => json_encode(['en' => 'Employees']),
+            'icon' => 'users',
+            'main_program_id' => $programId,
+            'is_active' => 1,
+            'is_registrable' => 1,
+            'default_attributes' => '[]',
+            'registration_form_id' => $registrationFormId,
+        ]);
+        DB::table('drivers')->insert([
+            'id' => (string) Str::uuid(),
+            'driver_type' => 'sms',
+            'name' => 'mora',
+            'config' => json_encode(['SMS_MORA_KEY' => '', 'SMS_MORA_USER' => '', 'SMS_MORA_SENDER' => '']),
+            'company_id' => $this->company->id,
+        ]);
+        $uri = "/api/v1/sub_entities/records/list?sub_entity_id={$subEntityId}&registration_form_id={$registrationFormId}&per_page=50";
+
+        $this->createEmployees(3);
+        DB::table('company_users_companies')->update(['sub_entity_id' => $subEntityId]);
+        $few = $this->countQueries($uri);
+
+        $this->createEmployees(15);
+        DB::table('company_users_companies')->update(['sub_entity_id' => $subEntityId]);
+        $many = $this->countQueries($uri);
+
+        $this->assertSame($few, $many, "GET /sub_entities/records/list ran {$few} queries for 4 employees and {$many} for 19.");
+    }
+
     private function countQueries(string $uri): int
     {
         // Warm-up request so boot-time and cached lookups are not counted.
