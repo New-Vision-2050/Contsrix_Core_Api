@@ -86,6 +86,23 @@ class UserListQueryCountTest extends TestCase
         $this->assertSame($few, $many, "GET /users ran {$few} queries for 4 users and {$many} for 19.");
     }
 
+    public function test_api_request_log_is_written_after_the_response(): void
+    {
+        DB::table('api_request_logs')->delete();
+
+        $response = $this->actingAs($this->actor, 'api')
+            ->withHeader('X-Tenant', $this->company->id)
+            ->getJson('/api/v1/users')
+            ->assertOk();
+
+        $log = DB::table('api_request_logs')->where('path', 'api/v1/users')->first();
+        $this->assertNotNull($log, 'LogApiRequestMiddleware::terminate() should still store the request.');
+        $this->assertSame(200, (int) $log->response_status);
+        $this->assertGreaterThan(0, (int) $log->duration_ms);
+        $this->assertStringContainsString('"code"', (string) $log->response_body);
+        $this->assertNotEmpty($response->getContent());
+    }
+
     public function test_employees_list_query_count_does_not_grow_with_users(): void
     {
         $this->createEmployees(3);
