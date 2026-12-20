@@ -24,7 +24,7 @@ class RoleSimplePresenter extends AbstractPresenter
             'id' => $this->role->id,
             'name' => $this->role->name,
             "status"=>$this->role->status,
-            "permission_count"=>$this->role->permissions()->count(),
+            "permission_count"=>$this->role->permissions_count ?? $this->role->permissions()->count(),
 //            "permissions"=>PermissionPresenter::collection($this->role->permissions)
         ];
     }

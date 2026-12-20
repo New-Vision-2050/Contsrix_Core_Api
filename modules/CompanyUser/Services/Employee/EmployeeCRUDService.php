@@ -133,6 +133,10 @@ class EmployeeCRUDService
                         'typePrivilege',
                     ]);
             },
+            // Read by EmployeePresenter for every row.
+            'companyUser.jobTitle.translations',
+            'companyUser.country',
+            'managementHierarchy.detail.branch',
         ], CompanyUserRole::EMPLOYEE->value, $page, $perPage);
 
         return $users;
