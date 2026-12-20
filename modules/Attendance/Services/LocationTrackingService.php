@@ -37,15 +37,42 @@ class LocationTrackingService
             return $point;
         }, $newPoints);
 
-        // Merge the old and new tracking points.
-        $mergedTracking = array_merge($existingTracking, $newPointsAsArray);
-
-        // Sort the merged array by timestamp to ensure chronological order.
-        usort($mergedTracking, fn($a, $b) => strtotime($a['timestamp']) <=> strtotime($b['timestamp']));
+        // Merge the old and new tracking points, in chronological order.
+        $mergedTracking = self::sortByTimestamp(array_merge($existingTracking, $newPointsAsArray));
 
         // Update the attendance record with the new, complete tracking history.
         $attendance->location_tracking = $mergedTracking;
         $attendance->save();
+    }
+
+    /**
+     * Stable sort by timestamp. Parses each timestamp once instead of twice per
+     * comparison (the trail holds thousands of points by the end of a day), and
+     * skips sorting when the points are already in order, which is the normal case.
+     */
+    public static function sortByTimestamp(array $points): array
+    {
+        $points = array_values($points);
+        $times = array_map(
+            static fn ($point) => strtotime((string) ($point['timestamp'] ?? '0')),
+            $points
+        );
+
+        $sorted = true;
+        for ($i = 1, $n = count($times); $i < $n; $i++) {
+            if ($times[$i] < $times[$i - 1]) {
+                $sorted = false;
+                break;
+            }
+        }
+        if ($sorted) {
+            return $points;
+        }
+
+        $order = array_keys($points);
+        usort($order, static fn (int $a, int $b) => ($times[$a] <=> $times[$b]) ?: ($a <=> $b));
+
+        return array_map(static fn (int $i) => $points[$i], $order);
     }
 
     /**
