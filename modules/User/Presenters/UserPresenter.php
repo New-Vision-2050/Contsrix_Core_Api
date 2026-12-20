@@ -36,7 +36,11 @@ class UserPresenter extends AbstractPresenter
             'management_hierarchy_id' => $this->user->management_hierarchy_id,
             "branch_id" => $this->user->managementHierarchy?->detail?->branch_id,
             "roles" => RoleSimplePresenter::collection($this->user->roles),
-            "branches" => ManagementHierarchySimpleDataPresenter::collection($this->user->managementHierarchies(request()->role)->get()),
+            "branches" => ManagementHierarchySimpleDataPresenter::collection(
+                $this->user->relationLoaded('managementHierarchies')
+                    ? $this->user->managementHierarchies
+                    : $this->user->managementHierarchies(request()->role)->get()
+            ),
             "user_types" => $this->user->companyUserCompanies
                
                 ->map(function ($companyUserCompany) {
