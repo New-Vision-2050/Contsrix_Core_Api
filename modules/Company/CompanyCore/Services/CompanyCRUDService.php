@@ -49,28 +49,26 @@ class CompanyCRUDService
 
     public function list(int $page = 1, int $perPage = 10): array
     {
-        $list = $this->repository->paginated(
-            ['is_central_company' => 0, 'is_draft' => 0],//TODO i think it will be like that ["id" ,"<>", tenant("id")] it will not present current company put will present other central company
-            page: $page,
-            perPage: $perPage,
+        return tap(
+            $this->repository->paginated(
+                ['is_central_company' => 0, 'is_draft' => 0],//TODO i think it will be like that ["id" ,"<>", tenant("id")] it will not present current company put will present other central company
+                page: $page,
+                perPage: $perPage,
+            ),
+            fn (array $list) => $list['data']->load([
+                'owner',
+                'mainBranch',
+                'branches',
+                'companyAddress.country',
+                'companyFields',
+                'generalManager.companyUser.country',
+                'companyType',
+                'companyRegistrationType',
+                'media',
+                'packages',
+                'distinctCompanyAccessPrograms',
+            ])
         );
-
-        // Everything CompanyPresenter reads, loaded once for the page instead of per company.
-        $list['data']->load([
-            'owner',
-            'mainBranch',
-            'branches',
-            'companyAddress.country',
-            'companyFields',
-            'generalManager.companyUser.country',
-            'companyType',
-            'companyRegistrationType',
-            'media',
-            'packages',
-            'distinctCompanyAccessPrograms',
-        ]);
-
-        return $list;
     }
 
     public function get(UuidInterface $id): Company

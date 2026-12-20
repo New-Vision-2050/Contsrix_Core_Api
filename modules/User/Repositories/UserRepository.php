@@ -283,7 +283,7 @@ class UserRepository extends BaseRepository
 
         $count = $query->count();
         $paginatedData = $query->forPage($page, $perPage)
-            ->with(self::userPresenterRelations(request()->role))
+            ->with(self::userListRelations(request()->role))
             ->get();
         $paginationArray = $this->getPaginationInformation($page, $perPage, $count);
 
@@ -294,10 +294,10 @@ class UserRepository extends BaseRepository
     }
 
     /**
-     * Relations UserPresenter reads, so a list of users costs a fixed number of
-     * queries instead of several per user.
+     * Eager loads for the users list; $role filters the branches the same way
+     * managementHierarchies($role) does.
      */
-    public static function userPresenterRelations($role = null): array
+    public static function userListRelations($role = null): array
     {
         return [
             'roles' => fn ($query) => $query->withCount('permissions'),
@@ -307,7 +307,6 @@ class UserRepository extends BaseRepository
                 if ($role !== null && $role !== '') {
                     $query->where('company_users_companies.role', $role);
                 }
-                // ManagementHierarchySimpleDataPresenter reads ->address (a relation).
                 $query->with('address');
             },
             'companyUserCompanies',

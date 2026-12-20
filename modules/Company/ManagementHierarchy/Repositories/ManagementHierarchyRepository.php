@@ -31,7 +31,7 @@ class ManagementHierarchyRepository extends BaseRepository
 {
     use PreDeclareComapnyAndBranchDependOnReqeuest;
 
-    /** Next id to insert; resolved on first use (see nextId()). */
+    /** Next available management_hierarchies id for insertion. */
     private ?int $nextId = null;
 
     public function __construct(ManagementHierarchy $model, private UserCanAccessManagementHierarchyRepository $userCanAccessManagementHierarchyRepository)
@@ -40,9 +40,8 @@ class ManagementHierarchyRepository extends BaseRepository
     }
 
     /**
-     * This repository is resolved many times per request (31 on the profile
-     * endpoint) and used to look up the last id in its constructor every time.
-     * Only the create methods need it, so look it up on first use.
+     * Next available id, looked up on first use so resolving the repository
+     * does not query the database.
      */
     private function nextId(): int
     {
