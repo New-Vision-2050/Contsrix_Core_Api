@@ -205,6 +205,15 @@ class UserListQueryCountTest extends TestCase
             'company_id' => $this->company->id,
         ]);
 
+        DB::table('user_professional_datas')->insert([
+            'id' => (string) Str::uuid(),
+            'company_id' => $this->company->id,
+            'global_id' => $globalId,
+            'user_id' => (string) $user->id,
+            'branch_id' => $this->branchId,
+            'management_id' => $this->branchId,
+        ]);
+
         return $user;
     }
 }
