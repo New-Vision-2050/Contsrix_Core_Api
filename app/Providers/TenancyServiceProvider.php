@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Http\Middleware\IntializeTenantMiddleware;
 use App\Http\Middleware\TenancePermision;
+use App\Support\TenantLookupCache;
 use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Event;
@@ -19,6 +20,7 @@ use Stancl\Tenancy\Jobs;
 use Stancl\Tenancy\Listeners;
 use Stancl\Tenancy\Middleware;
 use Stancl\Tenancy\Middleware\InitializeTenancyByRequestData;
+use Stancl\Tenancy\Resolvers\RequestDataTenantResolver;
 
 class TenancyServiceProvider extends ServiceProvider
 {
@@ -44,11 +46,15 @@ class TenancyServiceProvider extends ServiceProvider
                 })->shouldBeQueued(false), // `false` by default, but you probably want to make this `true` for production.
             ],
             Events\SavingTenant::class => [],
-            Events\TenantSaved::class => [],
+            Events\TenantSaved::class => [
+                // The tenant (company) found from X-Tenant is cached; drop it when the company changes.
+                fn (Events\TenantSaved $event) => TenantLookupCache::forgetTenant($event->tenant),
+            ],
             Events\UpdatingTenant::class => [],
             Events\TenantUpdated::class => [],
             Events\DeletingTenant::class => [],
             Events\TenantDeleted::class => [
+                fn (Events\TenantDeleted $event) => TenantLookupCache::forgetTenant($event->tenant),
 //                JobPipeline::make([
 //                    Jobs\DeleteDatabase::class,
 //                ])->send(function (Events\TenantDeleted $event) {
@@ -83,16 +89,15 @@ class TenancyServiceProvider extends ServiceProvider
             Events\TenancyEnded::class => [
                 Listeners\RevertToCentralContext::class,
                 function (Events\TenancyEnded $event) {
-                    $permissionRegistrar = app(\Spatie\Permission\PermissionRegistrar::class);
-                    $permissionRegistrar->cacheKey = 'spatie.permission.cache';
+                    app(\Spatie\Permission\PermissionRegistrar::class)->useTenant(null);
                 }
             ],
 
             Events\BootstrappingTenancy::class => [],
             Events\TenancyBootstrapped::class => [
                 function (Events\TenancyBootstrapped $event) {
-                    $permissionRegistrar = app(\Spatie\Permission\PermissionRegistrar::class);
-                    $permissionRegistrar->cacheKey = 'spatie.permission.cache.tenant.' . $event->tenancy->tenant->getTenantKey();
+                    app(\Spatie\Permission\PermissionRegistrar::class)
+                        ->useTenant((string) $event->tenancy->tenant->getTenantKey());
                 }
             ],
             Events\RevertingToCentralContext::class => [],
@@ -119,6 +124,11 @@ class TenancyServiceProvider extends ServiceProvider
         $this->mapRoutes();
         BelongsToTenant::$tenantIdColumn = 'company_id';
         InitializeTenancyByRequestData::$header = 'X-Tenant';
+
+        // Every API request looked the company up in MySQL to start tenancy. Cache it (Redis),
+        // invalidated by the TenantSaved / TenantDeleted listeners above.
+        RequestDataTenantResolver::$shouldCache = true;
+        RequestDataTenantResolver::$cacheTTL = 600;
 
 
         $this->makeTenancyMiddlewareHighestPriority();

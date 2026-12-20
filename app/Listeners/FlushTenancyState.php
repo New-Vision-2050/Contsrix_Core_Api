@@ -58,8 +58,14 @@ class FlushTenancyState
     {
         if (app()->bound(\Spatie\Permission\PermissionRegistrar::class)) {
             $permissionRegistrar = app(\Spatie\Permission\PermissionRegistrar::class);
-            $permissionRegistrar->cacheKey = 'spatie.permission.cache';
-            $permissionRegistrar->forgetCachedPermissions();
+            // Only drop what this worker holds in memory. forgetCachedPermissions() would also
+            // delete the shared cache entry (and invalidate every tenant) after every request.
+            if ($permissionRegistrar instanceof \App\Support\Permission\CachedPermissionRegistrar) {
+                $permissionRegistrar->useTenant(null);
+            } else {
+                $permissionRegistrar->cacheKey = 'spatie.permission.cache';
+            }
+            $permissionRegistrar->clearPermissionsCollection();
         }
     }
 

@@ -22,10 +22,35 @@ services:
             - "traefik.http.middlewares.large-upload.buffering.maxRequestBodyBytes=1000000000"
             #      - "traefik.http.routers.nextjs-${DEPLOYMENT_ID}.middlewares=security-headers,rate-limit"
             - "traefik.http.services.backend-${DEPLOYMENT_ID}.loadbalancer.server.port=80"
+            # The backend is on two networks now; tell traefik which one to reach it on.
+            - "traefik.docker.network=traefik_network"
+        depends_on:
+            redis:
+                condition: service_healthy
         networks:
             - traefik_network
+            - internal
+
+    # Cache only (permissions, tenant lookups, Cache::remember). Nothing is persisted: each deploy
+    # starts with an empty cache, so a new release never reads entries written by old code.
+    # It sits on this project's private network only, so dev and production never share it.
+    redis:
+        image: redis:7-alpine
+        restart: always
+        command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "${REDIS_MAXMEMORY:-256mb}", "--maxmemory-policy", "allkeys-lru"]
+        healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 5s
+            timeout: 3s
+            retries: 10
+        networks:
+            internal:
+                aliases:
+                    - backend-redis
 
 networks:
     traefik_network:
         external: true
+    internal:
+        driver: bridge
 

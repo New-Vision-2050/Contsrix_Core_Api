@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Spatie\Permission\Exceptions\UnauthorizedException;
+use Spatie\Permission\PermissionRegistrar;
 use Spatie\Permission\Middleware\PermissionMiddleware as SpatiePermissionMiddleware;
 use Modules\RoleAndPermission\Models\Permission;
 use Modules\Subscription\Package\Models\CompanyPermissionLimit;
@@ -67,7 +68,7 @@ class PermissionMiddleware extends SpatiePermissionMiddleware
         if (!$isSuperAdmin) {
             $activePermissions = [];
             foreach ($permissions as $perm) {
-                $permissionModel = $this->permissionRepository->findByName($perm);
+                $permissionModel = $this->findPermission($perm);
                 if ($permissionModel && $permissionModel->status) {
                     $activePermissions[] = $perm;
                 }
@@ -86,7 +87,7 @@ class PermissionMiddleware extends SpatiePermissionMiddleware
 
         // Additional checks for active permissions and limits
         foreach ($permissions as $perm) {
-            $permissionModel = $this->permissionRepository->findByName($perm);
+            $permissionModel = $this->findPermission($perm);
 
 
             // Skip file permissions - they are handled by FileObserver
@@ -130,7 +131,7 @@ class PermissionMiddleware extends SpatiePermissionMiddleware
                 } elseif ($isDeleteOperation) {
                     // Find the corresponding CREATE permission to restore its limit
                     $createPermissionName = str_replace('.delete', '.create', $perm);
-                    $createPermission = $this->permissionRepository->findByName($createPermissionName);
+                    $createPermission = $this->findPermission($createPermissionName);
 
                     if ($createPermission) {
                         $createPermissionLimit = $this->companyPermissionLimitRepository->findByCompanyAndPermission(
@@ -153,5 +154,15 @@ class PermissionMiddleware extends SpatiePermissionMiddleware
         }
 
         return $next($request);
+    }
+
+    /**
+     * Read the permission from spatie's cached list (Redis) instead of one database query per
+     * permission name on every request. The list is invalidated whenever a permission or role
+     * changes, so `status` is current.
+     */
+    private function findPermission(string $name): ?Permission
+    {
+        return app(PermissionRegistrar::class)->getPermissions(['name' => $name], true)->first();
     }
 }

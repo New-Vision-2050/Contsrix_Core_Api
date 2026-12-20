@@ -59,6 +59,9 @@ php artisan migrate --force || handle_error "Database migration failed"
 log "Running database seeders..."
 php artisan db:seed --force || log "Database seeding failed (non-critical)"
 php artisan tenant:seed --force || log "Database Tenant seeding failed (non-critical)"
+# Seeders and permission commands can change permissions with bulk queries that skip model
+# events. Start every release with a fresh permission cache.
+php artisan permission:cache-reset || log "Permission cache reset failed (non-critical)"
 
 # Clear and cache configuration
 log "Optimizing Laravel..."
