@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class ApiRequestLogService
 {
-    public function store(Request $request, Response $response, ?float $startedAt = null, ?int $durationMs = null): void
+    public function store(Request $request, Response $response, int $durationMs): void
     {
         if (! config('api_request_log.enabled', true)) {
             return;
@@ -32,7 +32,7 @@ final class ApiRequestLogService
                 'route_name'      => $request->route()?->getName(),
                 'feature'         => $this->resolveFeature($request),
                 'response_status' => $response->getStatusCode(),
-                'duration_ms'     => $durationMs ?? (int) round((microtime(true) - ($startedAt ?? microtime(true))) * 1000),
+                'duration_ms'     => $durationMs,
                 'ip_address'      => $request->ip(),
                 'user_agent'      => Str::limit((string) $request->userAgent(), 1023, ''),
                 'request_headers' => $this->sanitizeHeaders($request->headers->all()),

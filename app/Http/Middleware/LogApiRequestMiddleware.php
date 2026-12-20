@@ -44,7 +44,7 @@ class LogApiRequestMiddleware
             return;
         }
 
-        $this->logService->store($request, $response, durationMs: $durationMs);
+        $this->logService->store($request, $response, (int) $durationMs);
     }
 
     private function shouldLog(Request $request): bool

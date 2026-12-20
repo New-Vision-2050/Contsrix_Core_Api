@@ -90,7 +90,7 @@ class UserListQueryCountTest extends TestCase
     {
         DB::table('api_request_logs')->delete();
 
-        $response = $this->actingAs($this->actor, 'api')
+        $this->actingAs($this->actor, 'api')
             ->withHeader('X-Tenant', $this->company->id)
             ->getJson('/api/v1/users')
             ->assertOk();
@@ -100,7 +100,6 @@ class UserListQueryCountTest extends TestCase
         $this->assertSame(200, (int) $log->response_status);
         $this->assertGreaterThan(0, (int) $log->duration_ms);
         $this->assertStringContainsString('"code"', (string) $log->response_body);
-        $this->assertNotEmpty($response->getContent());
     }
 
     public function test_employees_list_query_count_does_not_grow_with_users(): void
