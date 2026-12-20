@@ -45,6 +45,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(TenantCompatibilityMiddleware::class);
         $middleware->append(LogApiRequestMiddleware::class);
         $middleware->prepend(\App\Http\Middleware\DomainToTenantMiddleware::class);
+        // Outermost: times the whole request (incl. tenant lookup) and stores slow ones.
+        $middleware->prepend(\App\Http\Middleware\PerformanceMonitorMiddleware::class);
 
         $middleware->validateCsrfTokens(except: [
             '/twilio/voice',
