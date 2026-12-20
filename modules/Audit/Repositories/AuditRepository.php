@@ -32,7 +32,7 @@ class AuditRepository extends BaseRepository
         $limit = (int) (request()->has('limit') ? request()->limit : 10);
         $limit = max(1, min($limit, 500));
         $user = auth()->user();
-        $seesEveryone = $user->hasRole("super-admin") || $user->hasRole("admin") || $user->is_owner;
+        $seesEveryone = $this->canSeeEveryonesActivity($user);
 
         $audits = Audit::query()
             ->with('user:id,name,email')
@@ -72,7 +72,7 @@ class AuditRepository extends BaseRepository
     private function preloadAuditables(Collection $audits): void
     {
         foreach ($audits->groupBy('auditable_type') as $type => $group) {
-            if (!class_exists($type) || !is_subclass_of($type, Model::class)) {
+            if (!$this->isEloquentModel($type)) {
                 continue;
             }
 
@@ -85,12 +85,32 @@ class AuditRepository extends BaseRepository
                     ->keyBy(fn(Model $entity) => (string) $entity->getAttributes()[$keyName]);
             } catch (\Throwable $e) {
                 // Leave these rows to the presenter's own per-row lookup.
+                report($e);
                 continue;
             }
 
             foreach ($group as $audit) {
                 $audit->setRelation('preloadedAuditable', $entities->get((string) $audit->auditable_id));
             }
+        }
+    }
+
+    /**
+     * Super admins, admins and the company owner see everyone's activity; others only their own.
+     */
+    private function canSeeEveryonesActivity($user): bool
+    {
+        return $user->hasRole("super-admin") || $user->hasRole("admin") || (bool) $user->is_owner;
+    }
+
+    private function isEloquentModel(string $class): bool
+    {
+        try {
+            return class_exists($class) && is_subclass_of($class, Model::class);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
         }
     }
 
