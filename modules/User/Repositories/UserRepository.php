@@ -291,6 +291,26 @@ class UserRepository extends BaseRepository
         ];
     }
 
+    /**
+     * Same users as getEmployeeInCurrentCompany(), but only id and name and no presenter work.
+     */
+    public function getEmployeeNamesInCurrentCompany(): array
+    {
+        $type = CompanyUserRole::EMPLOYEE->value;
+
+        return $this->model->newQuery()
+            ->whereHas("companyUserCompanies", function ($query) use ($type) {
+                $query->where("company_users_companies.role", $type);
+            })
+            ->where("company_id", tenant("id"))
+            ->whereNot("email", "admin@constrix.com")
+            ->select('id', 'name')
+            ->get()
+            ->map(fn(User $user) => ['id' => (string) $user->id, 'name' => $user->name])
+            ->values()
+            ->all();
+    }
+
     public function createUser(array $data): User
     {
         return $this->create($data);

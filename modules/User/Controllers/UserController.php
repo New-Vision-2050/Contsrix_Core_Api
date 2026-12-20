@@ -79,6 +79,11 @@ class UserController extends Controller
 
         return Json::items(UserPresenter::collection($list['data']),paginationSettings: $list['pagination']);
     }
+    public function names(GetUserListRequest $request): JsonResponse
+    {
+        return Json::items($this->userService->listNames());
+    }
+
     public function getByRole(GetUserListRequest $request): JsonResponse
     {
         $role = CompanyUserRole::EMPLOYEE->value ;

@@ -46,9 +46,7 @@ class AuditPresenter extends AbstractPresenter
     private function generateTitle(): string
     {
         if($this->audit->auditable_type == "Modules\\Attendance\\Models\\Attendance"){
-            $auditableClass = $this->audit->auditable_type;
-
-            $entity = $auditableClass::find($this->audit->auditable_id);
+            $entity = $this->resolveAuditable();
             $event = "خروج من الدوام";
             if($entity && $entity->clock_in_time != null && $entity->clock_out_time == null){
                 $event = "دخول الدوام";
@@ -134,6 +132,32 @@ class AuditPresenter extends AbstractPresenter
     }
 
     /**
+     * The audited entity.
+     *
+     * "preloadedAuditable" is not a real Eloquent relation: AuditRepository::groupedBy()
+     * (GET /audits/activity-log) loads all audited entities with one query per type and
+     * attaches each one with $audit->setRelation('preloadedAuditable', $entity), null when
+     * it no longer exists. Other callers (folder/file presenters) don't set it, so the
+     * entity is looked up here per audit as before.
+     */
+    private function resolveAuditable()
+    {
+        if ($this->audit->relationLoaded('preloadedAuditable')) {
+            return $this->audit->getRelation('preloadedAuditable');
+        }
+
+        $auditableClass = $this->audit->auditable_type;
+
+        try {
+            return class_exists($auditableClass) ? $auditableClass::find($this->audit->auditable_id) : null;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
+    /**
      * Get the actual name of the auditable entity
      */
     private function getAuditableEntityName(): string
@@ -147,7 +171,7 @@ class AuditPresenter extends AbstractPresenter
             }
 
             // Find the entity by ID
-            $entity = $auditableClass::find($this->audit->auditable_id);
+            $entity = $this->resolveAuditable();
 
             if (!$entity) {
                 return 'غير موجود';

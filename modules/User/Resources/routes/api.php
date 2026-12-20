@@ -10,6 +10,8 @@ Route::post('companies-by-email', [UserController::class, 'getUserCompaniesByEma
 
 Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\InitializeTenancyByRequestData::class]], function () {
     Route::get('/', [UserController::class, 'index'])->name("users.list");
+    // Lightweight id + name list (same users as index) for dropdowns.
+    Route::get('/names', [UserController::class, 'names'])->name("users.names");
     Route::get('/get-by-role', [UserController::class, 'getByRole'])->name("users.list")->permission(Permission::USER_LIST());
     Route::get('/get-by-email-with-branches', [UserController::class, 'getUserByGlobalId'])->permission(Permission::USER_VIEW());
 
