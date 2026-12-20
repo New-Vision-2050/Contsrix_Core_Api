@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\EmployeeTask\Events;
 
-use Illuminate\Broadcasting\Channel;
+use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
@@ -29,7 +29,7 @@ class InboxCountsUpdated implements ShouldBroadcast
     public function broadcastOn(): array
     {
         return [
-            new Channel('employee-task.inbox-counts.' . $this->userId),
+            new PrivateChannel('employee-task.inbox-counts.' . $this->userId),
         ];
     }
 
