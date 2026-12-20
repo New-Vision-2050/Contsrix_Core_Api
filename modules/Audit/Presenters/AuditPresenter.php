@@ -46,9 +46,7 @@ class AuditPresenter extends AbstractPresenter
     private function generateTitle(): string
     {
         if($this->audit->auditable_type == "Modules\\Attendance\\Models\\Attendance"){
-            $auditableClass = $this->audit->auditable_type;
-
-            $entity = $auditableClass::find($this->audit->auditable_id);
+            $entity = $this->findAuditable();
             $event = "خروج من الدوام";
             if($entity && $entity->clock_in_time != null && $entity->clock_out_time == null){
                 $event = "دخول الدوام";
@@ -134,6 +132,20 @@ class AuditPresenter extends AbstractPresenter
     }
 
     /**
+     * The audited entity: preloaded in bulk by AuditRepository::groupedBy() when available.
+     */
+    private function findAuditable()
+    {
+        if ($this->audit->relationLoaded('preloadedAuditable')) {
+            return $this->audit->getRelation('preloadedAuditable');
+        }
+
+        $auditableClass = $this->audit->auditable_type;
+
+        return class_exists($auditableClass) ? $auditableClass::find($this->audit->auditable_id) : null;
+    }
+
+    /**
      * Get the actual name of the auditable entity
      */
     private function getAuditableEntityName(): string
@@ -147,7 +159,7 @@ class AuditPresenter extends AbstractPresenter
             }
 
             // Find the entity by ID
-            $entity = $auditableClass::find($this->audit->auditable_id);
+            $entity = $this->findAuditable();
 
             if (!$entity) {
                 return 'غير موجود';

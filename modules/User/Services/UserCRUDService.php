@@ -33,6 +33,11 @@ class UserCRUDService
     {
         return $this->repository->getEmployeeInCurrentCompany($page, $perPage);
     }
+    public function listNames(): array
+    {
+        return $this->repository->getEmployeeNamesInCurrentCompany();
+    }
+
     public function listByRole(int $page = 1, int $perPage = 10,$role = CompanyUserRole::EMPLOYEE->value): array
     {
         $users = $this->repository->getUserInCurrentCompanyWith([],$role, $page, $perPage);

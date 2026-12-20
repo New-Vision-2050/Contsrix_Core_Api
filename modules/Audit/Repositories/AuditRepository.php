@@ -6,6 +6,7 @@ namespace Modules\Audit\Repositories;
 
 use BasePackage\Shared\Repositories\BaseRepository;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Ramsey\Uuid\UuidInterface;
 use Modules\Audit\Models\Audit;
 
@@ -28,30 +29,69 @@ class AuditRepository extends BaseRepository
 
     public function groupedBy()
     {
-        $limit = request()->has('limit') ? request()->limit : 10;
-        return Audit::query()->orderByDesc('id')
+        $limit = (int) (request()->has('limit') ? request()->limit : 10);
+        $limit = max(1, min($limit, 500));
+        $user = auth()->user();
+        $seesEveryone = $user->hasRole("super-admin") || $user->hasRole("admin") || $user->is_owner;
+
+        $audits = Audit::query()
+            ->with('user:id,name,email')
+            ->orderByDesc('id')
             ->whereNotIn('auditable_type', [
                 'Modules\\Attendance\\Models\\Attendance',
                 'Modules\\Attendance\\Models\\AppliedAttendanceConstraint',
             ])
-            ->when(request()->has('user_id')&& request()->user_id !="", function ($q) {
-
+            ->when(request()->has('user_id') && request()->user_id != "", function ($q) {
                 $q->where('user_id', request()->user_id);
             })
-            ->when(request()->has('type') && request()->type !=null && request()->type !="", function ($q) {
+            ->when(request()->has('type') && request()->type != null && request()->type != "", function ($q) {
                 $q->where('event', request()->type);
             })
-
-            ->when((!auth()->user()->hasRole("super-admin"))&&(!auth()->user()->hasRole("admin"))&&(!auth()->user()->is_owner), function ($q) {
-                $q->where('user_id', auth()->user()->id);
+            ->when(!$seesEveryone, function ($q) use ($user) {
+                $q->where('user_id', $user->id);
             })
-            ->when(request()->has('time_from') && request()->time_from !=null && request()->time_from !=""  , function ($q) {
+            ->when(request()->has('time_from') && request()->time_from != null && request()->time_from != "", function ($q) {
                 $q->whereDate('created_at', '>=', request()->time_from);
             })
-            ->when(request()->has('time_to')&& request()->time_to !=null && request()->time_to !="" , function ($q) {
+            ->when(request()->has('time_to') && request()->time_to != null && request()->time_to != "", function ($q) {
                 $q->whereDate('created_at', '<=', request()->time_to);
             })
-            ->paginate($limit)->getCollection()->groupBy(fn($pv) => $pv->created_at->format('Y-m-d'));
+            // The page shows no pagination, so skip paginate()'s COUNT(*) over the whole audits table.
+            ->limit($limit)
+            ->get();
+
+        $this->preloadAuditables($audits);
+
+        return $audits->groupBy(fn($pv) => $pv->created_at->format('Y-m-d'));
+    }
+
+    /**
+     * Load the audited entities with one query per type instead of one find() per row.
+     * AuditPresenter reads them from the "preloadedAuditable" relation.
+     */
+    private function preloadAuditables(Collection $audits): void
+    {
+        foreach ($audits->groupBy('auditable_type') as $type => $group) {
+            if (!class_exists($type) || !is_subclass_of($type, Model::class)) {
+                continue;
+            }
+
+            try {
+                $instance = new $type();
+                $keyName = $instance->getKeyName();
+                $entities = $type::query()
+                    ->whereIn($keyName, $group->pluck('auditable_id')->unique()->values()->all())
+                    ->get()
+                    ->keyBy(fn(Model $entity) => (string) $entity->getAttributes()[$keyName]);
+            } catch (\Throwable $e) {
+                // Leave these rows to the presenter's own per-row lookup.
+                continue;
+            }
+
+            foreach ($group as $audit) {
+                $audit->setRelation('preloadedAuditable', $entities->get((string) $audit->auditable_id));
+            }
+        }
     }
 
     public function getAudit(UuidInterface $id): Audit
