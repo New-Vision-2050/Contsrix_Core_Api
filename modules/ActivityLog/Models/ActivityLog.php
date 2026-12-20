@@ -13,7 +13,6 @@ use Modules\ActivityLog\Database\factories\ActivityLogFactory;
 use BasePackage\Shared\Traits\BaseFilterable;
 use Modules\User\Models\User;
 use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
-use Stevebauman\Location\Facades\Location;
 
 
 //use BasePackage\Shared\Traits\HasTranslations;
@@ -50,9 +49,7 @@ class ActivityLog extends Model
 
     public function getDateAttribute($value) // get date with timezone user
     {
-        $position = Location::get(request()->ip());
-
-        $timezone = $position ? $position->timezone : "Asia/Riyadh";
+        $timezone = getTimeZoneByRequest();
         return Carbon::parse($value)->setTimezone($timezone)->format('Y-m-d H:i:s');
     }
 
