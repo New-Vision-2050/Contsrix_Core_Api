@@ -26,7 +26,7 @@ class JobTypePresenter extends AbstractPresenter
             'status' => $this->jobType->status,
             "job_titles"=>JobTitleInTypePresenter::collection($this->jobType->jobTitles),
 //            'job_titles' => $this->jobType->jobTitles,
-            "user_count"=>$this->jobType->userProfissional()->count(),
+            "user_count"=>$this->jobType->user_profissional_count ?? $this->jobType->userProfissional()->count(),
             "company_id"=>$this->jobType->company_id
         ];
     }
