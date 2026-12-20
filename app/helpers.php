@@ -420,10 +420,45 @@ function branchType($all = "no")
 
 function getTimeZoneByRequest()
 {
-     $position = Location::get(request()->ip());
+    return timezoneForIp(request()->ip());
+}
 
-     $timezone = $position ? $position->timezone : "Asia/Riyadh";
-    return $timezone ?? "Asia/Riyadh";
+/**
+ * Timezone for an IP, looked up once and cached.
+ *
+ * Location::get() makes an HTTP call to an outside geo-IP service (ip-api.com and
+ * its fallbacks, up to 3s each) on every call. It used to run for every activity
+ * log row in a response, which made list endpoints take seconds. The result is now
+ * memoized per request and cached per IP for a day; private/reserved IPs and failed
+ * lookups fall back to Asia/Riyadh without calling the service again for an hour.
+ */
+function timezoneForIp(?string $ip, string $default = "Asia/Riyadh"): string
+{
+    if (!$ip || !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+        return $default;
+    }
+
+    return once(function () use ($ip, $default) {
+        $key = "geoip:timezone:" . $ip;
+        $cached = \Illuminate\Support\Facades\Cache::get($key);
+        if (is_string($cached) && $cached !== "") {
+            return $cached;
+        }
+
+        try {
+            $timezone = Location::get($ip)?->timezone;
+        } catch (\Throwable $e) {
+            $timezone = null;
+        }
+
+        if (is_string($timezone) && $timezone !== "" && in_array($timezone, timezone_identifiers_list(), true)) {
+            \Illuminate\Support\Facades\Cache::put($key, $timezone, now()->addDay());
+            return $timezone;
+        }
+
+        \Illuminate\Support\Facades\Cache::put($key, $default, now()->addHour());
+        return $default;
+    });
 }
 function getTimeZoneBranchByRequest()
 {
