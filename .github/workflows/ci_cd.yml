@@ -19,13 +19,67 @@ concurrency:
   group: backend-deploy-${{ github.ref_name }}
   cancel-in-progress: false
 
+permissions:
+  contents: read
+  packages: write
+
 jobs:
-  deploy:
+  # Build the Docker image here (GitHub runner), not on the server, and push it to
+  # GitHub Container Registry. The server only pulls the finished image.
+  build:
     runs-on: ubuntu-latest
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+
+      - name: Image name
+        id: meta
+        run: |
+          REPO="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "repo=${REPO}" >> "$GITHUB_OUTPUT"
+          echo "image=${REPO}:${GITHUB_REF_NAME}-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Layer cache lives in GitHub Actions cache. It is keyed by content, so a
+      # change to composer.json/composer.lock re-runs composer install, and any
+      # code change re-copies the code; unchanged layers (apt, PHP extensions,
+      # vendor) are reused. pull: true keeps the PHP base image on its latest patch.
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: devops/Dockerfile
+          push: true
+          pull: true
+          provenance: false
+          tags: |
+            ${{ steps.meta.outputs.image }}
+            ${{ steps.meta.outputs.repo }}:${{ github.ref_name }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
 
       - name: Set Deployment ID
         id: set_deployment_id
@@ -77,7 +131,8 @@ jobs:
               DEPLOY_DIR=/home/deployer/laravel/deployments/${{env.DEPLOYMENT_ID}}/code
               rm -rf $DEPLOY_DIR
 
-      - name: Transfer Repo Files to Server
+      # Only the deploy scripts go to the server now; the code is inside the image.
+      - name: Transfer Deploy Scripts to Server
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.DEPLOY_HOST }}
@@ -85,7 +140,7 @@ jobs:
           port: ${{ secrets.DEPLOY_PORT }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           timeout: 120s
-          source: "."
+          source: "devops"
           target: "/home/deployer/laravel/deployments/${{ env.DEPLOYMENT_ID }}/code/"
 
       - name: Set Environment Variables Based on Branch
@@ -116,6 +171,9 @@ jobs:
       - name: Deploy to Server via SSH
         uses: appleboy/ssh-action@v0.1.10
         env:
+          IMAGE: ${{ needs.build.outputs.image }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APP_ENV: ${{ env.APP_ENV }}
           APP_DEBUG: ${{ env.APP_DEBUG }}
           DB_HOST: ${{ secrets.DB_HOST }}
@@ -160,7 +218,7 @@ jobs:
           FACE_MATCH_SIMILARITY_THRESHOLD: ${{ secrets.FACE_MATCH_SIMILARITY_THRESHOLD }}
           FACE_LIVENESS_CONFIDENCE_THRESHOLD: ${{ secrets.FACE_LIVENESS_CONFIDENCE_THRESHOLD }}
         with:
-          envs: APP_ENV,APP_DEBUG,DB_HOST,DB_PORT,DB_USERNAME,DB_PASSWORD,DB_NAME,APP_KEY,AWS_KEY,AWS_SECRET,JWT_SECRET,DEPLOYMENT_ID,MAIL_HOST,MAIL_PORT,MAIL_USERNAME,MAIL_PASSWORD,MAIL_ENCRYPTION,MAIL_FROM_ADDRESS,GOOGLE_MAPS_API_KEY,SMS_MORA_KEY,SMS_MORA_SENDER,SMS_MORA_USER,TWILIO_SID,TWILIO_AUTH_TOKEN,TWILIO_WHATSAPP_FROM,TWILIO_VOICE_API_KEY_SID,TWILIO_VOICE_API_KEY_SECRET,TWILIO_VOICE_FROM,OPENROUTER_API_KEY,REVERB_APP_ID,REVERB_APP_KEY,REVERB_APP_SECRET,PCLOUD_ENABLED,PCLOUD_EMAIL,PCLOUD_PASSWORD,PCLOUD_ROOT_FOLDER,PCLOUD_DISPATCH,FACE_RECOGNITION_ENABLED,AWS_REKOGNITION_ACCESS_KEY_ID,AWS_REKOGNITION_SECRET_ACCESS_KEY,AWS_REKOGNITION_REGION,FACE_MATCH_SIMILARITY_THRESHOLD,FACE_LIVENESS_CONFIDENCE_THRESHOLD
+          envs: IMAGE,GHCR_USER,GHCR_TOKEN,APP_ENV,APP_DEBUG,DB_HOST,DB_PORT,DB_USERNAME,DB_PASSWORD,DB_NAME,APP_KEY,AWS_KEY,AWS_SECRET,JWT_SECRET,DEPLOYMENT_ID,MAIL_HOST,MAIL_PORT,MAIL_USERNAME,MAIL_PASSWORD,MAIL_ENCRYPTION,MAIL_FROM_ADDRESS,GOOGLE_MAPS_API_KEY,SMS_MORA_KEY,SMS_MORA_SENDER,SMS_MORA_USER,TWILIO_SID,TWILIO_AUTH_TOKEN,TWILIO_WHATSAPP_FROM,TWILIO_VOICE_API_KEY_SID,TWILIO_VOICE_API_KEY_SECRET,TWILIO_VOICE_FROM,OPENROUTER_API_KEY,REVERB_APP_ID,REVERB_APP_KEY,REVERB_APP_SECRET,PCLOUD_ENABLED,PCLOUD_EMAIL,PCLOUD_PASSWORD,PCLOUD_ROOT_FOLDER,PCLOUD_DISPATCH,FACE_RECOGNITION_ENABLED,AWS_REKOGNITION_ACCESS_KEY_ID,AWS_REKOGNITION_SECRET_ACCESS_KEY,AWS_REKOGNITION_REGION,FACE_MATCH_SIMILARITY_THRESHOLD,FACE_LIVENESS_CONFIDENCE_THRESHOLD
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           port: ${{ secrets.DEPLOY_PORT }}
@@ -171,6 +229,7 @@ jobs:
             #!/bin/bash
             set -e
             set -x
+            export IMAGE GHCR_USER GHCR_TOKEN
             export APP_ENV="${{env.APP_ENV}}"
             export APP_DEBUG="${{env.APP_DEBUG}}"
             export DB_HOST="${{env.DB_HOST}}"
