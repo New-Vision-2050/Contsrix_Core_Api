@@ -17,6 +17,11 @@ Broadcast::channel('employee-task.notification.{userId}', function ($user, $user
     return (string) $user->id === (string) $userId;
 });
 
+// Client request inbox - one private channel per receiving user
+Broadcast::channel('client-request.{userId}', function ($user, $userId) {
+    return (string) $user->id === (string) $userId;
+});
+
 // Safety task assignment — one private channel per assigned user
 Broadcast::channel('safety.notification.{userId}', function ($user, $userId) {
     return (string) $user->id === (string) $userId;

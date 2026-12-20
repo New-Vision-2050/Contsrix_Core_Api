@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ClientRequest\Events;
 
-use Illuminate\Broadcasting\Channel;
+use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
@@ -23,7 +23,7 @@ class ClientRequestStatusChanged implements ShouldBroadcastNow
     public function broadcastOn(): array
     {
         return [
-            new Channel('client-request.' . $this->receiverUserId),
+            new PrivateChannel('client-request.' . $this->receiverUserId),
         ];
     }
 
