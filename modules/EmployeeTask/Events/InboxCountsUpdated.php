@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\EmployeeTask\Events;
 
+use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
@@ -30,6 +31,8 @@ class InboxCountsUpdated implements ShouldBroadcast
     {
         return [
             new PrivateChannel('employee-task.inbox-counts.' . $this->userId),
+            // Old public channel kept for clients (mobile) that have not moved to private yet.
+            new Channel('employee-task.inbox-counts.' . $this->userId),
         ];
     }
 
