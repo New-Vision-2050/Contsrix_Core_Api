@@ -103,7 +103,7 @@ class SubEntityRecordsService
             $relations[] = 'users.userProfessionalData.attendanceConstraint';
         }
 
-        return $this->companyUserRepository->withRelationsFilterByType(
+        $records = $this->companyUserRepository->withRelationsFilterByType(
             $relations,
             $page,
             $perPage,
@@ -111,6 +111,40 @@ class SubEntityRecordsService
             null,
             $branchId
         );
+
+        $this->preloadProfessionalDataUsers($records['data']);
+
+        return $records;
+    }
+
+    /**
+     * UserProfessionalDataPresenter reads userProfessionalData->user->roles for every
+     * row. That relation depends on the row's company_id, so it cannot be eager-loaded;
+     * resolve it from the already-loaded users and load all their roles in one query.
+     * Clones keep the roles off the users that are serialized elsewhere in the row.
+     */
+    private function preloadProfessionalDataUsers(iterable $companyUsers): void
+    {
+        $users = new Collection();
+
+        foreach ($companyUsers as $companyUser) {
+            $professionalData = $companyUser->userProfessionalData;
+            if (! $professionalData || $professionalData->relationLoaded('user')) {
+                continue;
+            }
+
+            $user = $companyUser->users->first(
+                fn (User $user): bool => (string) $user->company_id === (string) $professionalData->company_id
+            );
+            $user = $user ? clone $user : null;
+
+            $professionalData->setRelation('user', $user);
+            if ($user) {
+                $users->push($user);
+            }
+        }
+
+        $users->load('roles');
     }
 
     public function attachAttendanceToEmployeeRows(iterable $records, array $presentedRows, string $attendanceDate): array
