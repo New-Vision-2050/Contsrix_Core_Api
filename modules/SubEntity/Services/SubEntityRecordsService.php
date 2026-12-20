@@ -69,10 +69,11 @@ class SubEntityRecordsService
 
     protected function getMappedRecords($page, $perPage, $type, $branchId = null): array
     {
+        $withUserProfissionalCount = fn ($query) => $query->withCount('userProfissional');
+
         $relations = [
             'users.companyUserCompanies',
             'bankAccount',
-            'userProfessionalData.jobTitle',
             'jobOffer',
             'employmentContract',
             'userSalary',
@@ -96,7 +97,13 @@ class SubEntityRecordsService
             'userProfessionalData.branch',
             'userProfessionalData.management',
             'userProfessionalData.department',
-            'userProfessionalData.jobType',
+            // Job title/type presenters print user_count for the title, its type and
+            // every title of that type; count them in bulk instead of once per row.
+            'userProfessionalData.jobTitle' => $withUserProfissionalCount,
+            'userProfessionalData.jobTitle.jobType' => $withUserProfissionalCount,
+            'userProfessionalData.jobTitle.jobType.jobTitles' => $withUserProfissionalCount,
+            'userProfessionalData.jobType' => $withUserProfissionalCount,
+            'userProfessionalData.jobType.jobTitles' => $withUserProfissionalCount,
         ];
 
         if ((int) $type === CompanyUserRole::EMPLOYEE->value) {

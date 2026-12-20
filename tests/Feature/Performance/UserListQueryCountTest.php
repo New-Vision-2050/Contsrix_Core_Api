@@ -212,8 +212,46 @@ class UserListQueryCountTest extends TestCase
             'user_id' => (string) $user->id,
             'branch_id' => $this->branchId,
             'management_id' => $this->branchId,
+            'job_type_id' => $this->jobTypeId(),
+            'job_title_id' => $this->jobTitleIds[$this->employeeCount++ % count($this->jobTitleIds)],
         ]);
 
         return $user;
+    }
+
+    private ?string $jobTypeId = null;
+
+    private array $jobTitleIds = [];
+
+    private int $employeeCount = 0;
+
+    /**
+     * One job type with several titles: the presenters print a user count for the
+     * type and for each of its titles, which used to run a COUNT per title per row.
+     */
+    private function jobTypeId(): string
+    {
+        if ($this->jobTypeId !== null) {
+            return $this->jobTypeId;
+        }
+
+        $this->jobTypeId = (string) Str::uuid();
+        DB::table('job_types')->insert([
+            'id' => $this->jobTypeId,
+            'company_id' => $this->company->id,
+            'status' => 1,
+        ]);
+        foreach (range(1, 4) as $i) {
+            $id = (string) Str::uuid();
+            DB::table('job_titles')->insert([
+                'id' => $id,
+                'job_type_id' => $this->jobTypeId,
+                'company_id' => $this->company->id,
+                'status' => 1,
+            ]);
+            $this->jobTitleIds[] = $id;
+        }
+
+        return $this->jobTypeId;
     }
 }
