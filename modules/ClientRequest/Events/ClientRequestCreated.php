@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ClientRequest\Events;
 
+use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
@@ -23,6 +24,8 @@ class ClientRequestCreated implements ShouldBroadcastNow
     {
         return [
             new PrivateChannel('client-request.' . $this->receiverUserId),
+            // Old public channel kept for clients (mobile) that have not moved to private yet.
+            new Channel('client-request.' . $this->receiverUserId),
         ];
     }
 
