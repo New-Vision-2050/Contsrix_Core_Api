@@ -7,7 +7,12 @@ use App\Channels\VoiceChannel;
 use App\Channels\WhatsAppChannel;
 use App\Http\Controllers\HelperClass\MailClass;
 use Illuminate\Support\Facades\Notification;
+use App\Support\Permission\CachedPermissionRegistrar;
+use App\Support\TenantLookupCache;
 use Illuminate\Support\ServiceProvider;
+use Modules\Company\CompanyCore\Models\Domain;
+use Modules\WebsiteCMS\WebsiteTheme\Models\WebsiteTheme;
+use Spatie\Permission\PermissionRegistrar;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -28,6 +33,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Spatie binds its registrar in its own boot(), which runs before this provider.
+        $this->app->singleton(PermissionRegistrar::class, CachedPermissionRegistrar::class);
+
+        $this->registerTenantLookupInvalidation();
+
         Notification::extend('sms', function ($app) {
             return new SmsChannel();
         });
@@ -49,5 +59,24 @@ class AppServiceProvider extends ServiceProvider
                 //skip if there is an error and we will use config from env file
             }
         });
+    }
+
+    /**
+     * X-Domain -> company id is cached (see DomainToTenantMiddleware). Forget the old and the
+     * new address whenever one is created, changed, restored or deleted.
+     */
+    private function registerTenantLookupInvalidation(): void
+    {
+        $forget = function (string $column) {
+            return function ($model) use ($column) {
+                TenantLookupCache::forgetDomain($model->getOriginal($column));
+                TenantLookupCache::forgetDomain($model->getAttribute($column));
+            };
+        };
+
+        Domain::saved($forget('domain'));
+        Domain::deleted($forget('domain'));
+        WebsiteTheme::saved($forget('url'));
+        WebsiteTheme::deleted($forget('url'));
     }
 }
