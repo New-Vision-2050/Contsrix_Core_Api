@@ -248,6 +248,10 @@ class CompanyProfileService
     {
         [$company, $branch] = $this->declareCompanyAndBranchUsingRequest();
         $companyOfficialDocuments = $this->companyOfficialDocumentRepository->findBy(["company_id" => $company->id, "management_hierarchy_id" => $branch->id]);
+        // The presenter reads these for every document; load them in one query each instead of per row.
+        if ($companyOfficialDocuments instanceof \Illuminate\Database\Eloquent\Collection) {
+            $companyOfficialDocuments->loadMissing(["documentType", "activityLogs", "companyLegalData"]);
+        }
         return $companyOfficialDocuments;
     }
 
