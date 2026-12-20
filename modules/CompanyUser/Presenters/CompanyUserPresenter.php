@@ -120,7 +120,7 @@ class CompanyUserPresenter extends AbstractPresenter
             ];
         }
 
-        $users = $companyUser->users()->with('additionalAttendanceConstraints')->get();
+        $users = $companyUser->users->loadMissing('additionalAttendanceConstraints');
         foreach ($users as $user) {
             foreach ($user->additionalAttendanceConstraints as $constraint) {
                 $constraints[] = [
@@ -138,7 +138,7 @@ class CompanyUserPresenter extends AbstractPresenter
         return [
             'id' => $this->companyUser->id,
             'global_id' => $this->companyUser->global_id,
-            'user_id' => $this->companyUser->users()->where("company_id",tenant("id"))->first()?->id,
+            'user_id' => $this->companyUser->users->where('company_id', tenant('id'))->first()?->id,
             'name' => $this->companyUser->name,
             'email' => $this->companyUser->email,
             'last_otp' => $this->lastOtp?->token,
@@ -150,7 +150,7 @@ class CompanyUserPresenter extends AbstractPresenter
             "identity_residence" => ($this->companyUser->identity ?? '-') . '/' . ($this->companyUser->residence ?? '-'),
             "identity_entry" => ($this->companyUser->identity ?? '-') . '/' . ($this->companyUser->entry_number ?? '-'),
             "border_number" => $this->companyUser->border_number,
-            "phone" => $this->companyUser->users()->first()->phone,
+            "phone" => $this->companyUser->users->first()->phone,
             'job_title_id'=>$this->companyUser?->userProfessionalData?->job_title_id,
             "job_title" => $this->companyUser?->userProfessionalData?->jobTitle?->name,
             "country" => $this->companyUser?->country ? (new CountryPresenter($this->companyUser?->country))->getData() : collect([]),

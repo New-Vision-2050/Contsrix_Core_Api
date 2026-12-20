@@ -85,6 +85,18 @@ class SubEntityRecordsService
             'userPrivileges.typePrivilege',
             'userRelatives',
             'contractualRelationships',
+            // Also read by CompanyUserPresenter for every row.
+            'users.additionalAttendanceConstraints',
+            'media',
+            'companies.media',
+            'country',
+            'currency',
+            'timeZone',
+            'language',
+            'userProfessionalData.branch',
+            'userProfessionalData.management',
+            'userProfessionalData.department',
+            'userProfessionalData.jobType',
         ];
 
         if ((int) $type === CompanyUserRole::EMPLOYEE->value) {
