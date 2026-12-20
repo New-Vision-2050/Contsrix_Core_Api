@@ -61,6 +61,13 @@ class Attendance extends Model implements Auditable
 
     protected $table = 'attendances';
 
+    /**
+     * location_tracking is the whole day's GPS trail and grows on every
+     * track-location ping. Auditing it copied the full trail (old and new) into
+     * audits on each ping, and fails once it outgrows the TEXT audit columns.
+     */
+    protected $auditExclude = ['location_tracking'];
+
     protected $primaryKey = 'id';
 
     protected $keyType = 'string';
