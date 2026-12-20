@@ -82,7 +82,7 @@ class AuditRepository extends BaseRepository
                 $entities = $type::query()
                     ->whereIn($keyName, $group->pluck('auditable_id')->unique()->values()->all())
                     ->get()
-                    ->keyBy(fn(Model $entity) => (string) $entity->getAttributes()[$keyName]);
+                    ->keyBy(fn(Model $entity) => (string) ($entity->getAttributes()[$keyName] ?? $entity->getKey()));
             } catch (\Throwable $e) {
                 // Leave these rows to the presenter's own per-row lookup.
                 report($e);
