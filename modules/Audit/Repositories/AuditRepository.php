@@ -34,7 +34,17 @@ class AuditRepository extends BaseRepository
         $user = auth()->user();
         $seesEveryone = $this->canSeeEveryonesActivity($user);
 
-        $audits = Audit::query()
+        $filtersByUser = !$seesEveryone || (request()->has('user_id') && request()->user_id != "");
+
+        $query = Audit::query();
+        if (!$filtersByUser && $query->getConnection()->getDriverName() === 'mysql') {
+            // Without a user filter MySQL drove the tenant scope's EXISTS from users into the
+            // user_id indexes, then sorted every audit of the company (TEXT columns included)
+            // by id: ~10s on production. Walking the primary key backwards stops after $limit rows.
+            $query->forceIndex('PRIMARY');
+        }
+
+        $audits = $query
             ->with('user:id,name,email')
             ->orderByDesc('id')
             ->whereNotIn('auditable_type', [
