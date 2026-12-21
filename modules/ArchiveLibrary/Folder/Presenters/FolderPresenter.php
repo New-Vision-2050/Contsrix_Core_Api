@@ -116,52 +116,104 @@ class FolderPresenter extends AbstractPresenter
     }
 
     /**
-     * Build a recursive CTE to fetch the total media size of all files under
-     * the requested folder ids (including every descendant folder).
+     * Total media size of all files under each requested folder (including
+     * every descendant folder).
+     *
+     * This used to be one recursive CTE joining folders -> files -> media on
+     * column pairs, which took 0.4-1.2s (max 2.7s) on production. It now walks
+     * the folder tree level by level with `parent_id IN (...)` lookups on the
+     * indexed column, then sums media per folder with two grouped queries.
+     *
+     * @param array<int, string> $folderIds
+     * @return array<string, int> root folder id => total size in bytes
      */
     private static function getRecursiveFolderFileSizes(array $folderIds): array
     {
-        if (empty($folderIds)) {
+        $folderIds = array_values(array_unique(array_map('strval', $folderIds)));
+
+        if ($folderIds === []) {
             return [];
         }
 
-        $placeholders = implode(',', array_fill(0, count($folderIds), '?'));
+        // Walk the tree downwards, remembering each folder's parent.
+        $parentOf = [];
+        $known = array_fill_keys($folderIds, true);
+        $frontier = $folderIds;
 
-        $sql = <<<SQL
-WITH RECURSIVE folder_tree AS (
-    SELECT id, id AS root_id FROM folders WHERE id IN ({$placeholders})
-    UNION ALL
-    SELECT f.id, ft.root_id
-    FROM folders f
-    INNER JOIN folder_tree ft ON f.parent_id = ft.id
-)
-SELECT root_id, COALESCE(SUM(size), 0) AS total_size
-FROM (
-    SELECT ft.root_id, media.size
-    FROM folder_tree ft
-    JOIN files ON files.folder_id = ft.id
-    JOIN media ON media.model_id = files.id
-        AND media.model_type = ?
-        AND media.collection_name = ?
-    UNION ALL
-    SELECT ft.root_id, media.size
-    FROM folder_tree ft
-    JOIN files ON files.folder_id = ft.id
-    JOIN media ON media.file_id = files.id
-) AS all_files
-GROUP BY root_id
-SQL;
+        for ($depth = 0; $frontier !== [] && $depth < 50; $depth++) {
+            $next = [];
 
-        $bindings = array_merge(
-            $folderIds,
-            [File::class, 'upload']
-        );
+            foreach (array_chunk($frontier, 1000) as $chunk) {
+                $rows = \DB::table('folders')
+                    ->whereIn('parent_id', $chunk)
+                    ->get(['id', 'parent_id']);
 
-        $results = \DB::select($sql, $bindings);
+                foreach ($rows as $row) {
+                    $childId = (string) $row->id;
+                    $parentOf[$childId] = (string) $row->parent_id;
+
+                    if (! isset($known[$childId])) {
+                        $known[$childId] = true;
+                        $next[] = $childId;
+                    }
+                }
+            }
+
+            $frontier = $next;
+        }
+
+        // folder id => requested roots it belongs to (itself and any requested ancestor).
+        $requested = array_fill_keys($folderIds, true);
+        $rootsOf = [];
+        foreach (array_keys($known) as $folderId) {
+            $cursor = (string) $folderId;
+            $guard = 0;
+
+            while ($cursor !== null && $guard++ < 60) {
+                if (isset($requested[$cursor])) {
+                    $rootsOf[$folderId][$cursor] = true;
+                }
+
+                $cursor = $parentOf[$cursor] ?? null;
+            }
+        }
+
+        // Size per folder (own files only), from both media linkage styles.
+        $perFolder = [];
+        foreach (array_chunk(array_keys($rootsOf), 1000) as $chunk) {
+            $viaModel = \DB::table('files')
+                ->join('media', function ($join): void {
+                    $join->on('media.model_id', '=', 'files.id')
+                        ->where('media.model_type', '=', File::class)
+                        ->where('media.collection_name', '=', 'upload');
+                })
+                ->whereIn('files.folder_id', $chunk)
+                ->groupBy('files.folder_id')
+                ->selectRaw('files.folder_id as folder_id, COALESCE(SUM(media.size), 0) as total_size')
+                ->get();
+
+            $viaFileId = \DB::table('files')
+                ->join('media', 'media.file_id', '=', 'files.id')
+                ->whereIn('files.folder_id', $chunk)
+                ->groupBy('files.folder_id')
+                ->selectRaw('files.folder_id as folder_id, COALESCE(SUM(media.size), 0) as total_size')
+                ->get();
+
+            foreach ([$viaModel, $viaFileId] as $rows) {
+                foreach ($rows as $row) {
+                    $key = (string) $row->folder_id;
+                    $perFolder[$key] = ($perFolder[$key] ?? 0) + (int) $row->total_size;
+                }
+            }
+        }
 
         $sizes = [];
-        foreach ($results as $row) {
-            $sizes[$row->root_id] = (int) $row->total_size;
+        foreach ($rootsOf as $folderId => $roots) {
+            $own = $perFolder[$folderId] ?? 0;
+
+            foreach ($roots as $root => $_) {
+                $sizes[$root] = ($sizes[$root] ?? 0) + $own;
+            }
         }
 
         return $sizes;

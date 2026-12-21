@@ -86,6 +86,34 @@ class UserListQueryCountTest extends TestCase
         $this->assertSame($few, $many, "GET /users ran {$few} queries for 4 users and {$many} for 19.");
     }
 
+    public function test_users_list_prints_each_roles_permission_count(): void
+    {
+        foreach (range(1, 3) as $i) {
+            $permissionId = (string) Str::uuid();
+            DB::table('permissions')->insert([
+                'id' => $permissionId,
+                'name' => 'qc-permission-'.$i.'-'.Str::random(6),
+                'guard_name' => 'api',
+                'status' => 1,
+                'company_id' => $this->company->id,
+            ]);
+            DB::table('role_has_permissions')->insert([
+                'permission_id' => $permissionId,
+                'role_id' => $this->roleId,
+            ]);
+        }
+        $this->createEmployees(2);
+
+        $users = $this->actingAs($this->actor, 'api')
+            ->withHeader('X-Tenant', $this->company->id)
+            ->getJson('/api/v1/users')
+            ->assertOk()
+            ->json('payload');
+
+        $counts = collect($users)->flatMap(fn ($user) => $user['roles'])->pluck('permission_count')->unique()->values()->all();
+        $this->assertSame([3], $counts);
+    }
+
     public function test_api_request_log_is_written_after_the_response(): void
     {
         DB::table('api_request_logs')->delete();
