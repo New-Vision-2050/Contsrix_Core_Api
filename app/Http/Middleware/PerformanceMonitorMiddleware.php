@@ -36,7 +36,7 @@ class PerformanceMonitorMiddleware
                 $this->recorder->elapsedMs(),
                 $this->recorder->queryMs(),
                 $this->recorder->queryCount(),
-            ), false);
+            ).$this->segmentTimings(), false);
             // Without this, cross-origin pages (the web app) see an empty serverTiming.
             $response->headers->set('Timing-Allow-Origin', '*');
         }
@@ -119,5 +119,15 @@ class PerformanceMonitorMiddleware
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    private function segmentTimings(): string
+    {
+        $parts = '';
+        foreach ($this->recorder->segments() as [$name, $ms, $dbMs, $queries]) {
+            $parts .= sprintf(', %s;dur=%.1f;desc="db %.0fms, %d q"', preg_replace('/[^A-Za-z0-9_-]/', '_', $name), $ms, $dbMs, $queries);
+        }
+
+        return $parts;
     }
 }
