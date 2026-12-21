@@ -11,6 +11,11 @@ return [
         'up',
         'api/health',
         'telescope/*',
+        // Badge counters the web app polls every few seconds. Logging them was
+        // the most frequent insert in perf:top (~1s each on production) and the
+        // rows hold nothing worth debugging.
+        'api/*/inbox-counts',
+        'api/*/my-inbox-counts',
     ],
 
     'sensitive_keys' => [

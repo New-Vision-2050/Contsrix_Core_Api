@@ -49,6 +49,19 @@ class SlowQueryFixesTest extends TestCase
         $this->assertContains('Modules\\Shared\\AcademicSpecialization\\Models\\AcademicSpecialization', $list['bindings']);
     }
 
+    public function test_polled_inbox_counters_are_not_logged(): void
+    {
+        $middleware = app(\App\Http\Middleware\LogApiRequestMiddleware::class);
+        $shouldLog = fn (string $path) => (fn () => $this->shouldLog(\Illuminate\Http\Request::create($path)))->call($middleware);
+
+        $this->assertFalse($shouldLog('/api/v1/admin/employee-tasks/inbox-counts'));
+        $this->assertFalse($shouldLog('/api/v1/admin/leave-requests/inbox-counts'));
+        $this->assertFalse($shouldLog('/api/v1/projects/notifications/my-inbox-counts'));
+        $this->assertFalse($shouldLog('/telescope/requests'));
+        $this->assertTrue($shouldLog('/api/v1/users'));
+        $this->assertTrue($shouldLog('/api/v1/admin/employee-tasks'));
+    }
+
     public function test_health_check_does_not_write_a_session(): void
     {
         config(['session.driver' => 'database']);
