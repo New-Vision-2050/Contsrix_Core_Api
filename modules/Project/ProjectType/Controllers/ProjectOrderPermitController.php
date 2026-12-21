@@ -48,11 +48,43 @@ class ProjectOrderPermitController extends Controller
     public function index(Request $request, string $project): JsonResponse
     {
         try {
+            if ($request->has('page') || $request->has('per_page')) {
+                $paginator = $this->service->paginate(
+                    $project,
+                    $request->only(['order_permit_department_id', 'search', 'work_order_type', 'location', 'contractor', 'assigned_from', 'assigned_to']),
+                    max(1, min(200, (int) $request->query('per_page', 10))),
+                    max(1, (int) $request->query('page', 1)),
+                );
+
+                return Json::items(
+                    $paginator->getCollection()->map(fn ($item) => (new ProjectOrderPermitPresenter($item))->getData(true))->toArray(),
+                    paginationSettings: [
+                        'page' => $paginator->currentPage(),
+                        'next_page' => $paginator->currentPage() < $paginator->lastPage() ? $paginator->currentPage() + 1 : null,
+                        'last_page' => $paginator->lastPage(),
+                        'result_count' => $paginator->total(),
+                    ],
+                );
+            }
+
             $items = $this->service->list($project, $request->only('order_permit_department_id'));
 
             return Json::items(
                 $items->map(fn ($item) => (new ProjectOrderPermitPresenter($item))->getData(true))->toArray()
             );
+        } catch (\Exception $e) {
+            return Json::error($e->getMessage(), 500);
+        }
+    }
+
+    public function filterOptions(Request $request, string $project): JsonResponse
+    {
+        try {
+            $deptId = $request->query('order_permit_department_id');
+
+            return Json::item($this->service->filterOptions($project, $deptId !== null && $deptId !== '' ? (int) $deptId : null));
+        } catch (ModelNotFoundException $e) {
+            return Json::error($e->getMessage(), 404);
         } catch (\Exception $e) {
             return Json::error($e->getMessage(), 500);
         }
