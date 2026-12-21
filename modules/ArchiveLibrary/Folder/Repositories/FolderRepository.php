@@ -313,15 +313,17 @@ class FolderRepository extends BaseRepository
             $allFolders = $foldersQuery->get();
 
             // Filter folders based on access type and permissions
-            $folders = $allFolders->filter(function ($folder) use ($userId) {
-                if ($folder->access_type === 'public') {
-                    return true;
-                }
+            // One query for all private folders instead of one exists() per folder.
+            $privateFolderIds = $allFolders->where('access_type', '!=', 'public')->pluck('id')->all();
+            $permittedFolderIds = $privateFolderIds === []
+                ? []
+                : array_flip(UserFolderPermission::where('user_id', $userId)
+                    ->whereIn('folder_id', $privateFolderIds)
+                    ->pluck('folder_id')
+                    ->all());
 
-                // Check if user has permission for private folder
-                return UserFolderPermission::where('folder_id', $folder->id)
-                    ->where('user_id', $userId)
-                    ->exists();
+            $folders = $allFolders->filter(function ($folder) use ($permittedFolderIds) {
+                return $folder->access_type === 'public' || isset($permittedFolderIds[$folder->id]);
             })->values();
 
             // Apply sorting to folders if sort parameter is provided
@@ -428,15 +430,17 @@ class FolderRepository extends BaseRepository
         $allFiles = $filesQuery->get();
 
         // Filter files based on access type and permissions
-        $files = $allFiles->filter(function ($file) use ($userId) {
-            if ($file->access_type === 'public') {
-                return true;
-            }
+        // One query for all private files instead of one exists() per file.
+        $privateFileIds = $allFiles->where('access_type', '!=', 'public')->pluck('id')->all();
+        $permittedFileIds = $privateFileIds === []
+            ? []
+            : array_flip(UserFilePermission::where('user_id', $userId)
+                ->whereIn('file_id', $privateFileIds)
+                ->pluck('file_id')
+                ->all());
 
-            // Check if user has permission for private file
-            return UserFilePermission::where('file_id', $file->id)
-                ->where('user_id', $userId)
-                ->exists();
+        $files = $allFiles->filter(function ($file) use ($permittedFileIds) {
+            return $file->access_type === 'public' || isset($permittedFileIds[$file->id]);
         })->values();
 
         // Apply sorting to files if sort parameter is provided
