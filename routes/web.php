@@ -24,6 +24,15 @@ Route::get('/health', function () {
     \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
 ]);
 
+// Production timings (perf:top as JSON), guarded by the X-Perf-Token header.
+Route::get('/perf/report', \App\Http\Controllers\PerformanceReportController::class)
+    ->middleware('throttle:30,1')
+    ->withoutMiddleware([
+        \Illuminate\Session\Middleware\StartSession::class,
+        \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+        \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+    ]);
+
 // WebSocket connection test — no auth, no tenancy required
 Route::get('/test-broadcast', function () {
     event(new ConnectionTestEvent('Hello from Reverb! Connection is working.'));
