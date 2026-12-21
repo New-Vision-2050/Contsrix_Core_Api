@@ -78,6 +78,8 @@ class PerformanceReport
             ->where('sampled', true)
             ->when($routeContains, fn ($q, $r) => $q->where('route', 'like', '%'.addcslashes($r, '%_\\').'%'))
             ->when($companyId, fn ($q, $c) => $q->where('company_id', $c))
+            // Newest rows first, capped so a long window can't load the whole table
+            // into memory (at 2% sampling this is several days of traffic).
             ->orderByDesc('id')
             ->limit(20000)
             ->get(['method', 'route', 'duration_ms', 'db_ms', 'query_count']);
@@ -97,6 +99,7 @@ class PerformanceReport
                     'avg_queries' => (int) round($group->avg('query_count')),
                 ];
             })
+            // Rank by time users spend on the endpoint: how often x how long.
             ->sortByDesc(fn (array $r) => $r['samples'] * $r['p50_ms'])
             ->take($limit)
             ->values()
