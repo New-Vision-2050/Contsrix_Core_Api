@@ -7,6 +7,7 @@ namespace App\Http\Middleware;
 use App\Services\ApiRequestLogService;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 class LogApiRequestMiddleware
@@ -60,7 +61,12 @@ class LogApiRequestMiddleware
         $path = $request->path();
 
         foreach (config('api_request_log.excluded_paths', []) as $excluded) {
-            if (str_ends_with($excluded, '/*')) {
+            if (str_contains(rtrim($excluded, '*'), '*')) {
+                // A wildcard inside the pattern, e.g. "api/*/inbox-counts".
+                if (Str::is($excluded, $path)) {
+                    return false;
+                }
+            } elseif (str_ends_with($excluded, '/*')) {
                 $prefix = rtrim($excluded, '/*');
                 if (str_starts_with($path, $prefix)) {
                     return false;
