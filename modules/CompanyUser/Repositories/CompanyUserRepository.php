@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\CompanyUser\Repositories;
 
+use App\Support\Performance\PerformanceRecorder;
 use App\Exceptions\CustomException;
 use BasePackage\Shared\Repositories\BaseRepository;
 use Carbon\Carbon;
@@ -76,9 +77,9 @@ class CompanyUserRepository extends BaseRepository
     public function withRelationsFilterByType(array $relations = [], $page = 1, $perPage = 15, $type = null, $companyId = null, $branchId = null)
     {
         if (method_exists($this->model, 'scopeFilter')) {
-            $query = $this->model->filter(request()->all())->with($relations);
+            $query = $this->model->filter(request()->all());
         } else {
-            $query = $this->model->with($relations);
+            $query = $this->model->newQuery();
         }
         $query = $query->when($type != null, function ($query) use ($type) {
             $query->whereHas("users.companyUserCompanies", function ($query) use ($type) {
@@ -108,8 +109,12 @@ class CompanyUserRepository extends BaseRepository
             });
         })->orderBy("created_at", "desc");
 
-        $count = $query->count();
-        $paginatedData = $query->forPage($page, $perPage)->get();
+        // Timed separately in Server-Timing: the filters scan company_users, while the
+        // relations only cost per row on the page.
+        $perf = app(PerformanceRecorder::class);
+        $count = $perf->measure('load-count', fn () => $query->count());
+        $paginatedData = $perf->measure('load-page', fn () => $query->forPage($page, $perPage)->get());
+        $perf->measure('load-relations', fn () => $paginatedData->load($relations));
         $paginationArray = $this->getPaginationInformation($page, $perPage, $count);
         return array_merge($paginationArray, [
             'data' => $paginatedData
