@@ -103,6 +103,25 @@ jobs:
           echo "SSH Key is set: ${{ secrets.DEPLOY_SSH_KEY != '' }}"
           echo "Branch: ${{ github.ref_name }}"
 
+      # The server sometimes drops new SSH connections for a few minutes (seen
+      # when another branch is deploying), which failed the job with
+      # "dial tcp ...: i/o timeout". Wait until the SSH port answers first.
+      - name: Wait for SSH port
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          for attempt in $(seq 1 20); do
+            if timeout 10 bash -c "</dev/tcp/${DEPLOY_HOST}/${DEPLOY_PORT:-22}" 2>/dev/null; then
+              echo "SSH port reachable (attempt $attempt)"
+              exit 0
+            fi
+            echo "SSH port not reachable (attempt $attempt/20), retrying in 15s"
+            sleep 15
+          done
+          echo "SSH port still unreachable after ~8 minutes"
+          exit 1
+
       - name: Test SSH Connection
         uses: appleboy/ssh-action@v0.1.10
         with:
@@ -167,6 +186,22 @@ jobs:
         run: |
           echo "APP_ENV: $APP_ENV"
           echo "APP_DEBUG: $APP_DEBUG"
+
+      - name: Wait for SSH port before deploy
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          for attempt in $(seq 1 20); do
+            if timeout 10 bash -c "</dev/tcp/${DEPLOY_HOST}/${DEPLOY_PORT:-22}" 2>/dev/null; then
+              echo "SSH port reachable (attempt $attempt)"
+              exit 0
+            fi
+            echo "SSH port not reachable (attempt $attempt/20), retrying in 15s"
+            sleep 15
+          done
+          echo "SSH port still unreachable after ~8 minutes"
+          exit 1
 
       - name: Deploy to Server via SSH
         uses: appleboy/ssh-action@v0.1.10
