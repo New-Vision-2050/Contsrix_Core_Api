@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\ArchiveLibrary\Folder\Presenters;
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Modules\ArchiveLibrary\File\Models\File;
 use Modules\ArchiveLibrary\Folder\Models\Folder;
 use BasePackage\Shared\Presenters\AbstractPresenter;
@@ -15,6 +16,8 @@ class FolderPresenter extends AbstractPresenter
 {
     private Folder $folder;
     private static ?array $auditsCache = null;
+    private const FOLDER_SIZE_CACHE_PREFIX = 'folder_size:';
+    private const FOLDER_SIZE_CACHE_TTL = 120; // seconds; sizes may lag uploads by up to 2 minutes
     private static ?array $fileSizesCache = null;
 
     public function __construct(Folder $folder)
@@ -84,9 +87,32 @@ class FolderPresenter extends AbstractPresenter
             return;
         }
 
-        self::$fileSizesCache = self::getRecursiveFolderFileSizes(
-            $folders->pluck('id')->toArray()
-        );
+        // The recursive size query costs 0.4-1.2s on production, so cache each
+        // folder's size briefly and only run it for the folders that missed.
+        $ids = $folders->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $sizes = [];
+        $missing = [];
+
+        foreach ($ids as $id) {
+            $cached = Cache::get(self::FOLDER_SIZE_CACHE_PREFIX . $id);
+            if ($cached === null) {
+                $missing[] = $id;
+            } else {
+                $sizes[$id] = (int) $cached;
+            }
+        }
+
+        if ($missing !== []) {
+            $fresh = self::getRecursiveFolderFileSizes($missing);
+
+            foreach ($missing as $id) {
+                $size = (int) ($fresh[$id] ?? 0);
+                $sizes[$id] = $size;
+                Cache::put(self::FOLDER_SIZE_CACHE_PREFIX . $id, $size, self::FOLDER_SIZE_CACHE_TTL);
+            }
+        }
+
+        self::$fileSizesCache = $sizes;
     }
 
     /**
