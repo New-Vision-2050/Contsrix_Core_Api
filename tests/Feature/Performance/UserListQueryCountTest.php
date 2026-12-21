@@ -104,14 +104,42 @@ class UserListQueryCountTest extends TestCase
         }
         $this->createEmployees(2);
 
+        // A second role with one permission, given to one user next to the first role.
+        $otherRoleId = (string) Str::uuid();
+        DB::table('roles')->insert([
+            'id' => $otherRoleId,
+            'company_id' => $this->company->id,
+            'name' => 'qc-role-'.Str::random(6),
+            'guard_name' => 'api',
+            'status' => 1,
+        ]);
+        $permissionId = (string) Str::uuid();
+        DB::table('permissions')->insert([
+            'id' => $permissionId,
+            'name' => 'qc-permission-other-'.Str::random(6),
+            'guard_name' => 'api',
+            'status' => 1,
+            'company_id' => $this->company->id,
+        ]);
+        DB::table('role_has_permissions')->insert(['permission_id' => $permissionId, 'role_id' => $otherRoleId]);
+        DB::table('model_has_roles')->insert([
+            'role_id' => $otherRoleId,
+            'model_type' => User::class,
+            'model_uuid' => (string) $this->actor->id,
+            'company_id' => $this->company->id,
+        ]);
+
         $users = $this->actingAs($this->actor, 'api')
             ->withHeader('X-Tenant', $this->company->id)
             ->getJson('/api/v1/users')
             ->assertOk()
             ->json('payload');
 
-        $counts = collect($users)->flatMap(fn ($user) => $user['roles'])->pluck('permission_count')->unique()->values()->all();
-        $this->assertSame([3], $counts);
+        $counts = collect($users)
+            ->flatMap(fn ($user) => $user['roles'])
+            ->mapWithKeys(fn ($role) => [$role['id'] => $role['permission_count']])
+            ->all();
+        $this->assertEquals([$this->roleId => 3, $otherRoleId => 1], $counts);
     }
 
     public function test_api_request_log_is_written_after_the_response(): void
