@@ -37,6 +37,8 @@ class PerformanceMonitorMiddleware
                 $this->recorder->queryMs(),
                 $this->recorder->queryCount(),
             ), false);
+            // Without this, cross-origin pages (the web app) see an empty serverTiming.
+            $response->headers->set('Timing-Allow-Origin', '*');
         }
 
         $this->recorder->finish([
