@@ -91,18 +91,6 @@ jobs:
             echo "DEPLOYMENT_ID=${BRANCH_NAME}" >> $GITHUB_ENV
           fi
 
-      - name: Echo Deployment ID
-        run: |
-          echo "Deployment ID: $DEPLOYMENT_ID"
-
-      - name: Debug Secrets
-        run: |
-          echo "DEPLOY_HOST is set: ${{ secrets.DEPLOY_HOST != '' }}"
-          echo "DEPLOY_USER is set: ${{ secrets.DEPLOY_USER != '' }}"
-          echo "DEPLOY_PORT is set: ${{ secrets.DEPLOY_PORT != '' }}"
-          echo "SSH Key is set: ${{ secrets.DEPLOY_SSH_KEY != '' }}"
-          echo "Branch: ${{ github.ref_name }}"
-
       # The server sometimes drops new SSH connections for a few minutes (seen
       # when another branch is deploying), which failed the job with
       # "dial tcp ...: i/o timeout". Wait until the SSH port answers first.
@@ -121,34 +109,6 @@ jobs:
           done
           echo "SSH port still unreachable after ~8 minutes"
           exit 1
-
-      - name: Test SSH Connection
-        uses: appleboy/ssh-action@v0.1.10
-        with:
-          host: ${{ secrets.DEPLOY_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          port: ${{ secrets.DEPLOY_PORT }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          timeout: 30s
-          command_timeout: 30s
-          script: |
-            echo "✅ SSH connection successful"
-            whoami
-            pwd
-
-      - name: Clean Old Data
-        if: success() || failure()
-        uses: appleboy/ssh-action@v0.1.10
-        with:
-          host: ${{ secrets.DEPLOY_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          port: ${{ secrets.DEPLOY_PORT }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          timeout: 30s
-          command_timeout: 30s
-          script: |
-              DEPLOY_DIR=/home/deployer/laravel/deployments/${{env.DEPLOYMENT_ID}}/code
-              rm -rf $DEPLOY_DIR
 
       # Only the deploy scripts go to the server now; the code is inside the image.
       - name: Transfer Deploy Scripts to Server
@@ -181,27 +141,6 @@ jobs:
             echo "APP_ENV=development" >> $GITHUB_ENV
             echo "APP_DEBUG=true" >> $GITHUB_ENV
           fi
-
-      - name: Echo Environment Variables
-        run: |
-          echo "APP_ENV: $APP_ENV"
-          echo "APP_DEBUG: $APP_DEBUG"
-
-      - name: Wait for SSH port before deploy
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
-        run: |
-          for attempt in $(seq 1 20); do
-            if timeout 10 bash -c "</dev/tcp/${DEPLOY_HOST}/${DEPLOY_PORT:-22}" 2>/dev/null; then
-              echo "SSH port reachable (attempt $attempt)"
-              exit 0
-            fi
-            echo "SSH port not reachable (attempt $attempt/20), retrying in 15s"
-            sleep 15
-          done
-          echo "SSH port still unreachable after ~8 minutes"
-          exit 1
 
       - name: Deploy to Server via SSH
         uses: appleboy/ssh-action@v0.1.10
