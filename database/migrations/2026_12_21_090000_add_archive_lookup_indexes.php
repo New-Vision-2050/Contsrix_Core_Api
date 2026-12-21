@@ -31,10 +31,17 @@ return new class extends Migration
             return;
         }
 
-        if (Schema::hasIndex($table, [$column])) {
-            return;
+        $name = "{$table}_{$column}_index";
+
+        // Skip when any index already starts with this column or already uses
+        // the default name (prod already had `files_folder_id_index`, which made
+        // the first version of this migration fail with a duplicate key error).
+        foreach (Schema::getIndexes($table) as $index) {
+            if (($index['name'] ?? null) === $name || ($index['columns'][0] ?? null) === $column) {
+                return;
+            }
         }
 
-        Schema::table($table, fn (Blueprint $t) => $t->index($column));
+        Schema::table($table, fn (Blueprint $t) => $t->index($column, $name));
     }
 };
