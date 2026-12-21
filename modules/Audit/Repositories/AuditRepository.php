@@ -34,15 +34,18 @@ class AuditRepository extends BaseRepository
         $user = auth()->user();
         $seesEveryone = $this->canSeeEveryonesActivity($user);
 
-        $filtersByUser = !$seesEveryone || (request()->has('user_id') && request()->user_id != "");
+        $hasUserFilter = !$seesEveryone || (request()->has('user_id') && request()->user_id != "");
+        $hasTypeFilter = request()->has('type') && request()->type != null && request()->type != "";
 
         $query = Audit::query();
         // Index hints are MySQL/MariaDB syntax; other drivers (e.g. sqlite in tests) skip this optimization.
-        if (!$filtersByUser && in_array($query->getConnection()->getDriverName(), ['mysql', 'mariadb'], true)) {
+        if (!$hasUserFilter && in_array($query->getConnection()->getDriverName(), ['mysql', 'mariadb'], true)) {
             // Without a user filter MySQL drove the tenant scope's EXISTS from users into the
             // user_id indexes, then sorted every audit of the company (TEXT columns included)
-            // by id: ~10s on production. Walking the primary key backwards stops after $limit rows.
-            $query->forceIndex('PRIMARY');
+            // by id: ~10s on production. Walk an index in id order instead and stop after $limit
+            // rows: (event, id) when filtering by type (rare events like "deleted" took 2.4s on
+            // the primary key), otherwise the primary key.
+            $query->forceIndex($hasTypeFilter ? 'audits_event_id_index' : 'PRIMARY');
         }
 
         $audits = $query
