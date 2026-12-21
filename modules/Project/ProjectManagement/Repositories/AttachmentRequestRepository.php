@@ -57,9 +57,35 @@ class AttachmentRequestRepository extends BaseRepository
             ->get();
     }
 
-    private function buildAllRequestsQuery(string $companyId, array $filters = [])
+    /**
+     * Lightweight id + created_at rows (no eager loads) so the unified inbox
+     * can sort/paginate before hydrating only the requested page.
+     */
+    public function getAllRequestsIndex(string $companyId, array $filters = []): Collection
     {
-        $query = $this->model->with([
+        return $this->buildAllRequestsQuery($companyId, $filters, false)
+            ->select('attachment_requests.id', 'attachment_requests.created_at')
+            ->orderBy('attachment_requests.created_at', 'desc')
+            ->get();
+    }
+
+    /**
+     * Hydrate full attachment requests (with relations) for the given ids.
+     */
+    public function getAllRequestsByIds(array $ids): Collection
+    {
+        if ($ids === []) {
+            return new Collection();
+        }
+
+        return $this->buildAllRequestsQuery(null, [], true, false)
+            ->whereIn('attachment_requests.id', $ids)
+            ->get();
+    }
+
+    private function buildAllRequestsQuery(?string $companyId, array $filters = [], bool $withRelations = true, bool $scoped = true)
+    {
+        $query = $withRelations ? $this->model->with([
             'project',
             'procedureSetting',
             'projectProcedureSetting.attachmentType:id,name,parent_id,project_id,company_id',
@@ -71,7 +97,11 @@ class AttachmentRequestRepository extends BaseRepository
             'items.respondedByUser',
             'history.user',
             'attachmentRequestProcess.steps' => fn ($query) => $this->orderProcessSteps($query),
-        ]);
+        ]) : $this->model->newQuery();
+
+        if (! $scoped) {
+            return $query;
+        }
 
         $direction = $filters['direction'] ?? null;
 
@@ -123,17 +153,25 @@ class AttachmentRequestRepository extends BaseRepository
         string $companyId,
         array $filters = [],
         ?string $direction = null,
+        bool $indexOnly = false,
+        array $ids = [],
     ): Collection {
         $companyUserIds = $this->companyUserIds($companyId);
 
-        $query = ProjectRequirementSubmission::query()
-            ->withoutGlobalScopes()
-            ->with([
+        $query = ProjectRequirementSubmission::query()->withoutGlobalScopes();
+
+        if (! $indexOnly) {
+            $query->with([
                 'project',
                 'requirement.procedureSetting',
                 'media',
                 'projectRequirementSubmissionProcess.steps' => fn ($query) => $this->orderProcessSteps($query),
             ]);
+        }
+
+        if ($ids !== []) {
+            $query->whereIn('project_requirement_submissions.id', $ids);
+        }
 
         if ($direction === 'outgoing') {
             $this->applyUploaderScope($query, $companyId);
@@ -165,7 +203,11 @@ class AttachmentRequestRepository extends BaseRepository
             $filters['receiver_company_ids'] ?? []
         );
 
-        return $query->orderBy('created_at', 'desc')->get();
+        if ($indexOnly) {
+            $query->select('project_requirement_submissions.id', 'project_requirement_submissions.created_at');
+        }
+
+        return $query->orderBy('project_requirement_submissions.created_at', 'desc')->get();
     }
 
     /**

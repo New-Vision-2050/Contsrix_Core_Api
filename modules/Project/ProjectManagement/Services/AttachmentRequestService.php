@@ -122,28 +122,49 @@ class AttachmentRequestService
         $perPage = max(1, (int) ($filters['per_page'] ?? 15));
         $page = max(1, (int) request()->query('page', 1));
 
-        $attachmentRequests = $this->repository->getAllRequestsCollection($companyId, $filters);
+        // Phase 1: cheap id + created_at index of both sources (no eager loads).
+        $requestIndex = $this->repository->getAllRequestsIndex($companyId, $filters)
+            ->map(static fn ($row) => ['kind' => 'request', 'id' => (string) $row->id, 'ts' => $row->created_at?->getTimestamp() ?? 0]);
 
         // A serial-number search targets attachment requests only; submissions
         // have no serial number, so skip them when `name` is present.
-        $submissions = empty($filters['name'])
-            ? $this->repository->getRequirementSubmissionsInbox($companyId, $filters, $direction)
-            : new Collection();
-
-        if (! empty($filters['type'])) {
-            $submissions = $submissions->filter(
-                fn (ProjectRequirementSubmission $submission): bool =>
-                    $this->submissionInboxStatus($submission) === $filters['type']
-            )->values();
+        $submissionIndex = collect();
+        if (empty($filters['name'])) {
+            if (! empty($filters['type'])) {
+                // Status is derived from the workflow process, so these need full hydration.
+                $submissionIndex = $this->repository->getRequirementSubmissionsInbox($companyId, $filters, $direction)
+                    ->filter(fn (ProjectRequirementSubmission $submission): bool =>
+                        $this->submissionInboxStatus($submission) === $filters['type'])
+                    ->map(static fn ($row) => ['kind' => 'submission', 'id' => (string) $row->id, 'ts' => $row->created_at?->getTimestamp() ?? 0, 'model' => $row]);
+            } else {
+                $submissionIndex = $this->repository->getRequirementSubmissionsInbox($companyId, $filters, $direction, true)
+                    ->map(static fn ($row) => ['kind' => 'submission', 'id' => (string) $row->id, 'ts' => $row->created_at?->getTimestamp() ?? 0]);
+            }
         }
 
-        $merged = collect($attachmentRequests->all())
-            ->concat($submissions->all())
-            ->sortByDesc(static fn ($model) => $model->created_at?->getTimestamp() ?? 0)
-            ->values();
+        $merged = $requestIndex->concat($submissionIndex)->sortByDesc('ts')->values();
 
         $total = $merged->count();
-        $items = $merged->slice(($page - 1) * $perPage, $perPage)->values();
+        $pageRows = $merged->slice(($page - 1) * $perPage, $perPage)->values();
+
+        // Phase 2: hydrate only the rows on this page.
+        $requests = $this->repository
+            ->getAllRequestsByIds($pageRows->where('kind', 'request')->pluck('id')->all())
+            ->keyBy(fn ($m) => (string) $m->id);
+
+        $needSubmissionIds = $pageRows->where('kind', 'submission')->filter(fn ($r) => ! isset($r['model']))->pluck('id')->all();
+        $submissions = $needSubmissionIds === []
+            ? collect()
+            : $this->repository->getRequirementSubmissionsInbox($companyId, $filters, $direction, false, $needSubmissionIds)
+                ->keyBy(fn ($m) => (string) $m->id);
+
+        $items = $pageRows->map(function (array $row) use ($requests, $submissions) {
+            if ($row['kind'] === 'request') {
+                return $requests->get($row['id']);
+            }
+
+            return $row['model'] ?? $submissions->get($row['id']);
+        })->filter()->values();
 
         return new LengthAwarePaginator($items, $total, $perPage, $page, [
             'path' => LengthAwarePaginator::resolveCurrentPath(),
