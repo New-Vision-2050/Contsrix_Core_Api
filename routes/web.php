@@ -16,7 +16,13 @@ Route::get('/health', function () {
         'timestamp' => now(),
         'service' => 'constrix-api'
     ]);
-});
+})->withoutMiddleware([
+    // Health checks run every few seconds; with the database session driver each
+    // one inserted a row into `sessions` (up to 1.5s on production).
+    \Illuminate\Session\Middleware\StartSession::class,
+    \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+    \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+]);
 
 // WebSocket connection test — no auth, no tenancy required
 Route::get('/test-broadcast', function () {

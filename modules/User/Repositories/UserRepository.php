@@ -285,6 +285,7 @@ class UserRepository extends BaseRepository
         $paginatedData = $query->forPage($page, $perPage)
             ->with(self::userListRelations(request()->role))
             ->get();
+        self::attachRolePermissionCounts($paginatedData);
         $paginationArray = $this->getPaginationInformation($page, $perPage, $count);
 
         return [
@@ -300,7 +301,7 @@ class UserRepository extends BaseRepository
     public static function userListRelations($role = null): array
     {
         return [
-            'roles' => fn ($query) => $query->withCount('permissions'),
+            'roles',
             'userProfessionalData',
             'managementHierarchy.detail',
             'managementHierarchies' => function ($query) use ($role) {
@@ -312,6 +313,30 @@ class UserRepository extends BaseRepository
             'companyUserCompanies',
             'companyUser',
         ];
+    }
+
+    /**
+     * Sets permissions_count on every loaded role (RoleSimplePresenter reads it).
+     * withCount() on the roles eager load ran the count once per user-role row
+     * (~0.8s for the whole company); this counts each distinct role once.
+     */
+    public static function attachRolePermissionCounts($users): void
+    {
+        $roles = $users->pluck('roles')->flatten();
+        if ($roles->isEmpty()) {
+            return;
+        }
+
+        $roleModel = $roles->first();
+        $counts = $roleModel->newQuery()
+            ->whereIn($roleModel->getKeyName(), $roles->pluck($roleModel->getKeyName())->unique()->values()->all())
+            ->withCount('permissions')
+            ->get([$roleModel->getKeyName()])
+            ->pluck('permissions_count', $roleModel->getKeyName());
+
+        foreach ($roles as $role) {
+            $role->setAttribute('permissions_count', (int) ($counts[$role->getKey()] ?? 0));
+        }
     }
 
     /**

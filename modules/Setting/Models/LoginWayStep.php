@@ -32,6 +32,10 @@ class LoginWayStep extends Model
 
     public $incrementing = false;
 
+    // UUID keys: without this, eager loads bind ids as integers (whereIntegerInRaw)
+    // and MySQL scans the whole translations table instead of using its index.
+    protected $keyType = 'string';
+
 
     protected $fillable = [
         'driver_id',
