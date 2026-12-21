@@ -37,7 +37,8 @@ class AuditRepository extends BaseRepository
         $filtersByUser = !$seesEveryone || (request()->has('user_id') && request()->user_id != "");
 
         $query = Audit::query();
-        if (!$filtersByUser && $query->getConnection()->getDriverName() === 'mysql') {
+        // Index hints are MySQL/MariaDB syntax; other drivers (e.g. sqlite in tests) skip this optimization.
+        if (!$filtersByUser && in_array($query->getConnection()->getDriverName(), ['mysql', 'mariadb'], true)) {
             // Without a user filter MySQL drove the tenant scope's EXISTS from users into the
             // user_id indexes, then sorted every audit of the company (TEXT columns included)
             // by id: ~10s on production. Walking the primary key backwards stops after $limit rows.
