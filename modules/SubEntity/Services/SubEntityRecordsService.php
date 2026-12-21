@@ -201,7 +201,8 @@ class SubEntityRecordsService
         $hierarchies = $hierarchies->values();
         $hierarchies->loadMissing(['address.country', 'address.state', 'address.city', 'usersCanAccess']);
 
-        // usersByBranch: professional data rows with branch_id = hierarchy id and the hierarchy's company.
+        // Branch user_count only (no user rows): what usersByBranch->count() gave, i.e.
+        // professional data rows with branch_id = hierarchy id in the hierarchy's company.
         $userCounts = UserProfessionalData::query()
             ->whereIn('branch_id', $hierarchies->pluck('id')->unique()->map(fn ($id) => (string) $id)->all())
             ->whereIn('company_id', $hierarchies->pluck('company_id')->unique()->filter()->values()->all())
