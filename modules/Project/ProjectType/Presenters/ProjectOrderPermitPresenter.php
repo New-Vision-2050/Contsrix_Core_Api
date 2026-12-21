@@ -108,6 +108,11 @@ class ProjectOrderPermitPresenter extends AbstractPresenter
 
     private function getNoteLogs(): array
     {
+        // List endpoints skip loading note logs (heavy); they are served by /{id}/note-logs.
+        if (! $this->model->relationLoaded('noteLogs')) {
+            return [];
+        }
+
         $logs = $this->model->noteLogs;
 
         if ($logs === null || $logs->isEmpty()) {

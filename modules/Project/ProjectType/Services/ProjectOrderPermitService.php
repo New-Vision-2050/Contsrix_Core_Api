@@ -494,7 +494,7 @@ class ProjectOrderPermitService
         return ProjectOrderPermit::query()
             ->where('project_id', $project->id)
             ->when(Arr::get($filters, 'order_permit_department_id'), fn ($q, $deptId) => $q->whereHas('orderPermit', fn ($subQuery) => $subQuery->where('order_permit_department_id', $deptId)))
-            ->with(['orderPermit.department', 'department', 'contractor', 'state', 'projectManagement', 'projectDistrict', 'projectCompletionPhase', 'projectPhaseStatus', 'connectionCompletionPhase', 'connectionPhaseStatus', 'employee', 'noteLogs.user'])
+            ->with(['orderPermit.department', 'orderPermit.orderPermitType', 'department', 'contractor', 'state', 'projectManagement', 'projectDistrict', 'projectCompletionPhase', 'projectPhaseStatus', 'connectionCompletionPhase', 'connectionPhaseStatus', 'employee'])
             ->orderBy('created_at', 'desc')
             ->get();
     }
@@ -576,7 +576,7 @@ class ProjectOrderPermitService
         return ProjectOrderPermit::query()
             ->whereIn('project_id', $projectIds)
             ->when(Arr::get($filters, 'order_permit_department_id'), fn ($q, $deptId) => $q->whereHas('orderPermit', fn ($subQuery) => $subQuery->where('order_permit_department_id', $deptId)))
-            ->with(['orderPermit.department', 'department', 'contractor', 'state', 'projectManagement', 'projectDistrict', 'projectCompletionPhase', 'projectPhaseStatus', 'connectionCompletionPhase', 'connectionPhaseStatus', 'employee', 'noteLogs.user'])
+            ->with(['orderPermit.department', 'orderPermit.orderPermitType', 'department', 'contractor', 'state', 'projectManagement', 'projectDistrict', 'projectCompletionPhase', 'projectPhaseStatus', 'connectionCompletionPhase', 'connectionPhaseStatus', 'employee'])
             ->orderBy('created_at', 'desc')
             ->get();
     }
