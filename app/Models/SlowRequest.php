@@ -19,7 +19,9 @@ class SlowRequest extends Model
 
     protected $table = 'slow_requests';
 
-    protected $fillable = ['method', 'route', 'path', 'response_status', 'duration_ms', 'db_ms', 'query_count', 'top_repeated_sql', 'top_repeated_count', 'top_repeated_ms', 'company_id', 'user_id', 'created_at'];
+    protected $fillable = ['method', 'route', 'path', 'response_status', 'duration_ms', 'db_ms', 'query_count', 'top_repeated_sql', 'top_repeated_count', 'top_repeated_ms', 'company_id', 'user_id', 'sampled', 'created_at'];
+
+    protected $casts = ['sampled' => 'boolean'];
 
     public function prunable(): Builder
     {

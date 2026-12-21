@@ -30,6 +30,14 @@ return [
     // shows backend and DB time for each call.
     'server_timing_header' => (bool) env('PERF_SERVER_TIMING', true),
 
+    // Also store this percent of ALL requests (flagged sampled) so typical
+    // timings per endpoint can be read, not only the slow ones. 0 disables.
+    'sample_percent' => (float) env('PERF_SAMPLE_PERCENT', 2),
+
+    // GET /perf/report needs the X-Perf-Token header to equal this. Empty: the
+    // endpoint answers 404.
+    'report_token' => (string) env('PERF_REPORT_TOKEN', ''),
+
     // Rows older than this are deleted by the scheduled model:prune.
     'retention_days' => (int) env('PERF_RETENTION_DAYS', 14),
 

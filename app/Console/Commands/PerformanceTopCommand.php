@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Models\SlowQuery;
-use App\Models\SlowRequest;
+use App\Support\Performance\PerformanceReport;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -33,12 +31,7 @@ class PerformanceTopCommand extends Command
     {
         $since = now()->subHours(max(1, (int) $this->option('hours')));
         $limit = max(1, (int) $this->option('limit'));
-        $sort  = match ($this->option('sort')) {
-            'avg'   => 'avg_ms',
-            'max'   => 'max_ms',
-            'count' => 'hits',
-            default => 'total_ms',
-        };
+        $sort  = (string) $this->option('sort');
 
         return $this->option('queries')
             ? $this->queries($since, $limit, $sort)
@@ -47,24 +40,7 @@ class PerformanceTopCommand extends Command
 
     private function endpoints($since, int $limit, string $sort): int
     {
-        $rows = SlowRequest::query()
-            ->where('created_at', '>=', $since)
-            ->when($this->option('company'), fn ($q, $c) => $q->where('company_id', $c))
-            ->groupBy('method', 'route')
-            ->select([
-                'method',
-                'route',
-                DB::raw('COUNT(*) AS hits'),
-                DB::raw('SUM(duration_ms) AS total_ms'),
-                DB::raw('ROUND(AVG(duration_ms)) AS avg_ms'),
-                DB::raw('MAX(duration_ms) AS max_ms'),
-                DB::raw('ROUND(AVG(db_ms)) AS avg_db_ms'),
-                DB::raw('ROUND(AVG(query_count)) AS avg_queries'),
-                DB::raw('MAX(top_repeated_count) AS max_repeated'),
-            ])
-            ->orderByDesc($sort)
-            ->limit($limit)
-            ->get();
+        $rows = app(PerformanceReport::class)->slowEndpoints($since, $limit, $sort, $this->option('company') ?: null);
 
         if ($rows->isEmpty()) {
             $this->info('No slow requests recorded in this window.');
@@ -94,22 +70,7 @@ class PerformanceTopCommand extends Command
 
     private function queries($since, int $limit, string $sort): int
     {
-        $rows = SlowQuery::query()
-            ->where('created_at', '>=', $since)
-            ->when($this->option('company'), fn ($q, $c) => $q->where('company_id', $c))
-            ->groupBy('sql_hash')
-            ->select([
-                'sql_hash',
-                DB::raw('MIN(`sql`) AS sample_sql'),
-                DB::raw('MIN(route) AS sample_route'),
-                DB::raw('COUNT(*) AS hits'),
-                DB::raw('SUM(duration_ms) AS total_ms'),
-                DB::raw('ROUND(AVG(duration_ms)) AS avg_ms'),
-                DB::raw('MAX(duration_ms) AS max_ms'),
-            ])
-            ->orderByDesc($sort)
-            ->limit($limit)
-            ->get();
+        $rows = app(PerformanceReport::class)->slowQueries($since, $limit, $sort, $this->option('company') ?: null);
 
         if ($rows->isEmpty()) {
             $this->info('No slow queries recorded in this window.');
