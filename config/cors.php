@@ -25,9 +25,14 @@ return [
 
     'allowed_headers' => ['*'],
 
-    'exposed_headers' => [],
+    // Server-Timing (PerformanceMonitorMiddleware) is readable by the web app's
+    // JS and the browser's timing API, so slow calls can be broken down.
+    'exposed_headers' => ['Server-Timing'],
 
-    'max_age' => 0,
+    // Browsers send an OPTIONS preflight before every API call (Authorization and
+    // X-Domain headers). With 0 the preflight was never cached, so each call paid
+    // an extra round trip. Chrome caps this at 7200 seconds.
+    'max_age' => 7200,
 
     'supports_credentials' => false,
 

@@ -42,6 +42,23 @@ class PerformanceMonitorTest extends TestCase
         Route::get('api/v1/perf-fast', fn () => response()->json(['ok' => true]));
     }
 
+    public function test_cors_exposes_server_timing_and_caches_preflight(): void
+    {
+        $origin = ['Origin' => 'https://vd.constrix-nv.com'];
+
+        $preflight = $this->call('OPTIONS', 'api/v1/perf-fast', [], [], [], [
+            'HTTP_ORIGIN' => $origin['Origin'],
+            'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'GET',
+            'HTTP_ACCESS_CONTROL_REQUEST_HEADERS' => 'authorization,x-domain',
+        ]);
+        $this->assertSame('7200', $preflight->headers->get('Access-Control-Max-Age'));
+
+        $response = $this->getJson('api/v1/perf-fast', $origin);
+        $response->assertOk();
+        $this->assertSame('Server-Timing', $response->headers->get('Access-Control-Expose-Headers'));
+        $this->assertSame('*', $response->headers->get('Timing-Allow-Origin'));
+    }
+
     public function test_slow_request_is_stored_with_route_pattern_and_query_stats(): void
     {
         $response = $this->getJson('api/v1/perf-test/42', ['X-Tenant' => 'company-1']);
