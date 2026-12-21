@@ -13,7 +13,9 @@ handle_error() {
     exit 1
 }
 
+START_TS=$(date +%s)
 log "Starting container initialization..."
+step_done() { log "  done: $1 (+$(( $(date +%s) - START_TS ))s since start)"; }
 
 # The image does not contain .env (it is built in CI and pushed to a registry).
 # deploy.sh mounts the server's .env here; copy it in, owned by www-data like before.
@@ -41,43 +43,41 @@ chmod -R 775 /var/www/bootstrap/cache
 chown -R www-data:www-data /var/www/storage
 chown -R www-data:www-data /var/www/bootstrap/cache
 
-# Test database connection before running migrations
-log "Testing database connection..."
-php artisan tinker --execute="DB::connection()->getPdo(); echo 'Database connection successful';" || handle_error "Database connection failed"
-
-# Run Laravel Artisan commands with error handling
-log "Running composer dump-autoload..."
-composer dump-autoload || handle_error "Composer dump-autoload failed"
+# (No separate DB connection test and no composer dump-autoload here: `migrate` fails
+# loudly if the database is unreachable, and the optimized autoloader is built into the image.
+# Each extra artisan call boots the whole framework, which costs seconds per start.)
 
 log "Creating storage link..."
 php artisan storage:link || log "Storage link already exists or failed (non-critical)"
 
 log "Running database migrations..."
 php artisan migrate --force || handle_error "Database migration failed"
+step_done migrate
 
 # Optional: Run seeders (uncomment if needed)
 log "Running database seeders..."
 php artisan db:seed --force || log "Database seeding failed (non-critical)"
+step_done db:seed
 php artisan tenant:seed --force || log "Database Tenant seeding failed (non-critical)"
+step_done tenant:seed
 # Seeders and permission commands can change permissions with bulk queries that skip model
 # events. Start every release with a fresh permission cache.
 php artisan permission:cache-reset || log "Permission cache reset failed (non-critical)"
 
 # Clear and cache configuration
 log "Optimizing Laravel..."
-php artisan config:clear || log "Config clear failed (non-critical)"
 php artisan config:cache || log "Config cache failed (non-critical)"
-php artisan route:clear || log "Route clear failed (non-critical)"
 php artisan route:cache || log "Route cache failed (non-critical)"
-php artisan view:clear || log "View clear failed (non-critical)"
 php artisan view:cache || log "View cache failed (non-critical)"
 php artisan event:cache || log "Event cache failed (non-critical)"
 
-# Install Octane (downloads RoadRunner binary if not present)
-log "Setting up Octane..."
-php artisan octane:install --server=roadrunner --no-interaction || log "Octane already installed (non-critical)"
+# RoadRunner binary is baked into the image at /var/www/rr; only install if it is missing.
+if [ ! -x /var/www/rr ]; then
+    log "Setting up Octane (rr missing from image)..."
+    php artisan octane:install --server=roadrunner --no-interaction || log "Octane install failed (non-critical)"
+fi
 
-log "Container initialization completed successfully"
+log "Container initialization completed successfully in $(( $(date +%s) - START_TS ))s"
 
 # Fix permissions again in case artisan commands created root-owned files
 log "Fixing permissions..."

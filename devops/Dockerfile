@@ -28,6 +28,29 @@ RUN php -r '$v=PHP_VERSION; $min=["8.2"=>"8.2.35","8.3"=>"8.3.36","8.4"=>"8.4.27
 ## Set working directory
 WORKDIR /var/www
 
+# RoadRunner is installed before the app code is copied so this layer stays cached on
+# code-only changes. Octane looks for it at /var/www/rr, so it is copied there too
+# (the entrypoint no longer runs `octane:install`, which downloaded it on every start).
+# Pin the binary to spiral/roadrunner v2025.1.15 from composer.lock.
+# `rr get-binary` follows GitHub "latest". Release v3.2.0 publishes
+# roadrunner-3.2.0-linux-amd64.rpm, and spiral/roadrunner-cli 2.7.2 cannot open RPM files.
+ARG TARGETARCH
+ARG ROADRUNNER_VERSION=2025.1.15
+RUN set -eux; \
+    arch="${TARGETARCH:-amd64}"; \
+    case "$arch" in \
+        amd64|arm64) ;; \
+        *) echo "Unsupported architecture: $arch"; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /tmp/rr.tar.gz \
+        "https://github.com/roadrunner-server/roadrunner/releases/download/v${ROADRUNNER_VERSION}/roadrunner-${ROADRUNNER_VERSION}-linux-${arch}.tar.gz"; \
+    tar -xzf /tmp/rr.tar.gz -C /tmp; \
+    install -m 0755 "$(find /tmp -type f -name rr -print -quit)" /usr/local/bin/rr; \
+    rm -rf /tmp/rr.tar.gz "/tmp/roadrunner-${ROADRUNNER_VERSION}-linux-${arch}"; \
+    cp /usr/local/bin/rr /var/www/rr; \
+    chown www-data:www-data /var/www/rr; \
+    rr --version
+
 ## Install PHP dependencies first. This layer is only invalidated when
 ## composer.json/composer.lock change, instead of on every code change.
 ## vendor is chowned in the same layer it is created in, so it costs nothing
@@ -77,31 +100,13 @@ RUN mkdir -p storage/framework/sessions && \
 RUN mkdir -p bootstrap/cache && \
    chmod -R 775 bootstrap/cache
 
-# Pin the binary to spiral/roadrunner v2025.1.15 from composer.lock.
-# `rr get-binary` follows GitHub "latest". Release v3.2.0 publishes
-# roadrunner-3.2.0-linux-amd64.rpm, and spiral/roadrunner-cli 2.7.2 cannot open RPM files.
-ARG TARGETARCH
-ARG ROADRUNNER_VERSION=2025.1.15
-RUN set -eux; \
-    arch="${TARGETARCH:-amd64}"; \
-    case "$arch" in \
-        amd64|arm64) ;; \
-        *) echo "Unsupported architecture: $arch"; exit 1 ;; \
-    esac; \
-    curl -fsSL -o /tmp/rr.tar.gz \
-        "https://github.com/roadrunner-server/roadrunner/releases/download/v${ROADRUNNER_VERSION}/roadrunner-${ROADRUNNER_VERSION}-linux-${arch}.tar.gz"; \
-    tar -xzf /tmp/rr.tar.gz -C /tmp; \
-    install -m 0755 "$(find /tmp -type f -name rr -print -quit)" /usr/local/bin/rr; \
-    rm -rf /tmp/rr.tar.gz "/tmp/roadrunner-${ROADRUNNER_VERSION}-linux-${arch}"; \
-    rr --version
-
 EXPOSE 80
 
 # Health check. deploy.sh waits for "healthy" before removing the old container,
 # and Traefik only routes to healthy containers. The entrypoint (migrations,
 # seeders, caches) takes a few minutes, so failures during the first 10 minutes
 # don't count; the first success marks the container healthy.
-HEALTHCHECK --interval=10s --timeout=10s --start-period=600s --retries=3 \
+HEALTHCHECK --interval=3s --timeout=5s --start-period=600s --retries=3 \
     CMD curl -f http://localhost/health || exit 1
 
 # Set permissions. Code and vendor are already owned by www-data (COPY --chown above);
