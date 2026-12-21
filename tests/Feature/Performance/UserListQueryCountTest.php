@@ -230,6 +230,13 @@ class UserListQueryCountTest extends TestCase
         $this->assertArrayHasKey('job_type', $row['user_professional_data']['job_title']);
         $this->assertArrayNotHasKey('job_titles', $row['user_professional_data']['job_title']['job_type']);
         $this->assertArrayNotHasKey('job_titles', $row['user_professional_data']['job_type']);
+        $this->assertSame('Office hours', $row['user_professional_data']['attendance_constraint']['constraint_name']);
+        $this->assertSame('primary', $row['attendance_constraints'][0]['type']);
+        // Branch user count and tree counts are filled in bulk, same values as before.
+        $branch = $row['user_professional_data']['branch'];
+        $this->assertSame(DB::table('user_professional_datas')->where('branch_id', $this->branchId)->count(), $branch['user_count']);
+        $this->assertArrayHasKey('department_count', $branch);
+        $this->assertSame($row['image_url'], $row['photo']);
         $this->assertNotEmpty($row['company']['users'][0]['id']);
         $this->assertArrayNotHasKey('user_professional_data', $row['company']['users'][0]);
         $this->assertArrayNotHasKey('company_user_companies', $row['companies'][0]['users'][0]);
@@ -304,9 +311,34 @@ class UserListQueryCountTest extends TestCase
             'management_id' => $this->branchId,
             'job_type_id' => $this->jobTypeId(),
             'job_title_id' => $this->jobTitleIds[$this->employeeCount++ % count($this->jobTitleIds)],
+            'attendance_constraint_id' => $this->attendanceConstraintId($user),
         ]);
 
         return $user;
+    }
+
+    private ?string $attendanceConstraintId = null;
+
+    /** Employees on a constraint: the presenters print it for every row. */
+    private function attendanceConstraintId(User $creator): string
+    {
+        if ($this->attendanceConstraintId !== null) {
+            return $this->attendanceConstraintId;
+        }
+
+        $this->attendanceConstraintId = (string) Str::uuid();
+        DB::table('attendance_constraints')->insert([
+            'id' => $this->attendanceConstraintId,
+            'company_id' => $this->company->id,
+            'constraint_type' => 'regular',
+            'constraint_name' => 'Office hours',
+            'created_by' => (string) $creator->id,
+            'is_active' => 1,
+            'inherit_from_parent' => 0,
+            'priority' => 1,
+        ]);
+
+        return $this->attendanceConstraintId;
     }
 
     private ?string $jobTypeId = null;

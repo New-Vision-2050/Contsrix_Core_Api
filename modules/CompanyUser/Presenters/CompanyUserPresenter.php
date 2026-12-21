@@ -135,6 +135,9 @@ class CompanyUserPresenter extends AbstractPresenter
     }
     protected function present(bool $isListing = false): array
     {
+        // Signed S3 URL: build it once, it is printed as image_url and photo.
+        $photoUrl = $this->companyUser->getFirstMedia('upload_user')?->getFullUrl();
+
         return [
             'id' => $this->companyUser->id,
             'global_id' => $this->companyUser->global_id,
@@ -171,12 +174,12 @@ class CompanyUserPresenter extends AbstractPresenter
             'code_other_phone' => $this->companyUser->code_other_phone,
             'address' => $this->companyUser->address??'-',
             'address_attendance' =>  $this->companyUser->address_attendance??'-',
-            'image_url' => $this->companyUser->getFirstMedia('upload_user')?->getFullUrl(),
+            'image_url' => $photoUrl,
             'bank_account' => $this->companyUser->bankAccount ? (new BankAccountPresenter($this->companyUser->bankAccount))->getData() : null,
             // 'bank_account' => $this->companyUser->bankAccount ? (new BankAccountPresenter($this->companyUser->bankAccount))->getData() : null,
             'user_professional_data' => $this->companyUser->userProfessionalData ? (new UserProfessionalDataPresenter($this->companyUser->userProfessionalData))->getData():null,
             "currency"=> $this->companyUser->currency?(new CountryCurrencyPresenter($this->companyUser->currency))->getData():null,
-            "photo"=>$this->companyUser->getFirstMedia('upload_user')?->getFullUrl(),
+            "photo"=>$photoUrl,
 
             // Extended fields
             'phone_code' => $this->companyUser->users->first()?->phone_code,
