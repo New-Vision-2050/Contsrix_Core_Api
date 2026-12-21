@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Attendance\Repositories;
 
+use Modules\Company\ManagementHierarchy\Models\ManagementHierarchy;
 use BasePackage\Shared\Repositories\BaseRepository;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -35,7 +36,7 @@ class AttendanceConstraintRepository extends BaseRepository
      */
     public function getConstraintList(array $filters = [], ?int $page = 1, ?int $perPage = 10): array
     {
-        $query = $this->model->newQuery()->with(['company']);
+        $query = $this->model->newQuery()->with(['company', 'creator']);
 
         // Apply filters using the filter method
         if (!empty($filters)) {
@@ -44,8 +45,30 @@ class AttendanceConstraintRepository extends BaseRepository
 
         $query->orderBy('priority', 'desc')->orderBy('created_at', 'desc');
 
-            return $this->getPaginationData($query, $page, $perPage);
+        $result = $this->getPaginationData($query, $page, $perPage);
+        $this->preloadBranches($result['data']);
 
+        return $result;
+
+    }
+
+    /**
+     * Load the branches of every constraint on the page with a single query.
+     */
+    private function preloadBranches($constraints): void
+    {
+        $ids = $constraints->flatMap(fn (AttendanceConstraint $c) => $c->branch_ids ?? [])->unique()->values()->all();
+        $branches = empty($ids)
+            ? \Illuminate\Database\Eloquent\Collection::make()
+            : ManagementHierarchy::whereIn('id', $ids)->get()->keyBy('id');
+
+        foreach ($constraints as $constraint) {
+            $constraintBranches = collect($constraint->branch_ids ?? [])
+                ->map(fn ($id) => $branches->get($id))
+                ->filter()
+                ->values();
+            $constraint->setPreloadedBranchModels(new \Illuminate\Database\Eloquent\Collection($constraintBranches->all()));
+        }
     }
 
     /**
