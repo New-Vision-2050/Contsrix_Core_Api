@@ -52,7 +52,28 @@ class SubEntityRecordsController extends Controller
             );
         }
 
-        return Json::items($presented, paginationSettings: $list['pagination'] ?? []);
+        return Json::items($this->withoutSiblingJobTitles($presented), paginationSettings: $list['pagination'] ?? []);
+    }
+
+    /**
+     * Each row's job title and job type carried the full list of the type's job
+     * titles with user counts (~8KB per row, the same list on every row). The
+     * table does not read it; GET /job_types serves it where it is needed.
+     */
+    private function withoutSiblingJobTitles(array $rows): array
+    {
+        foreach ($rows as &$row) {
+            if (! is_array($row) || ! is_array($row['user_professional_data'] ?? null)) {
+                continue;
+            }
+            unset(
+                $row['user_professional_data']['job_type']['job_titles'],
+                $row['user_professional_data']['job_title']['job_type']['job_titles'],
+            );
+        }
+        unset($row);
+
+        return $rows;
     }
 
     public function updateAttendanceStatus(UpdateSubEntityRecordAttendanceStatusRequest $request): JsonResponse

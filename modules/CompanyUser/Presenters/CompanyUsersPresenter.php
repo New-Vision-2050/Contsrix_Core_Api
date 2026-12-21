@@ -8,6 +8,8 @@ use BasePackage\Shared\Presenters\AbstractPresenter;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\CompanyUser\Models\CompanyUser;
 use Modules\CompanyUser\Models\CompanyUserCompany;
+use Modules\User\Models\User;
+use Illuminate\Support\Arr;
 
 class CompanyUsersPresenter extends AbstractPresenter
 {
@@ -30,7 +32,13 @@ class CompanyUsersPresenter extends AbstractPresenter
             'roles' => RolesPresenter::collection($this->companyUser->rolesForCompany($this->company->id)),
             "phone"=>$this->companyUser->users->where('company_id', $this->company->id)->first()?->phone,
             "logo"=> $this->company->getFirstMedia("logo")?->getFullUrl(),
-            'users' => $this->companyUser->users->where('company_id', $this->company->id)->values(),
+            // Only the user rows themselves: relations eager-loaded for other parts of
+            // a response (professional data, attendance overrides...) added ~5KB per
+            // user here, printed twice per employee row on records/list.
+            'users' => $this->companyUser->users
+                ->where('company_id', $this->company->id)
+                ->map(fn (User $user) => (clone $user)->setRelations(Arr::only($user->getRelations(), ['translations'])))
+                ->values(),
             'serial_no' => $this->company->serial_no ,
         ];
     }

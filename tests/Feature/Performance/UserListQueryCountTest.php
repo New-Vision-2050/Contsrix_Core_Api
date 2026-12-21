@@ -215,6 +215,18 @@ class UserListQueryCountTest extends TestCase
         $many = $this->countQueries($uri);
 
         $this->assertSame($few, $many, "GET /sub_entities/records/list ran {$few} queries for 4 employees and {$many} for 19.");
+
+        // Payload stays lean: no sibling job title lists, no relations on company users.
+        $rows = $this->actingAs($this->actor, 'api')->withHeader('X-Tenant', $this->company->id)
+            ->getJson($uri)->assertOk()->json('payload');
+        $row = collect($rows)->first(fn ($r) => ! empty($r['user_professional_data']['job_title']));
+        $this->assertNotNull($row);
+        $this->assertArrayHasKey('job_type', $row['user_professional_data']['job_title']);
+        $this->assertArrayNotHasKey('job_titles', $row['user_professional_data']['job_title']['job_type']);
+        $this->assertArrayNotHasKey('job_titles', $row['user_professional_data']['job_type']);
+        $this->assertNotEmpty($row['company']['users'][0]['id']);
+        $this->assertArrayNotHasKey('user_professional_data', $row['company']['users'][0]);
+        $this->assertArrayNotHasKey('company_user_companies', $row['companies'][0]['users'][0]);
     }
 
     private function countQueries(string $uri): int
