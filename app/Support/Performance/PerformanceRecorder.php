@@ -174,7 +174,9 @@ final class PerformanceRecorder
         $isSlow    = $durationMs >= (int) config('performance.slow_request_ms', 1000);
         $tooChatty = $this->queryCount > (int) config('performance.max_queries', 200);
 
-        if (! $isSlow && ! $tooChatty) {
+        $sampled = ! $isSlow && ! $tooChatty && $this->isSampled();
+
+        if (! $isSlow && ! $tooChatty && ! $sampled) {
             return;
         }
 
@@ -193,6 +195,7 @@ final class PerformanceRecorder
             'top_repeated_ms'       => (int) round($topMs),
             'company_id'      => $context['company_id'],
             'user_id'         => $context['user_id'],
+            'sampled'         => $sampled,
         ];
     }
 
@@ -232,6 +235,13 @@ final class PerformanceRecorder
         } catch (\Throwable $e) {
             Log::warning('Failed to store performance log', ['message' => $e->getMessage()]);
         }
+    }
+
+    private function isSampled(): bool
+    {
+        $percent = (float) config('performance.sample_percent', 0);
+
+        return $percent > 0 && mt_rand(1, 10000) <= $percent * 100;
     }
 
     /**

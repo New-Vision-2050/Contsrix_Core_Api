@@ -23,11 +23,14 @@ class PerformanceMonitorTest extends TestCase
             'performance.slow_query_ms'       => 0,
             'performance.max_queries'         => 1000,
             'api_request_log.enabled'         => false,
+            'performance.sample_percent'      => 0,
+            'performance.report_token'        => '',
         ]);
         DB::purge('perf_test');
 
         $migration = require database_path('migrations/2026_12_20_000000_create_performance_log_tables.php');
         $migration->up();
+        (require database_path('migrations/2026_12_21_180000_add_sampled_to_slow_requests.php'))->up();
         Schema::create('things', fn (Blueprint $t) => $t->id());
 
         Route::get('api/v1/perf-test/{id}', function () {
@@ -102,5 +105,43 @@ class PerformanceMonitorTest extends TestCase
             ->assertSuccessful();
 
         $this->artisan('perf:top --queries')->assertSuccessful();
+    }
+
+    public function test_sampled_fast_requests_are_stored_and_reported_separately(): void
+    {
+        config(['performance.sample_percent' => 100, 'performance.slow_query_ms' => 10_000]);
+
+        $this->getJson('api/v1/perf-fast')->assertOk();
+        $this->getJson('api/v1/perf-fast')->assertOk();
+
+        $this->assertSame(2, SlowRequest::query()->where('sampled', true)->count());
+
+        // perf:top lists only requests that crossed a threshold.
+        $this->artisan('perf:top')->expectsOutputToContain('No slow requests')->assertSuccessful();
+    }
+
+    public function test_report_needs_the_configured_token(): void
+    {
+        $this->getJson('perf/report')->assertNotFound();
+
+        config(['performance.report_token' => 'secret-token']);
+        $this->getJson('perf/report')->assertForbidden();
+        $this->getJson('perf/report', ['X-Perf-Token' => 'wrong'])->assertForbidden();
+    }
+
+    public function test_report_returns_sampled_and_slow_endpoints(): void
+    {
+        config(['performance.sample_percent' => 100, 'performance.report_token' => 'secret-token']);
+
+        $this->getJson('api/v1/perf-test/1')->assertOk();
+        $this->getJson('api/v1/perf-fast')->assertOk();
+        config(['performance.sample_percent' => 0]);
+
+        $response = $this->getJson('perf/report?hours=1&route=perf-', ['X-Perf-Token' => 'secret-token'])->assertOk();
+
+        $this->assertSame(['GET api/v1/perf-fast'], array_column($response->json('sampled_endpoints'), 'endpoint'));
+        $this->assertSame(1, $response->json('sampled_endpoints.0.samples'));
+        $this->assertSame('api/v1/perf-test/{id}', $response->json('slow_endpoints.0.route'));
+        $this->assertNotEmpty($response->json('slow_queries'));
     }
 }
