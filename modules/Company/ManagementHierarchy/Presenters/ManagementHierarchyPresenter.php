@@ -19,11 +19,13 @@ class ManagementHierarchyPresenter extends AbstractPresenter
 
     protected function present(bool $isListing = false): array
     {
-        // Get users (including descendants) and filter by company to avoid cross-company leakage
-        $users = $this->managementHierarchy->usersByBranch?->where("company_id", $this->managementHierarchy->company_id);
+        // Users of the branch, filtered by company to avoid cross-company leakage
+        $userCount = $this->managementHierarchy->preloadedUserCount
+            ?? $this->managementHierarchy->usersByBranch?->where("company_id", $this->managementHierarchy->company_id)->count();
 
         // Get cached hierarchy counts or calculate and cache them if not available
-        $hierarchyCounts = $this->managementHierarchy->getCachedHierarchyCounts()
+        $hierarchyCounts = $this->managementHierarchy->preloadedHierarchyCounts
+            ?? $this->managementHierarchy->getCachedHierarchyCounts()
             ?? $this->managementHierarchy->cacheHierarchyCounts();
         return [
             'id' => $this->managementHierarchy->id,
@@ -53,7 +55,7 @@ class ManagementHierarchyPresenter extends AbstractPresenter
             "department_count" => $hierarchyCounts['department_count'],
             "management_count" => $hierarchyCounts['management_count'],
             "branch_count" => $hierarchyCounts['branch_count'],
-            "user_count"=>$users?->count(),
+            "user_count"=>$userCount,
             "users_can_access"=>$this->managementHierarchy->usersCanAccess !=null ?$this->managementHierarchy->usersCanAccess->map(function ($userCanAccess) {
                 return [
                     "id"=>$userCanAccess->id,
