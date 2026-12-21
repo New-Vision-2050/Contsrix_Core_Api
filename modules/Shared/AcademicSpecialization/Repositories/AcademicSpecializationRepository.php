@@ -61,11 +61,15 @@ class AcademicSpecializationRepository extends BaseRepository
             $query = $this->model->where($conditions);
         }
 
+        // translatable_type must be in the subquery: the translations index is
+        // (translatable_type, translatable_id), so without it every row scanned
+        // the whole translations table (8s on production).
         $query->orderByRaw("CASE WHEN EXISTS (
             SELECT 1 FROM translations
-            WHERE translations.translatable_id = academic_specializations.id
+            WHERE translations.translatable_type = ?
+            AND translations.translatable_id = academic_specializations.id
             AND translations.content LIKE ?
-        ) THEN 0 ELSE 1 END", ["%هندس%"]);
+        ) THEN 0 ELSE 1 END", [$this->model->getMorphClass(), "%هندس%"]);
 
         // Normal ordering after matching
         $query->orderBy($orderBy, $sortBy);
