@@ -499,6 +499,81 @@ class ProjectOrderPermitService
             ->get();
     }
 
+    private const LIST_RELATIONS = ['orderPermit.department', 'orderPermit.orderPermitType', 'department', 'contractor', 'state', 'projectManagement', 'projectDistrict', 'projectCompletionPhase', 'projectPhaseStatus', 'connectionCompletionPhase', 'connectionPhaseStatus', 'employee'];
+
+    /**
+     * Server-side paginated + filtered list of a project's order permits.
+     *
+     * @param array{order_permit_department_id?: mixed, search?: mixed, work_order_type?: mixed, location?: mixed, contractor?: mixed, assigned_from?: mixed, assigned_to?: mixed} $filters
+     */
+    public function paginate(string $projectId, array $filters, int $perPage, int $page): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    {
+        $project = ProjectManagement::withoutGlobalScopes()->findOrFail($projectId);
+
+        $query = ProjectOrderPermit::query()
+            ->where('project_order_permit.project_id', $project->id)
+            ->when(Arr::get($filters, 'order_permit_department_id'), fn ($q, $deptId) => $q->whereHas('orderPermit', fn ($sub) => $sub->where('order_permit_department_id', $deptId)))
+            ->when(trim((string) Arr::get($filters, 'search')) !== '', fn ($q) => $q->where('project_order_permit.name', 'like', '%' . trim((string) $filters['search']) . '%'))
+            ->when(trim((string) Arr::get($filters, 'work_order_type')) !== '', function ($q) use ($filters) {
+                $q->whereIn('project_order_permit.order_permit_id', function ($sub) use ($filters) {
+                    $sub->select('id')->from('order_permit')->whereRaw(
+                        "COALESCE(NULLIF(TRIM(order_permit.code), ''), NULLIF(TRIM(order_permit.description), ''), NULLIF(TRIM(order_permit.type), '')) = ?",
+                        [trim((string) $filters['work_order_type'])]
+                    );
+                });
+            })
+            ->when(trim((string) Arr::get($filters, 'location')) !== '', function ($q) use ($filters) {
+                $like = '%' . trim((string) $filters['location']) . '%';
+                $q->where(function ($w) use ($like) {
+                    $w->whereHas('projectDistrict', fn ($d) => $d->where('name', 'like', $like))
+                        ->orWhereHas('state', fn ($d) => $d->where('name', 'like', $like));
+                });
+            })
+            ->when(trim((string) Arr::get($filters, 'contractor')) !== '', fn ($q) => $q->whereHas('contractor', fn ($c) => $c->where('name', trim((string) $filters['contractor']))))
+            ->when(Arr::get($filters, 'assigned_from'), fn ($q, $d) => $q->whereDate('project_order_permit.assigned_date', '>=', $d))
+            ->when(Arr::get($filters, 'assigned_to'), fn ($q, $d) => $q->whereDate('project_order_permit.assigned_date', '<=', $d));
+
+        return $query
+            ->with(self::LIST_RELATIONS)
+            ->orderByDesc('project_order_permit.created_at')
+            ->orderByDesc('project_order_permit.id')
+            ->paginate($perPage, ['project_order_permit.*'], 'page', $page);
+    }
+
+    /**
+     * Distinct values for the work-order type and contractor filter dropdowns.
+     *
+     * @return array{work_order_types: array<int, string>, contractors: array<int, string>}
+     */
+    public function filterOptions(string $projectId, ?int $departmentId = null): array
+    {
+        $project = ProjectManagement::withoutGlobalScopes()->findOrFail($projectId);
+
+        $base = fn () => ProjectOrderPermit::query()
+            ->where('project_order_permit.project_id', $project->id)
+            ->when($departmentId, fn ($q, $deptId) => $q->whereHas('orderPermit', fn ($sub) => $sub->where('order_permit_department_id', $deptId)));
+
+        $types = $base()
+            ->join('order_permit', 'order_permit.id', '=', 'project_order_permit.order_permit_id')
+            ->selectRaw("DISTINCT COALESCE(NULLIF(TRIM(order_permit.code), ''), NULLIF(TRIM(order_permit.description), ''), NULLIF(TRIM(order_permit.type), '')) AS label")
+            ->pluck('label')
+            ->filter()
+            ->sort()
+            ->values()
+            ->all();
+
+        $contractors = $base()
+            ->join('project_contractors', 'project_contractors.id', '=', 'project_order_permit.contractor_id')
+            ->selectRaw('DISTINCT project_contractors.name AS label')
+            ->pluck('label')
+            ->filter()
+            ->sort()
+            ->values()
+            ->all();
+
+        return ['work_order_types' => $types, 'contractors' => $contractors];
+    }
+
     /**
      * Aggregate UDS contractor/office data and consultant pricing for a work order + order permit.
      *

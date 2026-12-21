@@ -233,6 +233,7 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
 
     Route::prefix('{project}/order-permits')->group(function () {
         Route::get('/', [ProjectOrderPermitController::class, 'index']);
+        Route::get('/filter-options', [ProjectOrderPermitController::class, 'filterOptions']);
         Route::get('/export-construction-data', [ProjectOrderPermitController::class, 'exportConstructionData']);
         // Route::get('/department/{departmentId}', [ProjectOrderPermitController::class, 'getByDepartment']);
         Route::get('/uds-work-orders', [ProjectOrderPermitController::class, 'searchUds']);
