@@ -538,7 +538,11 @@ class AttendanceConstraint extends Model implements Auditable
         return $constraints[$type] ?? [];
     }
 
-    /** Branches preloaded in one query for a whole page (avoids one query per row). */
+    /**
+     * Branches preloaded in one query for a whole page (avoids one query per row).
+     *
+     * @var \Illuminate\Database\Eloquent\Collection<int, ManagementHierarchy>|null
+     */
     private ?\Illuminate\Database\Eloquent\Collection $preloadedBranchModels = null;
 
     public function setPreloadedBranchModels(\Illuminate\Database\Eloquent\Collection $branches): void
@@ -548,7 +552,7 @@ class AttendanceConstraint extends Model implements Auditable
 
     public function getBranchModels(): \Illuminate\Database\Eloquent\Collection
     {
-        if ($this->preloadedBranchModels !== null) {
+        if (isset($this->preloadedBranchModels)) {
             return $this->preloadedBranchModels;
         }
 

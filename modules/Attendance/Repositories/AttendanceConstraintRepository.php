@@ -57,17 +57,17 @@ class AttendanceConstraintRepository extends BaseRepository
      */
     private function preloadBranches($constraints): void
     {
-        $ids = $constraints->flatMap(fn ($c) => $c->branch_ids ?? [])->unique()->values()->all();
+        $ids = $constraints->flatMap(fn (AttendanceConstraint $c) => $c->branch_ids ?? [])->unique()->values()->all();
         $branches = empty($ids)
             ? \Illuminate\Database\Eloquent\Collection::make()
             : ManagementHierarchy::whereIn('id', $ids)->get()->keyBy('id');
 
         foreach ($constraints as $constraint) {
-            $own = collect($constraint->branch_ids ?? [])
+            $constraintBranches = collect($constraint->branch_ids ?? [])
                 ->map(fn ($id) => $branches->get($id))
                 ->filter()
                 ->values();
-            $constraint->setPreloadedBranchModels(new \Illuminate\Database\Eloquent\Collection($own->all()));
+            $constraint->setPreloadedBranchModels(new \Illuminate\Database\Eloquent\Collection($constraintBranches->all()));
         }
     }
 
