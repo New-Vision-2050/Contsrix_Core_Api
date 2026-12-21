@@ -11,6 +11,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 class LogApiRequestMiddleware
 {
+    private const DURATION_ATTRIBUTE = 'api_request_log.duration_ms';
+
     public function __construct(
         private readonly ApiRequestLogService $logService,
     ) {}
@@ -27,9 +29,22 @@ class LogApiRequestMiddleware
         $startedAt = microtime(true);
         $response  = $next($request);
 
-        $this->logService->store($request, $response, $startedAt);
+        // The insert (with up to 64KB of response body) is done in terminate(),
+        // after the response has been sent, so the client does not wait for it.
+        $request->attributes->set(self::DURATION_ATTRIBUTE, (int) round((microtime(true) - $startedAt) * 1000));
 
         return $response;
+    }
+
+    public function terminate(Request $request, Response $response): void
+    {
+        $durationMs = $request->attributes->get(self::DURATION_ATTRIBUTE);
+
+        if ($durationMs === null) {
+            return;
+        }
+
+        $this->logService->store($request, $response, (int) $durationMs);
     }
 
     private function shouldLog(Request $request): bool
