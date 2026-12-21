@@ -11,6 +11,7 @@ use Maatwebsite\Excel\Facades\Excel;
 use Modules\CompanyUser\Enum\CompanyUserRole;
 use Modules\CompanyUser\Presenters\CompanyUserClientPresenter;
 use Modules\CompanyUser\Presenters\CompanyUserPresenter;
+use App\Support\Performance\PerformanceRecorder;
 use Modules\SubEntity\Exports\SubEntityRecordsExport;
 use Modules\SubEntity\Requests\ExportSubEntityRecordsRequest;
 use Modules\SubEntity\Requests\GetSubEntityRecordsRequest;
@@ -27,13 +28,14 @@ class SubEntityRecordsController extends Controller
 
     public function index(GetSubEntityRecordsRequest $request)
     {
-        $list = $this->subEntityRecordsService->getRecords(
+        $perf = app(PerformanceRecorder::class);
+        $list = $perf->measure('load', fn () => $this->subEntityRecordsService->getRecords(
             $request->get('sub_entity_id'),
             $request->get('registration_form_id'),
             $request->get('branch_id'),
             (int) $request->get('page', 1),
             $this->subEntityRecordsService->resolvePerPage($request->get('per_page'))
-        );
+        ));
         $registrationForm = $this->registrationFormCRUDService->getById($request->get('registration_form_id'));
         $role = $registrationForm->company_user_role_map;
 
@@ -42,17 +44,17 @@ class SubEntityRecordsController extends Controller
         }
 
         $records = $list['data'] ?? [];
-        $presented = CompanyUserPresenter::collection($records, $role);
+        $presented = $perf->measure('present', fn () => CompanyUserPresenter::collection($records, $role));
 
         if ((int) $role === CompanyUserRole::EMPLOYEE->value) {
-            $presented = $this->subEntityRecordsService->attachAttendanceToEmployeeRows(
+            $presented = $perf->measure('attendance', fn () => $this->subEntityRecordsService->attachAttendanceToEmployeeRows(
                 $records,
                 $presented,
                 $request->get('start_date') ?: now()->toDateString()
-            );
+            ));
         }
 
-        return Json::items($this->withoutSiblingJobTitles($presented), paginationSettings: $list['pagination'] ?? []);
+        return $perf->measure('json', fn () => Json::items($this->withoutSiblingJobTitles($presented), paginationSettings: $list['pagination'] ?? []));
     }
 
     /**

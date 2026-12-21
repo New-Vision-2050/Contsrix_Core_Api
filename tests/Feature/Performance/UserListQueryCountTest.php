@@ -217,8 +217,14 @@ class UserListQueryCountTest extends TestCase
         $this->assertSame($few, $many, "GET /sub_entities/records/list ran {$few} queries for 4 employees and {$many} for 19.");
 
         // Payload stays lean: no sibling job title lists, no relations on company users.
-        $rows = $this->actingAs($this->actor, 'api')->withHeader('X-Tenant', $this->company->id)
-            ->getJson($uri)->assertOk()->json('payload');
+        $response = $this->actingAs($this->actor, 'api')->withHeader('X-Tenant', $this->company->id)
+            ->getJson($uri)->assertOk();
+        $rows = $response->json('payload');
+
+        // Each step of the request is timed in Server-Timing.
+        foreach (['load', 'present', 'attendance', 'json'] as $step) {
+            $this->assertStringContainsString($step.';dur=', (string) $response->headers->get('Server-Timing'));
+        }
         $row = collect($rows)->first(fn ($r) => ! empty($r['user_professional_data']['job_title']));
         $this->assertNotNull($row);
         $this->assertArrayHasKey('job_type', $row['user_professional_data']['job_title']);
