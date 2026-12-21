@@ -6,6 +6,9 @@ namespace Modules\SubEntity\Services;
 
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
+use Modules\Company\ManagementHierarchy\Models\ManagementHierarchy;
+use Modules\UserInfo\UserProfessionalData\Models\UserProfessionalData;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Modules\CompanyUser\Enum\CompanyUserRole;
 use Modules\CompanyUser\Enum\CompanyUserStatus;
@@ -97,13 +100,13 @@ class SubEntityRecordsService
             'userProfessionalData.branch',
             'userProfessionalData.management',
             'userProfessionalData.department',
-            // Job title/type presenters print user_count for the title, its type and
-            // every title of that type; count them in bulk instead of once per row.
+            'userProfessionalData.attendanceConstraint',
+            // Job title/type presenters print user_count for the title and its type;
+            // count them in bulk instead of once per row. The type's own list of job
+            // titles is not loaded: see withoutJobTitleLists().
             'userProfessionalData.jobTitle' => $withUserProfissionalCount,
             'userProfessionalData.jobTitle.jobType' => $withUserProfissionalCount,
-            'userProfessionalData.jobTitle.jobType.jobTitles' => $withUserProfissionalCount,
             'userProfessionalData.jobType' => $withUserProfissionalCount,
-            'userProfessionalData.jobType.jobTitles' => $withUserProfissionalCount,
         ];
 
         if ((int) $type === CompanyUserRole::EMPLOYEE->value) {
@@ -120,6 +123,8 @@ class SubEntityRecordsService
         );
 
         $this->preloadProfessionalDataUsers($records['data']);
+        $this->preloadHierarchies($records['data']);
+        $this->withoutJobTitleLists($records['data']);
 
         return $records;
     }
@@ -152,6 +157,69 @@ class SubEntityRecordsService
         }
 
         $users->load('roles');
+    }
+
+    /**
+     * JobTypePresenter prints every job title of the type with its user count. On
+     * this list that was the same ~50 titles presented twice per row (job_type and
+     * job_title.job_type) and then dropped by the controller, since the table does
+     * not read them. Give the types an empty list so nothing is loaded or presented.
+     */
+    private function withoutJobTitleLists(iterable $companyUsers): void
+    {
+        foreach ($companyUsers as $companyUser) {
+            $professionalData = $companyUser->userProfessionalData;
+            foreach ([$professionalData?->jobType, $professionalData?->jobTitle?->jobType] as $jobType) {
+                $jobType?->setRelation('jobTitles', new Collection());
+            }
+        }
+    }
+
+    /**
+     * Every row prints its branch, management and department through
+     * ManagementHierarchyPresenter, which reads the address, the users who can access
+     * it, the branch's user count and the cached tree counts. Load those once for the
+     * distinct hierarchies on the page instead of on first use per instance.
+     */
+    private function preloadHierarchies(iterable $companyUsers): void
+    {
+        $hierarchies = new Collection();
+        foreach ($companyUsers as $companyUser) {
+            $professionalData = $companyUser->userProfessionalData;
+            foreach (['branch', 'management', 'department'] as $relation) {
+                $hierarchy = $professionalData?->getRelationValue($relation);
+                if ($hierarchy instanceof ManagementHierarchy) {
+                    $hierarchies->put(spl_object_id($hierarchy), $hierarchy);
+                }
+            }
+        }
+
+        if ($hierarchies->isEmpty()) {
+            return;
+        }
+
+        $hierarchies = $hierarchies->values();
+        $hierarchies->loadMissing(['address.country', 'address.state', 'address.city', 'usersCanAccess']);
+
+        // Branch user_count only (no user rows): what usersByBranch->count() gave, i.e.
+        // professional data rows with branch_id = hierarchy id in the hierarchy's company.
+        $userCounts = UserProfessionalData::query()
+            ->whereIn('branch_id', $hierarchies->pluck('id')->unique()->map(fn ($id) => (string) $id)->all())
+            ->whereIn('company_id', $hierarchies->pluck('company_id')->unique()->filter()->values()->all())
+            ->groupBy('branch_id', 'company_id')
+            ->selectRaw('branch_id, company_id, count(*) as aggregate')
+            ->toBase()
+            ->get()
+            ->mapWithKeys(fn ($row) => [$row->branch_id.'|'.$row->company_id => (int) $row->aggregate]);
+
+        $cacheKeys = $hierarchies->map(fn (ManagementHierarchy $h) => $h->getHierarchyCountsCacheKey())->unique()->values()->all();
+        $cachedCounts = Cache::many($cacheKeys);
+
+        foreach ($hierarchies as $hierarchy) {
+            $hierarchy->preloadedUserCount = $userCounts[$hierarchy->id.'|'.$hierarchy->company_id] ?? 0;
+            $hierarchy->preloadedHierarchyCounts = $cachedCounts[$hierarchy->getHierarchyCountsCacheKey()]
+                ?? $hierarchy->cacheHierarchyCounts();
+        }
     }
 
     public function attachAttendanceToEmployeeRows(iterable $records, array $presentedRows, string $attendanceDate): array

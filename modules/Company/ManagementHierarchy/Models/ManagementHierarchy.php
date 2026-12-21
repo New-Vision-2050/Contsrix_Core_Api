@@ -47,6 +47,15 @@ class ManagementHierarchy extends Model implements Auditable
 
     protected $with = ["user"];
 
+    /**
+     * Filled in bulk by list endpoints (see SubEntityRecordsService) so the presenter
+     * does not count branch users or read the counts cache once per printed row.
+     * Plain properties, not attributes: never saved or serialized.
+     */
+    public ?int $preloadedUserCount = null;
+
+    public ?array $preloadedHierarchyCounts = null;
+
     public $incrementing = true;
 
     protected $keyType = 'int';
