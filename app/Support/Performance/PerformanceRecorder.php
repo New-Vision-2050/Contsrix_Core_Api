@@ -45,6 +45,9 @@ final class PerformanceRecorder
 
     private ?string $companyId = null;
 
+    /** @var array<int, array{0: string, 1: float, 2: float, 3: int}> name, ms, db ms, queries */
+    private array $segments = [];
+
     public function start(): bool
     {
         if ($this->active || ! config('performance.enabled', true)) {
@@ -58,6 +61,7 @@ final class PerformanceRecorder
         $this->slowQueries = [];
         $this->sqlStats    = [];
         $this->pendingRequest = null;
+        $this->segments    = [];
 
         return true;
     }
@@ -95,6 +99,44 @@ final class PerformanceRecorder
                 'connection' => (string) $event->connectionName,
             ];
         }
+    }
+
+    /**
+     * Time one part of a request; it shows up as its own entry in the
+     * Server-Timing header (e.g. "present;dur=812.4;desc=\"db 40ms, 12 q\"").
+     *
+     * @template T
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    public function measure(string $name, callable $callback): mixed
+    {
+        if (! $this->active) {
+            return $callback();
+        }
+
+        $startedAt = microtime(true);
+        $queryMs = $this->queryMs;
+        $queryCount = $this->queryCount;
+
+        try {
+            return $callback();
+        } finally {
+            $this->segments[] = [
+                $name,
+                (microtime(true) - $startedAt) * 1000,
+                $this->queryMs - $queryMs,
+                $this->queryCount - $queryCount,
+            ];
+        }
+    }
+
+    /**
+     * @return array<int, array{0: string, 1: float, 2: float, 3: int}>
+     */
+    public function segments(): array
+    {
+        return $this->segments;
     }
 
     public function elapsedMs(): float
