@@ -222,7 +222,7 @@ class UserListQueryCountTest extends TestCase
         $rows = $response->json('payload');
 
         // Each step of the request is timed in Server-Timing.
-        foreach (['load', 'present', 'attendance', 'json'] as $step) {
+        foreach (['load', 'load-count', 'load-page', 'load-relations', 'present', 'attendance', 'json'] as $step) {
             $this->assertStringContainsString($step.';dur=', (string) $response->headers->get('Server-Timing'));
         }
         $row = collect($rows)->first(fn ($r) => ! empty($r['user_professional_data']['job_title']));
