@@ -20,6 +20,7 @@ class ProjectNotificationTypeSeeder extends Seeder
             ['name_ar' => 'جهد متوسط معدات ارضي', 'name_en' => 'Medium voltage ground equipment', 'type' => 'electricity'],
             ['name_ar' => 'جهد منخفض معدات ارضي', 'name_en' => 'Low voltage ground equipment', 'type' => 'electricity'],
             ['name_ar' => 'جهد منخفض معدات هوائي', 'name_en' => 'Low voltage aerial equipment', 'type' => 'electricity'],
+            ['name_ar' => 'تغذيه عداد طارئة', 'name_en' => 'Emergency meter feeding', 'type' => 'electricity'],
             ['name_ar' => 'كسر رئيسي', 'name_en' => 'Main break', 'type' => 'water'],
             ['name_ar' => 'كسر خط فرعي', 'name_en' => 'Branch line break', 'type' => 'water'],
             ['name_ar' => 'كسر خط رئيسي', 'name_en' => 'Main line break', 'type' => 'water'],
