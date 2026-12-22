@@ -179,7 +179,7 @@ Employee search for every picker: `GET /employees?search=` → `[ { "id", "name"
 { "member_ids": ["uuid-existing", "uuid-new"] }
 ```
 
-**إضافة أعضاء لمجموعة من شاشة الهيدر.** `POST /forums/{forumId}/groups/{groupId}/members` with `{ "user_ids": ["uuid"] }`. Anyone who can read the group can open the member list with `GET .../members`. Only `access.can_manage` can change the name, the icon, or add people. The POST adds the new ids and does not remove anyone. New people join as `member` and are added to the forum. Search with `GET /employees?search=`. Name and icon: `POST .../groups/{groupId}` (`name`, and `icon` as multipart). See `docs/FORUM_MOBILE_UPDATE.md` section 16.
+**إضافة أعضاء لمجموعة من شاشة الهيدر.** `POST /forums/{forumId}/groups/{groupId}/members` with `{ "user_ids": ["uuid"] }`. Anyone who can read the group can open the member list with `GET .../members`. Only `access.can_manage` can change the name, the icon, or add people. The POST adds the new ids and does not remove anyone. New people join as `member` and are added to the forum. Search with `GET /employees?search=`. Name and icon: `POST .../groups/{groupId}` (`name`, and `icon` as multipart). See `docs/FORUM_MOBILE_GROUP_HEADER.md`.
 
 **استبدال أعضاء المجموعة.** `PUT` still replaces the whole list. Each person has a role. An omitted id is removed. Do not use it for the add button.
 
