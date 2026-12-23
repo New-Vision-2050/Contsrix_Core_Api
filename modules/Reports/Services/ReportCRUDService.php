@@ -102,6 +102,35 @@ class ReportCRUDService
         string $paperSize = ReportEnums::PAPER_A4,
         string $printOrientation = ReportEnums::ORIENTATION_PORTRAIT,
     ): Report {
+        return $this->createEmployeesReport(
+            userIds:          [$userId],
+            dateFrom:         $dateFrom,
+            dateTo:           $dateTo,
+            name:             $name,
+            reportLanguage:   $reportLanguage,
+            paperSize:        $paperSize,
+            printOrientation: $printOrientation,
+        );
+    }
+
+    /**
+     * Create and synchronously generate a PDF attendance report for a set of
+     * employees (e.g. a project's cadre), optionally narrowed by branch /
+     * management. Same layout as the single employee report.
+     *
+     * @param  string[]  $userIds
+     */
+    public function createEmployeesReport(
+        array $userIds,
+        string $dateFrom,
+        string $dateTo,
+        ?array $name = null,
+        string $reportLanguage = ReportEnums::LANGUAGE_AR,
+        string $paperSize = ReportEnums::PAPER_A4,
+        string $printOrientation = ReportEnums::ORIENTATION_PORTRAIT,
+        ?string $branchId = null,
+        ?string $managementId = null,
+    ): Report {
         $dateFromCarbon = \Carbon\Carbon::parse($dateFrom);
         $dateToCarbon   = \Carbon\Carbon::parse($dateTo);
 
@@ -123,9 +152,9 @@ class ReportCRUDService
             ),
             step2: new \Modules\Reports\DTO\ReportWizardStep2DTO(
                 employeeScope:           ReportEnums::EMPLOYEE_SCOPE_SELECT_EMPLOYEES,
-                employeeUserIds:         [$userId],
-                branchId:                null,
-                managementId:            null,
+                employeeUserIds:         array_values($userIds),
+                branchId:                $branchId,
+                managementId:            $managementId,
                 department:              null,
                 jobTitle:                null,
                 contractTypeIds:         [],
