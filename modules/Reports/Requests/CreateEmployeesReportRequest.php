@@ -17,7 +17,7 @@ class CreateEmployeesReportRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'user_ids'         => 'required|array|min:1',
+            'user_ids'         => 'required|array|min:1|max:500',
             'user_ids.*'       => 'required|string|distinct|exists:users,id',
             'branch_id'        => 'nullable|string',
             'management_id'    => 'nullable|string',
