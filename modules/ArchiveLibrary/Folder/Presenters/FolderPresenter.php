@@ -17,7 +17,9 @@ class FolderPresenter extends AbstractPresenter
     private Folder $folder;
     private static ?array $auditsCache = null;
     private const FOLDER_SIZE_CACHE_PREFIX = 'folder_size:';
-    private const FOLDER_SIZE_CACHE_TTL = 120; // seconds; sizes may lag uploads by up to 2 minutes
+    private const FOLDER_SIZE_FRESH_SECONDS = 120; // older entries are served, then refreshed after the response
+    private const FOLDER_SIZE_KEEP_SECONDS = 86400; // how long a (possibly stale) size is kept
+    private const FOLDER_SIZE_REFRESH_LOCK_SECONDS = 60;
     private static ?array $fileSizesCache = null;
 
     public function __construct(Folder $folder)
@@ -87,32 +89,76 @@ class FolderPresenter extends AbstractPresenter
             return;
         }
 
-        // The recursive size query costs 0.4-1.2s on production, so cache each
-        // folder's size briefly and only run it for the folders that missed.
+        // Computing a folder's size walks its whole subtree (seconds for big
+        // projects), so sizes are cached stale-while-revalidate: an entry older
+        // than FOLDER_SIZE_FRESH_SECONDS is still served, and is recomputed
+        // after the response. Only a folder never seen before is computed inline.
         $ids = $folders->pluck('id')->map(fn ($id) => (string) $id)->all();
         $sizes = [];
         $missing = [];
+        $stale = [];
+        $now = time();
 
         foreach ($ids as $id) {
-            $cached = Cache::get(self::FOLDER_SIZE_CACHE_PREFIX . $id);
-            if ($cached === null) {
+            $entry = Cache::get(self::FOLDER_SIZE_CACHE_PREFIX . $id);
+
+            if (! is_array($entry) || ! isset($entry['size'], $entry['at'])) {
                 $missing[] = $id;
-            } else {
-                $sizes[$id] = (int) $cached;
+                continue;
+            }
+
+            $sizes[$id] = (int) $entry['size'];
+
+            if ($now - (int) $entry['at'] > self::FOLDER_SIZE_FRESH_SECONDS) {
+                $stale[] = $id;
             }
         }
 
         if ($missing !== []) {
-            $fresh = self::getRecursiveFolderFileSizes($missing);
+            $sizes += self::computeAndCacheFolderSizes($missing);
+        }
 
-            foreach ($missing as $id) {
-                $size = (int) ($fresh[$id] ?? 0);
-                $sizes[$id] = $size;
-                Cache::put(self::FOLDER_SIZE_CACHE_PREFIX . $id, $size, self::FOLDER_SIZE_CACHE_TTL);
+        if ($stale !== []) {
+            // Skip folders another request is already refreshing.
+            $stale = array_values(array_filter(
+                $stale,
+                fn (string $id): bool => Cache::add(
+                    self::FOLDER_SIZE_CACHE_PREFIX . 'refreshing:' . $id,
+                    1,
+                    self::FOLDER_SIZE_REFRESH_LOCK_SECONDS
+                )
+            ));
+
+            if ($stale !== []) {
+                defer(static function () use ($stale): void {
+                    self::computeAndCacheFolderSizes($stale);
+                });
             }
         }
 
         self::$fileSizesCache = $sizes;
+    }
+
+    /**
+     * @param array<int, string> $ids
+     * @return array<string, int>
+     */
+    private static function computeAndCacheFolderSizes(array $ids): array
+    {
+        $fresh = self::getRecursiveFolderFileSizes($ids);
+        $sizes = [];
+
+        foreach ($ids as $id) {
+            $size = (int) ($fresh[$id] ?? 0);
+            $sizes[$id] = $size;
+            Cache::put(
+                self::FOLDER_SIZE_CACHE_PREFIX . $id,
+                ['size' => $size, 'at' => time()],
+                self::FOLDER_SIZE_KEEP_SECONDS
+            );
+        }
+
+        return $sizes;
     }
 
     /**
