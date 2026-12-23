@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Modules\Reports\Presenters\ReportListPresenter;
 use Modules\Reports\Presenters\ReportPresenter;
 use Modules\Reports\Requests\CreateEmployeeReportRequest;
+use Modules\Reports\Requests\CreateEmployeesReportRequest;
 use Modules\Reports\Requests\CreateReportRequest;
 use Modules\Reports\Requests\DeleteReportRequest;
 use Modules\Reports\Requests\GetReportListRequest;
@@ -90,6 +91,32 @@ class ReportController extends Controller
         $data['download_url'] ??= route('reports.download', ['id' => $report->id]);
 
         return Json::item($data, message: 'Employee report generated successfully');
+    }
+
+    /**
+     * Create and immediately generate a PDF report for several employees
+     * (project cadre export), optionally filtered by branch / management.
+     */
+    public function storeEmployeesReport(CreateEmployeesReportRequest $request): JsonResponse
+    {
+        $report = $this->reportService->createEmployeesReport(
+            userIds:          $request->getUserIds(),
+            dateFrom:         $request->getDateFrom(),
+            dateTo:           $request->getDateTo(),
+            name:             $request->getName(),
+            reportLanguage:   $request->getReportLanguage(),
+            paperSize:        $request->getPaperSize(),
+            printOrientation: $request->getPrintOrientation(),
+            branchId:         $request->getBranchId(),
+            managementId:     $request->getManagementId(),
+        );
+
+        $data = (new ReportPresenter($report))->getData();
+        $media = $report->getFirstMedia('report_file');
+        $data['download_url'] = $media?->getFullUrl();
+        $data['download_url'] ??= route('reports.download', ['id' => $report->id]);
+
+        return Json::item($data, message: 'Employees report generated successfully');
     }
 
     public function regenerate(GetReportRequest $request): JsonResponse
