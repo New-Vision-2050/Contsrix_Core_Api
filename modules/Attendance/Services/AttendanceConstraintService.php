@@ -882,13 +882,17 @@ class AttendanceConstraintService
         // legacy flat shapes all agree (INV-22).
         $ruleReader = \Modules\Attendance\Support\ConstraintRuleReader::fromConstraint($constraint);
         $todayRaw = $timeRulesData['weekly_schedule'][$dayOfWeek] ?? [];
+        $declaredHours = is_array($todayRaw) ? ($todayRaw['total_work_hours'] ?? null) : null;
+        $totalWorkHours = (is_numeric($declaredHours) && (float) $declaredHours > 0)
+            ? (float) $declaredHours
+            : (float) $todaySchedule->total_work_hours;
 
         return [
             'day_status' => $workDayStatus,
             'reason' => $workDayReason,
             'periods' => $allTodaysPeriods, // All periods for today, merged and sorted
             'is_holiday' => ($workDayStatus === 'holiday'),
-            'total_work_hours' => '', // Calculated by DaySchedule
+            'total_work_hours' => $totalWorkHours,
             'current_work_period' => $periodDetails['current_period'] ?? $periodDetails['fallback_period'],
             'first_next_period' => $periodDetails['first_next_period'],
             'second_next_period' => $periodDetails['second_next_period'],
