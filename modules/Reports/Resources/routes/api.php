@@ -41,7 +41,6 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
         ->permission(Permission::REPORT_CREATE())
         ->name('reports.employee-report');
     Route::post('/employees-report', [ReportController::class, 'storeEmployeesReport'])
-        ->permission(Permission::REPORT_CREATE())
         ->name('reports.employees-report');
     Route::get('/{id}', [ReportController::class, 'show'])
         ->permission(Permission::REPORT_VIEW());
