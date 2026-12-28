@@ -372,6 +372,24 @@ class UserAttendanceService
         foreach ($periods as $idx => $period) {
             $start = $this->parsePeriodTime($period, 'start', $date);
             $end = $this->parsePeriodTime($period, 'end', $date);
+            $isFlexiblePeriod = \Modules\Attendance\Support\AttendanceType::isFlexible(
+                $period['attendance_type'] ?? $workRules['attendance_type'] ?? null
+            );
+            if ($isFlexiblePeriod) {
+                [$boundStart, $boundEnd] = \Modules\Attendance\Support\FlexibleWorkDay::dayBounds(
+                    $date->format('Y-m-d'),
+                    $timezone
+                );
+                $periodBounds[$idx] = [
+                    'start' => $start,
+                    'end' => $end,
+                    'matchStart' => $boundStart,
+                    'matchEnd' => $boundEnd,
+                    'windowStart' => $boundStart,
+                    'windowEnd' => $boundEnd,
+                ];
+                continue;
+            }
             $periodBounds[$idx] = [
                 'start' => $start,
                 'end' => $end,
@@ -379,6 +397,8 @@ class UserAttendanceService
                 // for an 08:30 start is valid and must still attach to this period (INV-16).
                 'matchStart' => $start->copy()->subMinutes($earlyMinutes),
                 'matchEnd' => $end->copy()->addMinutes($extensionMinutes),
+                'windowStart' => $start,
+                'windowEnd' => $end,
             ];
         }
 
@@ -424,8 +444,8 @@ class UserAttendanceService
             // clock-in, and if it started yesterday (23:00 night span) evaluate it
             // against yesterday's calendar day so clock-out stays at punch + required
             // hours (07:00) instead of the next day's 23:59.
-            $windowStart = $periodStart;
-            $windowEnd = $periodEnd;
+            $windowStart = $periodBounds[$idx]['windowStart'] ?? $periodStart;
+            $windowEnd = $periodBounds[$idx]['windowEnd'] ?? $periodEnd;
             $windowAt = $now;
             if ($isFlexiblePeriod && $currentAttendance !== null
                 && empty($currentAttendance->clock_out_time)
@@ -435,7 +455,7 @@ class UserAttendanceService
                     $currentAttendance->clock_in_time,
                     $currentAttendance->timezone ?? $timezone
                 );
-                if ($openClockIn->lt($periodStart)) {
+                if ($openClockIn->lt($windowStart)) {
                     [$windowStart, $windowEnd] = \Modules\Attendance\Support\FlexibleWorkDay::dayBounds(
                         $openClockIn->toDateString(),
                         $timezone
@@ -894,9 +914,27 @@ class UserAttendanceService
 
         $extra = [];
         if ($window !== null) {
+            $workWindowStart = $window->workWindowStart;
+            $workWindowEnd = $window->workWindowEnd;
+            $isFlexiblePeriod = \Modules\Attendance\Support\AttendanceType::isFlexible(
+                $period['attendance_type'] ?? $workRules['attendance_type'] ?? null
+            );
+            if ($isFlexiblePeriod && ! empty($period['start_time']) && ! empty($period['end_time'])) {
+                $dateValue = $period['date'] ?? $window->workWindowStart->toDateString();
+                $date = $dateValue instanceof \Carbon\CarbonInterface
+                    ? $dateValue->format('Y-m-d')
+                    : (string) $dateValue;
+                $timezone = $this->getTimezone();
+                $workWindowStart = \Carbon\CarbonImmutable::parse($date.' '.$period['start_time'], $timezone);
+                $workWindowEnd = \Carbon\CarbonImmutable::parse($date.' '.$period['end_time'], $timezone);
+                if (! empty($period['extends_to_next_day'])) {
+                    $workWindowEnd = $workWindowEnd->addDay();
+                }
+            }
+
             $extra = [
-                'work_window_start' => $window->workWindowStart->toIso8601String(),
-                'work_window_end' => $window->workWindowEnd->toIso8601String(),
+                'work_window_start' => $workWindowStart->toIso8601String(),
+                'work_window_end' => $workWindowEnd->toIso8601String(),
                 'can_clock_in_from' => $window->earliestClockIn->toIso8601String(),
                 'can_clock_in_until' => $window->firstClockInDeadline?->toIso8601String() ?? $window->lastClockInAt->toIso8601String(),
                 'can_clock_out_until' => $window->lastClockOutAt->toIso8601String(),
