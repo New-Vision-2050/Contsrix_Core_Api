@@ -8,7 +8,8 @@ use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 
 /**
- * Builds the all-day window used when the employee is attendance_type=flexible.
+ * Marks a work day as flexible while keeping the constraint's scheduled shift
+ * times on the payload. Clock-in still uses the calendar-day window.
  */
 final class FlexibleWorkDay
 {
@@ -29,18 +30,33 @@ final class FlexibleWorkDay
         $requiredMinutes = self::requiredMinutesFromWorkRules($workRules);
         $hours = round($requiredMinutes / 60, 2);
 
-        $period = [
-            'date' => $date,
-            'start_time' => '00:00',
-            'end_time' => '23:59',
-            'extends_to_next_day' => false,
-            'total_work_hours' => $hours,
-            'attendance_type' => AttendanceType::FLEXIBLE,
-        ];
+        $periods = [];
+        foreach ($workRules['all_work_periods'] ?? [] as $period) {
+            if (! is_array($period)) {
+                continue;
+            }
+            $period['date'] = $period['date'] ?? $date;
+            $period['attendance_type'] = AttendanceType::FLEXIBLE;
+            $period['total_work_hours'] = $hours;
+            $periods[] = $period;
+        }
 
-        $workRules['all_work_periods'] = [$period];
-        $workRules['current_work_period'] = $period;
-        $workRules['active_or_next_period'] = $period;
+        $workRules['all_work_periods'] = $periods;
+        if ($periods !== []) {
+            $first = $periods[0];
+            $workRules['current_work_period'] = is_array($workRules['current_work_period'] ?? null)
+                ? array_merge($workRules['current_work_period'], [
+                    'attendance_type' => AttendanceType::FLEXIBLE,
+                    'total_work_hours' => $hours,
+                ])
+                : $first;
+            $workRules['active_or_next_period'] = is_array($workRules['active_or_next_period'] ?? null)
+                ? array_merge($workRules['active_or_next_period'], [
+                    'attendance_type' => AttendanceType::FLEXIBLE,
+                    'total_work_hours' => $hours,
+                ])
+                : $first;
+        }
         $workRules['early_clock_in_minutes'] = 0;
         $workRules['early_clock_in_rules'] = [
             'prevent_early_clock_in' => false,

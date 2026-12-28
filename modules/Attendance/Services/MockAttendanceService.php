@@ -85,10 +85,20 @@ class MockAttendanceService
                 if ($periodDate instanceof Carbon) {
                     $periodDate = $periodDate->format('Y-m-d');
                 }
-                $start = Carbon::parse($periodDate . ' ' . ($period['start_time'] ?? '00:00'), $timezone);
-                $end = Carbon::parse($periodDate . ' ' . ($period['end_time'] ?? '23:59'), $timezone);
-                if (!empty($period['extends_to_next_day'])) {
-                    $end->addDay();
+                $isFlexible = \Modules\Attendance\Support\AttendanceType::isFlexible(
+                    $period['attendance_type'] ?? $workRules['attendance_type'] ?? null
+                );
+                if ($isFlexible) {
+                    [$start, $end] = \Modules\Attendance\Support\FlexibleWorkDay::dayBounds(
+                        (string) $periodDate,
+                        $timezone
+                    );
+                } else {
+                    $start = Carbon::parse($periodDate . ' ' . ($period['start_time'] ?? '00:00'), $timezone);
+                    $end = Carbon::parse($periodDate . ' ' . ($period['end_time'] ?? '23:59'), $timezone);
+                    if (!empty($period['extends_to_next_day'])) {
+                        $end->addDay();
+                    }
                 }
 
                 $window = $this->computeWindowForPeriod($period, $start, $end, $clockInCarbon, $workRules, $timezone, (string) $user->id);

@@ -33,7 +33,7 @@ class FlexibleWorkDayTest extends TestCase
         $this->assertSame(480, $minutes);
     }
 
-    public function test_apply_to_work_rules_keeps_constraint_hours_on_the_all_day_window(): void
+    public function test_apply_to_work_rules_keeps_the_constraint_shift_times(): void
     {
         $rules = FlexibleWorkDay::applyToWorkRules(
             [
@@ -42,14 +42,18 @@ class FlexibleWorkDayTest extends TestCase
                 'all_work_periods' => [
                     ['start_time' => '08:00', 'end_time' => '16:00'],
                 ],
+                'current_work_period' => ['start_time' => '08:00', 'end_time' => '16:00'],
             ],
             '2026-12-28',
             'Asia/Riyadh'
         );
 
-        $this->assertSame('00:00', $rules['all_work_periods'][0]['start_time']);
-        $this->assertSame('23:59', $rules['all_work_periods'][0]['end_time']);
+        $this->assertSame('08:00', $rules['all_work_periods'][0]['start_time']);
+        $this->assertSame('16:00', $rules['all_work_periods'][0]['end_time']);
         $this->assertSame(8.0, $rules['all_work_periods'][0]['total_work_hours']);
+        $this->assertSame('flexible', $rules['all_work_periods'][0]['attendance_type']);
         $this->assertSame(480, $rules['flexible_required_work_minutes']);
+        $this->assertSame('08:00', $rules['current_work_period']['start_time']);
+        $this->assertSame('16:00', $rules['current_work_period']['end_time']);
     }
 }
