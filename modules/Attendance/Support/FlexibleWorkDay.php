@@ -70,6 +70,7 @@ final class FlexibleWorkDay
 
         $periods = $workRules['all_work_periods'] ?? [];
         if (is_array($periods)) {
+            $fromPeriods = 0;
             foreach ($periods as $period) {
                 if (! is_array($period)) {
                     continue;
@@ -77,10 +78,46 @@ final class FlexibleWorkDay
                 if (isset($period['total_work_hours']) && is_numeric($period['total_work_hours']) && (float) $period['total_work_hours'] > 0) {
                     return max(1, (int) round((float) $period['total_work_hours'] * 60));
                 }
+                $fromPeriods += self::minutesBetween(
+                    isset($period['start_time']) ? (string) $period['start_time'] : null,
+                    isset($period['end_time']) ? (string) $period['end_time'] : null,
+                    (bool) ($period['extends_to_next_day'] ?? false)
+                );
+            }
+            if ($fromPeriods > 0) {
+                return $fromPeriods;
             }
         }
 
         return self::DEFAULT_REQUIRED_MINUTES;
+    }
+
+    private static function minutesBetween(?string $startTime, ?string $endTime, bool $extendsToNextDay): int
+    {
+        if ($startTime === null || $endTime === null || $startTime === '' || $endTime === '') {
+            return 0;
+        }
+
+        $start = self::timeToMinutes($startTime);
+        $end = self::timeToMinutes($endTime);
+        if ($start === null || $end === null) {
+            return 0;
+        }
+
+        if ($extendsToNextDay || $end <= $start) {
+            $end += 24 * 60;
+        }
+
+        return max(0, $end - $start);
+    }
+
+    private static function timeToMinutes(string $time): ?int
+    {
+        if (! preg_match('/^(\d{1,2}):(\d{2})/', $time, $matches)) {
+            return null;
+        }
+
+        return ((int) $matches[1] * 60) + (int) $matches[2];
     }
 
     /**
