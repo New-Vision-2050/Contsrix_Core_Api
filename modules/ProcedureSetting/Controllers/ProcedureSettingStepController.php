@@ -14,6 +14,8 @@ use Modules\ProcedureSetting\Requests\CreateProcedureSettingStepRequest;
 use Modules\ProcedureSetting\Requests\DeleteProcedureSettingStepRequest;
 use Modules\ProcedureSetting\Requests\GetProcedureSettingStepRequest;
 use Modules\ProcedureSetting\Requests\UpdateProcedureSettingStepRequest;
+use Illuminate\Http\Request;
+use Modules\ProcedureSetting\Services\ProcedureReorderService;
 use Modules\ProcedureSetting\Services\ProcedureSettingStepCRUDService;
 
 class ProcedureSettingStepController extends Controller
@@ -22,6 +24,7 @@ class ProcedureSettingStepController extends Controller
         private ProcedureSettingStepCRUDService $stepService,
         private UpdateProcedureSettingStepHandler $updateHandler,
         private DeleteProcedureSettingStepHandler $deleteHandler,
+        private ProcedureReorderService $reorderService,
     ) {}
 
     public function index(GetProcedureSettingStepRequest $request): JsonResponse
@@ -76,5 +79,21 @@ class ProcedureSettingStepController extends Controller
         $this->deleteHandler->handle((int) $request->route('stepId'));
 
         return Json::deleted();
+    }
+
+    /**
+     * POST /procedure-settings/{procedureSettingId}/steps/reorder
+     * Body: { "ids": [stepId, ...] } in the desired order.
+     */
+    public function reorder(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'ids'   => ['required', 'array', 'min:1'],
+            'ids.*' => ['required', 'integer', 'distinct'],
+        ]);
+
+        $steps = $this->reorderService->reorderSteps((string) $request->route('procedureSettingId'), $data['ids']);
+
+        return Json::items(ProcedureSettingStepPresenter::collection(collect($steps)));
     }
 }
