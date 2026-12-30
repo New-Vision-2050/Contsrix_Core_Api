@@ -25,6 +25,7 @@ use Modules\ProcedureSetting\Requests\GetProcedureSettingListRequest;
 use Modules\ProcedureSetting\Requests\GetProcedureSettingRequest;
 use Modules\ProcedureSetting\Requests\ToggleBranchWorkFlowRequest;
 use Modules\ProcedureSetting\Requests\UpdateProcedureSettingRequest;
+use Modules\ProcedureSetting\Services\ProcedureReorderService;
 use Modules\ProcedureSetting\Services\ProcedureSettingCRUDService;
 use Modules\ProcedureSetting\Services\ProcedureWorkflowService;
 use Modules\Project\ProjectManagement\Models\ProjectProcedureSetting;
@@ -42,7 +43,24 @@ class ProcedureSettingController extends Controller
         private ProcedureWorkflowService $workflowService,
         private ProjectProcedureService $projectProcedureService,
         private PermissionMiddleware $permissionMiddleware,
+        private ProcedureReorderService $reorderService,
     ) {}
+
+    /**
+     * POST /api/v1/procedure-settings/reorder
+     * Body: { "ids": [uuid, ...] } stages in the desired order.
+     */
+    public function reorder(\Illuminate\Http\Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'ids'   => ['required', 'array', 'min:1'],
+            'ids.*' => ['required', 'uuid', 'distinct'],
+        ]);
+
+        $stages = $this->reorderService->reorderStages($data['ids']);
+
+        return Json::items(collect($stages)->map(fn ($s) => ['id' => $s->id, 'sort_order' => $s->sort_order])->all());
+    }
 
     /**
      * GET /api/v1/procedure-settings/approval-responsibles?type=...

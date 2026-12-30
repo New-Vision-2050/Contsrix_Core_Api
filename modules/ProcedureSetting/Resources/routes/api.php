@@ -10,6 +10,7 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
     Route::get('/', [ProcedureSettingController::class, 'index']);
     Route::post('/', [ProcedureSettingController::class, 'store']);
     Route::post('/work_flows', [ProcedureSettingController::class, 'toggleBranchWorkFlows']);
+    Route::post('/reorder', [ProcedureSettingController::class, 'reorder']);
     Route::post('/export', [ProcedureSettingController::class, 'export']);
 
     Route::get('/approval-responsibles', [ProcedureSettingController::class, 'approvalResponsibles']);
@@ -41,6 +42,7 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
     // Procedure Setting Steps
     Route::get('/{procedureSettingId}/steps', [ProcedureSettingStepController::class, 'index'])->whereUuid('procedureSettingId');
     Route::post('/{procedureSettingId}/steps', [ProcedureSettingStepController::class, 'store'])->whereUuid('procedureSettingId');
+    Route::post('/{procedureSettingId}/steps/reorder', [ProcedureSettingStepController::class, 'reorder'])->whereUuid('procedureSettingId');
     Route::get('/{procedureSettingId}/steps/{stepId}', [ProcedureSettingStepController::class, 'show'])
         ->whereUuid('procedureSettingId')
         ->whereNumber('stepId');
