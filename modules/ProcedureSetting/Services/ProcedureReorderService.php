@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\ProcedureSetting\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Modules\ProcedureSetting\Models\ProcedureSetting;
 use Modules\ProcedureSetting\Models\ProcedureSettingStep;
@@ -16,8 +17,10 @@ use Modules\Project\ProjectManagement\Models\ProjectProcedureSetting;
  *
  * Only the order columns change. Row ids never change, so process steps already
  * created from a template (they reference template_step_id) keep pointing at the
- * same step; the workflow engine resolves "next step" by step_order, so running
- * requests continue from the moved step's new position.
+ * same step. Requests handled by the Process module are unaffected (they walk a
+ * snapshot taken when they were created). The legacy employee-task flows resolve
+ * the next step live by step_order, so reordering steps is refused while one of
+ * them is waiting on a step of the stage (it could skip or repeat an approval).
  */
 class ProcedureReorderService
 {
@@ -105,6 +108,8 @@ class ProcedureReorderService
                 throw ValidationException::withMessages(['ids' => ['Some steps do not belong to this stage.']]);
             }
 
+            $this->assertNoLegacyRequestInFlight($existing);
+
             $final = array_merge($orderedIds, array_values(array_diff($existing, $orderedIds)));
 
             foreach ($final as $index => $id) {
@@ -117,6 +122,32 @@ class ProcedureReorderService
                 ->get()
                 ->all();
         });
+    }
+
+    /**
+     * @param  list<int>  $stepIds
+     */
+    private function assertNoLegacyRequestInFlight(array $stepIds): void
+    {
+        $tables = [
+            'employee_task_requests',
+            'employee_task_approval_requests',
+            'employee_task_extension_requests',
+            'employee_task_end_requests',
+            'employee_task_start_requests',
+        ];
+
+        foreach ($tables as $table) {
+            if (! Schema::hasTable($table) || ! Schema::hasColumn($table, 'current_procedure_step_id')) {
+                continue;
+            }
+
+            if (DB::table($table)->whereIn('current_procedure_step_id', $stepIds)->exists()) {
+                throw ValidationException::withMessages([
+                    'ids' => ['Cannot reorder steps while requests are waiting on one of them. Finish or cancel those requests first.'],
+                ]);
+            }
+        }
     }
 
     private function stagesQuery(bool $withoutScopes)
