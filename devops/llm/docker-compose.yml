@@ -49,6 +49,9 @@ services:
             - --jinja
             - --reasoning-budget
             - "0"
+            # Prompts of earlier chats, kept in memory. The default (8 GB) doesn't fit in mem_limit.
+            - --cache-ram
+            - "1024"
             - --no-webui
         volumes:
             - models:/models:ro

@@ -4,18 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Tools;
 
-use Carbon\CarbonImmutable;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Services\EmployeeScope;
+use Modules\Assistant\Support\Day;
 use Modules\Attendance\Models\Attendance;
 use Modules\RoleAndPermission\Enums\Permission;
 
 class GetAttendanceTool implements Tool
 {
-    private const DATE = '/^(today|yesterday|\d{4}-\d{2}-\d{2})$/';
-
     public function __construct(private readonly EmployeeScope $employees) {}
 
     public function name(): string
@@ -44,7 +42,7 @@ class GetAttendanceTool implements Tool
     public function rules(): array
     {
         return [
-            'day' => ['required', 'string', 'regex:'.self::DATE],
+            'day' => ['required', 'string', Day::rule(['today', 'yesterday'])],
             'employee_name' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'in:present,late,absent,holiday'],
         ];
@@ -62,13 +60,8 @@ class GetAttendanceTool implements Tool
 
     public function run(array $arguments, Viewer $viewer): ToolResult
     {
-        // The server works out the date: small models get "today" wrong too often.
-        $today = CarbonImmutable::now(getTimeZoneBranchByRequest());
-        $day = match ($arguments['day']) {
-            'today' => $today->toDateString(),
-            'yesterday' => $today->subDay()->toDateString(),
-            default => $arguments['day'],
-        };
+        $today = Day::today()->toDateString();
+        $day = Day::resolve($arguments['day']);
 
         $people = $this->employees->query($viewer, ['name' => $arguments['employee_name'] ?? null]);
 
@@ -98,7 +91,7 @@ class GetAttendanceTool implements Tool
             [
                 'day' => $day,
                 'counts' => $counts->all(),
-                ...($day === $today->toDateString() ? ['note' => 'اليوم لم ينته بعد، والغياب يكتمل تسجيله في آخر اليوم'] : []),
+                ...($day === $today ? ['note' => 'اليوم لم ينته بعد، والغياب يكتمل تسجيله في آخر اليوم'] : []),
             ],
         );
     }
