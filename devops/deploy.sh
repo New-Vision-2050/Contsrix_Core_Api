@@ -398,4 +398,6 @@ cleanup_server() {
 # Run server cleanup
 cleanup_server
 
+report_local_model || true
+
 echo "Deployment completed successfully with new docker namespace: $DOCKER_NAMESPACE"

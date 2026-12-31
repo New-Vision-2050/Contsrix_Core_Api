@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Modules\Company\CompanyCore\Models\Domain;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\JobTitle\Models\JobTitle;
 use Modules\RoleAndPermission\Enums\Permission;
@@ -61,8 +62,18 @@ class AssistantTurnTest extends TestCase
         foreach ([['assistant.enabled' => false], ['assistant.enabled' => true, 'assistant.companies' => [(string) Str::uuid()]]] as $config) {
             config($config);
             $this->assertFalse($this->dashboard()->getJson('/api/v1/assistant/status')->assertOk()->json('payload.enabled'));
-            $this->send('مرحبا')->assertForbidden();
+            $this->send('مرحبا')->assertNotFound();
         }
+    }
+
+    public function test_it_can_be_opened_for_a_company_by_its_domain(): void
+    {
+        Domain::query()->create(['domain' => 'one.example.test', 'company_id' => $this->company->id]);
+        config(['assistant.companies' => ['other.example.test']]);
+        $this->assertFalse($this->dashboard()->getJson('/api/v1/assistant/status')->json('payload.enabled'));
+
+        config(['assistant.companies' => ['one.example.test']]);
+        $this->assertTrue($this->dashboard()->getJson('/api/v1/assistant/status')->json('payload.enabled'));
     }
 
     public function test_the_turn_token_needs_the_service_secret_and_opens_nothing_else(): void
