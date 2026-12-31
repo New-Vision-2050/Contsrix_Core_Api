@@ -24,10 +24,7 @@ class ChangeEmailHandler
     {
         try {
             DB::BeginTransaction();
-            $verficationData = $this->verficationDataRepository->validateToken($changeEmailCommand->getToken());
-            if (!isset($verficationData->data["change_email"]) || $verficationData->data["change_email"] != 1) {
-                throw new \ErrorException(__("validation.invalid-token"), 403);
-            }
+            $verficationData = $this->verficationDataRepository->validateToken($changeEmailCommand->getToken(), "change_email");
 
             $this->userRepository->updateWhere(['id' => $verficationData->user_id], ["email" => $changeEmailCommand->getNewEmail()]);
             $this->sendOtpEmail->sendOtpForEmailChange($verficationData->user_id);

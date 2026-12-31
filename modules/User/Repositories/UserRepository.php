@@ -486,6 +486,28 @@ class UserRepository extends BaseRepository
         return $this->model->withoutTenancy()->where('id', $id)->first();
     }
 
+    /**
+     * The user behind an edit in the employees, clients or brokers screens. It must hold that role
+     * in the current company; the central company also manages the users of its client companies.
+     */
+    public function getManageableUser(string $id, CompanyUserRole $role): User
+    {
+        $isCentral = (bool) tenant('is_central_company');
+
+        $user = $this->model->withoutTenancy()
+            ->where('id', $id)
+            ->when(! $isCentral, fn ($query) => $query->where('company_id', tenant('id')))
+            ->first();
+
+        $hasRole = $user !== null && CompanyUserCompany::query()->withoutTenancy()
+            ->where('global_company_user_id', $user->global_company_user_id)
+            ->where('company_id', $user->company_id)
+            ->where('role', (string) $role->value)
+            ->exists();
+
+        return $hasRole ? $user : throw new CustomException(__('validation.user-not-found'), 404);
+    }
+
 
     public function updateEmployee($user, array $data)
     {
