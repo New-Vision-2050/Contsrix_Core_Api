@@ -430,9 +430,15 @@ class UserAttendanceService
 
             // Net minutes already credited in this scheduled period (in-memory — rows were
             // already loaded), so window boundaries account for completed attendances.
+            // Flexible: only sessions that started inside this calendar day count. The day
+            // query also returns last night's session (clocked in 23:38, out 07:38 today);
+            // counting it made required hours look complete, so the clock-in window
+            // collapsed to 00:00 and can_clock_in stayed false all day.
             $alreadyWorked = $isFlexiblePeriod
                 ? (int) round($attendances
-                    ->filter(fn ($a) => ! empty($a->clock_in_time))
+                    ->filter(fn ($a) => ! empty($a->clock_in_time)
+                        && $this->toCarbon($a->clock_in_time, $a->timezone ?? $timezone)
+                            ->betweenIncluded($periodBounds[$idx]['matchStart'], $periodBounds[$idx]['matchEnd']))
                     ->sum(fn ($a) => (float) $a->total_work_hours) * 60)
                 : (int) round($attendances
                     ->filter(fn ($a) => ! empty($a->clock_in_time)
