@@ -16,6 +16,8 @@ return [
         // rows hold nothing worth debugging.
         'api/*/inbox-counts',
         'api/*/my-inbox-counts',
+        // Chat text and turn tokens. The assistant keeps its own record (assistant_events).
+        'api/v1/assistant/*',
     ],
 
     'sensitive_keys' => [

@@ -22,6 +22,12 @@ services:
             - "traefik.http.middlewares.large-upload.buffering.maxRequestBodyBytes=1000000000"
             #      - "traefik.http.routers.nextjs-${DEPLOYMENT_ID}.middlewares=security-headers,rate-limit"
             - "traefik.http.services.backend-${DEPLOYMENT_ID}.loadbalancer.server.port=80"
+            # The assistant's answer is a stream. large-upload buffers whole responses, so this path
+            # gets a router without it.
+            - "traefik.http.routers.assistant-${DEPLOYMENT_ID}.rule=Host(`core-be-${DEPLOYMENT_ID}.constrix-nv.com`) && Path(`/assistant-stream`)"
+            - "traefik.http.routers.assistant-${DEPLOYMENT_ID}.entrypoints=https"
+            - "traefik.http.routers.assistant-${DEPLOYMENT_ID}.tls.certresolver=letsencrypt"
+            - "traefik.http.routers.assistant-${DEPLOYMENT_ID}.tls=true"
             # The backend is on two networks now; tell traefik which one to reach it on.
             - "traefik.docker.network=traefik_network"
         depends_on:
@@ -48,8 +54,34 @@ services:
                 aliases:
                     - backend-redis
 
+    # The dashboard assistant (services/assistant). Reached only through the backend's nginx, at
+    # /assistant-stream. It gets no database access and no JWT secret. deploy.sh turns the profile
+    # on, and a problem in this container never stops a deploy.
+    assistant:
+        profiles: ["assistant"]
+        image: ${ASSISTANT_IMAGE:-none}
+        restart: always
+        environment:
+            BACKEND_URL: http://backend
+            ASSISTANT_SERVICE_SECRET: ${ASSISTANT_SERVICE_SECRET:-}
+            LOCAL_MODEL_URL: http://model:8080
+            LOCAL_MODEL_NAME: ${LLM_MODEL_NAME:-local}
+            ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+            ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-6}
+        cpus: 1
+        mem_limit: 256m
+        read_only: true
+        cap_drop: [ALL]
+        security_opt: ["no-new-privileges:true"]
+        networks:
+            - internal
+            - llm
+
 networks:
     traefik_network:
+        external: true
+    llm:
+        name: constrix_llm
         external: true
     internal:
         driver: bridge

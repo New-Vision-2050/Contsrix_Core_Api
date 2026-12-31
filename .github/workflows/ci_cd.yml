@@ -31,6 +31,8 @@ jobs:
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
     outputs:
       image: ${{ steps.meta.outputs.image }}
+      # Empty when its build failed: the backend is deployed without the assistant.
+      assistant_image: ${{ steps.assistant.outcome == 'success' && steps.meta.outputs.assistant_image || '' }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -41,6 +43,7 @@ jobs:
           REPO="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "repo=${REPO}" >> "$GITHUB_OUTPUT"
           echo "image=${REPO}:${GITHUB_REF_NAME}-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+          echo "assistant_image=${REPO}/assistant:${GITHUB_REF_NAME}-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -69,6 +72,18 @@ jobs:
             ${{ steps.meta.outputs.repo }}:${{ github.ref_name }}
           cache-from: type=gha,scope=backend
           cache-to: type=gha,scope=backend,mode=max
+
+      - name: Build and push the assistant service
+        id: assistant
+        continue-on-error: true
+        uses: docker/build-push-action@v6
+        with:
+          context: services/assistant
+          push: true
+          provenance: false
+          tags: ${{ steps.meta.outputs.assistant_image }}
+          cache-from: type=gha,scope=assistant
+          cache-to: type=gha,scope=assistant,mode=max
 
   deploy:
     needs: build
@@ -146,6 +161,8 @@ jobs:
         uses: appleboy/ssh-action@v0.1.10
         env:
           IMAGE: ${{ needs.build.outputs.image }}
+          ASSISTANT_IMAGE: ${{ needs.build.outputs.assistant_image }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APP_ENV: ${{ env.APP_ENV }}
@@ -193,7 +210,7 @@ jobs:
           FACE_LIVENESS_CONFIDENCE_THRESHOLD: ${{ secrets.FACE_LIVENESS_CONFIDENCE_THRESHOLD }}
           PERF_REPORT_TOKEN: ${{ secrets.PERF_REPORT_TOKEN }}
         with:
-          envs: IMAGE,GHCR_USER,GHCR_TOKEN,APP_ENV,APP_DEBUG,DB_HOST,DB_PORT,DB_USERNAME,DB_PASSWORD,DB_NAME,APP_KEY,AWS_KEY,AWS_SECRET,JWT_SECRET,DEPLOYMENT_ID,MAIL_HOST,MAIL_PORT,MAIL_USERNAME,MAIL_PASSWORD,MAIL_ENCRYPTION,MAIL_FROM_ADDRESS,GOOGLE_MAPS_API_KEY,SMS_MORA_KEY,SMS_MORA_SENDER,SMS_MORA_USER,TWILIO_SID,TWILIO_AUTH_TOKEN,TWILIO_WHATSAPP_FROM,TWILIO_VOICE_API_KEY_SID,TWILIO_VOICE_API_KEY_SECRET,TWILIO_VOICE_FROM,OPENROUTER_API_KEY,REVERB_APP_ID,REVERB_APP_KEY,REVERB_APP_SECRET,PCLOUD_ENABLED,PCLOUD_EMAIL,PCLOUD_PASSWORD,PCLOUD_ROOT_FOLDER,PCLOUD_DISPATCH,FACE_RECOGNITION_ENABLED,AWS_REKOGNITION_ACCESS_KEY_ID,AWS_REKOGNITION_SECRET_ACCESS_KEY,AWS_REKOGNITION_REGION,FACE_MATCH_SIMILARITY_THRESHOLD,FACE_LIVENESS_CONFIDENCE_THRESHOLD,PERF_REPORT_TOKEN
+          envs: IMAGE,ASSISTANT_IMAGE,ANTHROPIC_API_KEY,GHCR_USER,GHCR_TOKEN,APP_ENV,APP_DEBUG,DB_HOST,DB_PORT,DB_USERNAME,DB_PASSWORD,DB_NAME,APP_KEY,AWS_KEY,AWS_SECRET,JWT_SECRET,DEPLOYMENT_ID,MAIL_HOST,MAIL_PORT,MAIL_USERNAME,MAIL_PASSWORD,MAIL_ENCRYPTION,MAIL_FROM_ADDRESS,GOOGLE_MAPS_API_KEY,SMS_MORA_KEY,SMS_MORA_SENDER,SMS_MORA_USER,TWILIO_SID,TWILIO_AUTH_TOKEN,TWILIO_WHATSAPP_FROM,TWILIO_VOICE_API_KEY_SID,TWILIO_VOICE_API_KEY_SECRET,TWILIO_VOICE_FROM,OPENROUTER_API_KEY,REVERB_APP_ID,REVERB_APP_KEY,REVERB_APP_SECRET,PCLOUD_ENABLED,PCLOUD_EMAIL,PCLOUD_PASSWORD,PCLOUD_ROOT_FOLDER,PCLOUD_DISPATCH,FACE_RECOGNITION_ENABLED,AWS_REKOGNITION_ACCESS_KEY_ID,AWS_REKOGNITION_SECRET_ACCESS_KEY,AWS_REKOGNITION_REGION,FACE_MATCH_SIMILARITY_THRESHOLD,FACE_LIVENESS_CONFIDENCE_THRESHOLD,PERF_REPORT_TOKEN
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           port: ${{ secrets.DEPLOY_PORT }}
@@ -204,7 +221,7 @@ jobs:
             #!/bin/bash
             set -e
             set -x
-            export IMAGE GHCR_USER GHCR_TOKEN
+            export IMAGE GHCR_USER GHCR_TOKEN ASSISTANT_IMAGE ANTHROPIC_API_KEY
             export APP_ENV="${{env.APP_ENV}}"
             export APP_DEBUG="${{env.APP_DEBUG}}"
             export DB_HOST="${{env.DB_HOST}}"

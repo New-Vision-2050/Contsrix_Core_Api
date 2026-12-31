@@ -1,0 +1,84 @@
+# The free model of the dashboard assistant: llama.cpp on the server's CPU.
+#
+# One copy for the whole server (dev and production share it), in its own compose project, so a
+# backend deploy never restarts it. It has no published port and its network has no way out: only
+# the assistant service can reach it, and it can't send anything anywhere.
+name: constrix-llm
+
+services:
+    # Puts the model file in the volume once, and checks it. Does nothing when it is already there.
+    download:
+        image: curlimages/curl:8.11.1
+        user: root
+        restart: "no"
+        environment:
+            MODEL_URL: ${LLM_MODEL_URL:?}
+            MODEL_SHA256: ${LLM_MODEL_SHA256:?}
+        volumes:
+            - models:/models
+        entrypoint: ["/bin/sh", "-ec"]
+        command:
+            - |
+                if [ -f "/models/$$MODEL_SHA256.gguf" ]; then echo "model is already here"; exit 0; fi
+                curl -fL --retry 5 --retry-all-errors -C - -o "/models/$$MODEL_SHA256.part" "$$MODEL_URL"
+                echo "$$MODEL_SHA256  /models/$$MODEL_SHA256.part" | sha256sum -c - || { rm -f "/models/$$MODEL_SHA256.part"; exit 1; }
+                mv "/models/$$MODEL_SHA256.part" "/models/$$MODEL_SHA256.gguf"
+                find /models -type f ! -name "$$MODEL_SHA256.gguf" -delete
+        networks:
+            - download
+
+    model:
+        image: ghcr.io/ggml-org/llama.cpp:server@${LLM_SERVER_DIGEST:?}
+        restart: unless-stopped
+        depends_on:
+            download:
+                condition: service_completed_successfully
+        command:
+            - --model
+            - /models/${LLM_MODEL_SHA256}.gguf
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8080"
+            - --ctx-size
+            - "12288"
+            - --parallel
+            - "1"
+            - --threads
+            - "${LLM_THREADS:-4}"
+            - --jinja
+            - --reasoning-budget
+            - "0"
+            # Prompts of earlier chats, kept in memory. The default (8 GB) doesn't fit in mem_limit.
+            - --cache-ram
+            - "1024"
+            - --no-webui
+        volumes:
+            - models:/models:ro
+        # Production runs on this machine too: the model gets half the cores at most, and the last
+        # turn when they are busy.
+        cpus: ${LLM_THREADS:-4}
+        cpu_shares: 256
+        mem_limit: ${LLM_MEMORY:-10g}
+        oom_score_adj: 800
+        cap_drop: [ALL]
+        security_opt: ["no-new-privileges:true"]
+        healthcheck:
+            test: ["CMD", "curl", "-sf", "http://127.0.0.1:8080/health"]
+            interval: 15s
+            timeout: 5s
+            retries: 5
+            start_period: 180s
+        networks:
+            - llm
+
+volumes:
+    models:
+        name: constrix-llm-models
+
+networks:
+    download:
+    # Created by deploy.sh, because the backend's compose project joins it too.
+    llm:
+        name: constrix_llm
+        external: true

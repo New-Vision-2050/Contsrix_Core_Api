@@ -1,0 +1,23 @@
+<?php
+
+return [
+    // Kill switch.
+    'enabled' => (bool) env('ASSISTANT_ENABLED', false),
+
+    // Company ids or domains that have the assistant, separated by commas. "*" = every company.
+    'companies' => array_values(array_filter(array_map('trim', explode(',', (string) env('ASSISTANT_COMPANIES', ''))))),
+
+    // Shared with the assistant service (services/assistant). Both sides refuse to work without it.
+    'service_secret' => env('ASSISTANT_SERVICE_SECRET'),
+
+    // "local": the model runs on our server, no data leaves it. "anthropic": Claude API.
+    'provider' => env('ASSISTANT_PROVIDER', 'local'),
+
+    'turn_ttl_seconds' => (int) env('ASSISTANT_TURN_TTL', 300),
+    'max_steps' => 8,
+    'max_rows' => 20,
+    'history_messages' => 12,
+
+    'daily_turns_per_user' => (int) env('ASSISTANT_DAILY_TURNS_PER_USER', 30),
+    'monthly_cost_limit_usd' => (float) env('ASSISTANT_MONTHLY_COST_LIMIT_USD', 100),
+];
