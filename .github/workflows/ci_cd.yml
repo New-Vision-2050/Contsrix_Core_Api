@@ -286,28 +286,31 @@ jobs:
 
             echo "Found container: $CONTAINER_NAME"
 
-            # Encode Firebase credentials as base64 for safe transfer
+            # Encode Firebase credentials as base64 for safe transfer. No command echo here: GitHub
+            # masks the secret in the log, but not all of its base64 form.
+            set +x
             FIREBASE_B64=$(echo '${{ secrets.FIREBASE_CREDENTIALS }}' | base64 -w 0)
 
             # Decode and write to container
-            echo "$FIREBASE_B64" | base64 -d | docker exec -i $CONTAINER_NAME bash -c 'cat > /var/www/public/firebase_credentials.json'
+            echo "$FIREBASE_B64" | base64 -d | docker exec -i $CONTAINER_NAME bash -c 'umask 077 && mkdir -p /var/www/storage/app && cat > /var/www/storage/app/firebase_credentials.json'
+            set -x
 
             # Set secure permissions inside container
-            docker exec $CONTAINER_NAME chmod 600 /var/www/public/firebase_credentials.json
-            docker exec $CONTAINER_NAME chown www-data:www-data /var/www/public/firebase_credentials.json
+            docker exec $CONTAINER_NAME chmod 600 /var/www/storage/app/firebase_credentials.json
+            docker exec $CONTAINER_NAME chown www-data:www-data /var/www/storage/app/firebase_credentials.json
 
             # Validate JSON inside container
             if docker exec $CONTAINER_NAME bash -c 'command -v jq &> /dev/null'; then
-              docker exec $CONTAINER_NAME bash -c 'jq empty /var/www/public/firebase_credentials.json' && \
+              docker exec $CONTAINER_NAME bash -c 'jq empty /var/www/storage/app/firebase_credentials.json' && \
               echo "✅ Firebase credentials validated" && \
-              docker exec $CONTAINER_NAME bash -c 'jq -r .project_id /var/www/public/firebase_credentials.json' || \
+              docker exec $CONTAINER_NAME bash -c 'jq -r .project_id /var/www/storage/app/firebase_credentials.json' || \
               (echo "❌ Invalid JSON in Firebase credentials" && exit 1)
             else
               echo "⚠️  jq not available in container, skipping validation"
             fi
 
             # Verify file exists
-            docker exec $CONTAINER_NAME ls -la /var/www/public/firebase_credentials.json
+            docker exec $CONTAINER_NAME ls -la /var/www/storage/app/firebase_credentials.json
             echo "✅ Firebase credentials deployed successfully to $CONTAINER_NAME"
 
             rm -rf $DEPLOY_DIR
