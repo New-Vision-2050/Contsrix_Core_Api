@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Assistant\Services;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Modules\Assistant\Enums\TurnStatus;
+use Modules\Assistant\Models\Conversation;
+use Modules\Assistant\Models\Message;
+use Modules\Assistant\Models\Turn;
+use Modules\User\Models\User;
+
+class TurnService
+{
+    public function __construct(private readonly AssistantAccess $access) {}
+
+    /** @return array{0: Turn, 1: string} the turn and its token. Only the hash is stored. */
+    public function start(User $user, string $text, ?string $conversationId): array
+    {
+        return DB::transaction(function () use ($user, $text, $conversationId) {
+            // One start at a time per user, so two tabs can't pass the limits together.
+            User::query()->whereKey($user->getKey())->lockForUpdate()->first(['id']);
+            $this->access->assertCanStart($user);
+
+            $conversation = $conversationId === null
+                ? Conversation::query()->create([
+                    'company_id' => $user->company_id,
+                    'user_id' => $user->id,
+                    'title' => Str::limit($text, 60),
+                ])
+                : $this->conversationOf($user, $conversationId);
+
+            $token = Str::random(64);
+            $turn = Turn::query()->create([
+                'conversation_id' => $conversation->id,
+                'company_id' => $user->company_id,
+                'user_id' => $user->id,
+                'token_hash' => hash('sha256', $token),
+                'status' => TurnStatus::RUNNING,
+                'expires_at' => now()->addSeconds(config('assistant.turn_ttl_seconds')),
+                'provider' => config('assistant.provider'),
+            ]);
+            $this->addMessage($turn, 'user', $text);
+            $conversation->touch();
+
+            return [$turn, $token];
+        });
+    }
+
+    public function conversationOf(User $user, string $id): Conversation
+    {
+        return Conversation::query()->where('user_id', $user->id)->findOrFail($id);
+    }
+
+    /** @return list<array{role: string, content: string}> */
+    public function history(Turn $turn): array
+    {
+        $messages = Message::query()
+            ->where('conversation_id', $turn->conversation_id)
+            ->orderByDesc('position')
+            ->limit(config('assistant.history_messages'))
+            ->get(['role', 'content'])
+            ->reverse()
+            ->values();
+
+        // A chat must open with the user.
+        return $messages
+            ->skipUntil(fn (Message $message) => $message->role === 'user')
+            ->map(fn (Message $message) => ['role' => $message->role, 'content' => $message->content])
+            ->values()
+            ->all();
+    }
+
+    /** @param array{status: string, text?: string|null, model?: string|null, input_tokens?: int, output_tokens?: int, cost_usd?: float, error?: string|null} $result */
+    public function finish(Turn $turn, array $result): void
+    {
+        DB::transaction(function () use ($turn, $result) {
+            $closed = Turn::query()->whereKey($turn->id)->where('status', TurnStatus::RUNNING)->update([
+                'status' => $result['status'],
+                'model' => $result['model'] ?? null,
+                'input_tokens' => $result['input_tokens'] ?? 0,
+                'output_tokens' => $result['output_tokens'] ?? 0,
+                'cost_usd' => $result['cost_usd'] ?? 0,
+                'error' => $result['error'] ?? null,
+            ]);
+
+            if ($closed && filled($result['text'] ?? null)) {
+                $this->addMessage($turn, 'assistant', $result['text']);
+            }
+        });
+    }
+
+    private function addMessage(Turn $turn, string $role, string $content): void
+    {
+        Message::query()->create([
+            'conversation_id' => $turn->conversation_id,
+            'turn_id' => $turn->id,
+            'role' => $role,
+            'content' => $content,
+            'position' => (int) Message::query()->where('conversation_id', $turn->conversation_id)->max('position') + 1,
+        ]);
+    }
+}
