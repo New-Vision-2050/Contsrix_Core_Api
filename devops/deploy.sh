@@ -247,6 +247,10 @@ echo "Waiting for deploy lock $DEPLOY_LOCK_FILE ..."
 flock 9
 echo "✓ Got deploy lock"
 
+# Adds the assistant's settings to .env, after the "cat .env" above on purpose.
+source ./assistant.sh
+prepare_assistant "$DEPLOY_DIR/.env" || true
+
 # The .env for this deploy (only replaced once we hold the lock, so a deploy that is
 # still waiting can't change the file used by the one that is running).
 install -m 600 "$DEPLOY_DIR/.env" "$APP_ENV_FILE"
@@ -264,6 +268,9 @@ if [ -n "$GHCR_TOKEN" ]; then
     echo "$GHCR_TOKEN" | DOCKER_CONFIG="$PULL_DOCKER_CONFIG" docker login ghcr.io -u "${GHCR_USER:-github-actions}" --password-stdin
     set -x
     DOCKER_CONFIG="$PULL_DOCKER_CONFIG" docker pull "$IMAGE" || { rm -rf "$PULL_DOCKER_CONFIG"; exit 1; }
+    if [ "$ASSISTANT_ENABLED" = true ]; then
+        DOCKER_CONFIG="$PULL_DOCKER_CONFIG" docker pull "$ASSISTANT_IMAGE" || ASSISTANT_ENABLED=false
+    fi
     rm -rf "$PULL_DOCKER_CONFIG"
 else
     docker pull "$IMAGE"
@@ -273,13 +280,20 @@ fi
 # The old containers keep serving traffic until the new one is healthy.
 docker compose -p $DOCKER_NAMESPACE up --force-recreate --remove-orphans -d
 
+# The assistant starts on its own, so a problem in it can't fail the deploy.
+if [ "$ASSISTANT_ENABLED" = true ]; then
+    docker compose -p $DOCKER_NAMESPACE --profile assistant up -d --no-deps assistant \
+        || echo "WARNING: the assistant did not start"
+    start_local_model || true
+fi
+
 # ============================================
 # ZERO-DOWNTIME SWITCH: wait for the new container to be healthy
 # ============================================
 # The entrypoint runs migrations, seeders and caches before the app starts
 # (~2 minutes). Traefik only routes to containers whose health check passes,
 # so the old container must stay up until then.
-NEW_CONTAINERS=$(docker compose -p $DOCKER_NAMESPACE ps -q)
+NEW_CONTAINERS=$(docker compose -p $DOCKER_NAMESPACE ps -q backend redis)
 if [ -z "$NEW_CONTAINERS" ]; then
     echo "ERROR: no new containers found for $DOCKER_NAMESPACE. Keeping the old containers running."
     exit 1
@@ -299,7 +313,7 @@ while true; do
             unhealthy|exited|dead|missing)
                 echo "ERROR: new container $cid is $STATUS. Keeping the old containers running."
                 docker logs --tail 100 "$cid" || true
-                docker compose -p $DOCKER_NAMESPACE down || true
+                docker compose -p $DOCKER_NAMESPACE --profile assistant down || true
                 exit 1
                 ;;
             *) ALL_HEALTHY=false ;;
@@ -312,7 +326,7 @@ while true; do
     if [ "$SECONDS_WAITED" -ge "$HEALTH_TIMEOUT" ]; then
         echo "ERROR: new containers not healthy after ${HEALTH_TIMEOUT}s. Keeping the old containers running."
         for cid in $NEW_CONTAINERS; do docker logs --tail 100 "$cid" || true; done
-        docker compose -p $DOCKER_NAMESPACE down || true
+        docker compose -p $DOCKER_NAMESPACE --profile assistant down || true
         exit 1
     fi
     sleep 5
@@ -331,7 +345,8 @@ fi
 # Remove older images of this deployment (keep the one now running).
 # Also removes the old server-built image (backend-<id>) from before images came from CI.
 IMAGE_REPO="${IMAGE%:*}"
-OLD_IMAGES=$( { docker images "$IMAGE_REPO" --format "{{.Repository}}:{{.Tag}}" | grep ":${DEPLOYMENT_ID}-" | grep -vxF "$IMAGE"; docker images "backend-${DEPLOYMENT_ID}" --format "{{.Repository}}:{{.Tag}}"; } || true)
+ASSISTANT_REPO="${ASSISTANT_IMAGE%:*}"
+OLD_IMAGES=$( { [ -z "$ASSISTANT_REPO" ] || docker images "$ASSISTANT_REPO" --format "{{.Repository}}:{{.Tag}}" | grep ":${DEPLOYMENT_ID}-" | grep -vxF "$ASSISTANT_IMAGE"; docker images "$IMAGE_REPO" --format "{{.Repository}}:{{.Tag}}" | grep ":${DEPLOYMENT_ID}-" | grep -vxF "$IMAGE"; docker images "backend-${DEPLOYMENT_ID}" --format "{{.Repository}}:{{.Tag}}"; } || true)
 for img in $OLD_IMAGES; do
     echo "Removing old image $img"
     docker rmi "$img" || echo "Image $img is still in use, skipping removal"

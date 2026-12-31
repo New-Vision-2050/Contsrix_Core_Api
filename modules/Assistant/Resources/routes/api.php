@@ -1,0 +1,23 @@
+<?php
+
+use Illuminate\Support\Facades\Route;
+use Modules\Assistant\Controllers\ConversationController;
+use Modules\Assistant\Controllers\TurnController;
+use Modules\Assistant\Middleware\AuthenticateTurn;
+use Stancl\Tenancy\Middleware\InitializeTenancyByRequestData;
+
+// The dashboard, with the user's normal session.
+Route::middleware(['auth:api', InitializeTenancyByRequestData::class])->group(function () {
+    Route::get('/status', [ConversationController::class, 'status']);
+    Route::get('/conversations', [ConversationController::class, 'index']);
+    Route::get('/conversations/{id}', [ConversationController::class, 'show']);
+    Route::delete('/conversations/{id}', [ConversationController::class, 'destroy']);
+    Route::post('/messages', [ConversationController::class, 'send'])->middleware('throttle:20,1');
+});
+
+// The assistant service, inside one turn. The turn token opens these routes and nothing else.
+Route::middleware([AuthenticateTurn::class])->prefix('turn')->group(function () {
+    Route::get('/', [TurnController::class, 'context']);
+    Route::post('/tools/{tool}', [TurnController::class, 'tool']);
+    Route::post('/finish', [TurnController::class, 'finish']);
+});

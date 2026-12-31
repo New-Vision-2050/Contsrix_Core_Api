@@ -1,0 +1,14 @@
+{
+    "name": "Assistant",
+    "alias": "assistant",
+    "description": "Dashboard assistant: decides what a chat turn may read, and records it",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\Assistant\\Providers\\AssistantServiceProvider"
+    ],
+    "aliases": {},
+    "files": [],
+    "requires": [],
+    "namespace": "Modules"
+}
