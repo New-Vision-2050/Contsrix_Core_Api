@@ -8,6 +8,7 @@ use App\Exceptions\CustomException;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Enums\TurnStatus;
 use Modules\Assistant\Models\Turn;
+use Modules\Company\CompanyCore\Models\Domain;
 use Modules\Company\ManagementHierarchy\Models\UserCanAccessManagementHierarchy;
 use Modules\User\Models\User;
 
@@ -18,11 +19,19 @@ class AssistantAccess
 {
     public function isOpenFor(User $user): bool
     {
-        $companies = config('assistant.companies');
-
         return config('assistant.enabled')
             && filled(config('assistant.service_secret'))
-            && (in_array('*', $companies, true) || in_array((string) $user->company_id, $companies, true));
+            && $this->companyHasIt($user);
+    }
+
+    /** The setting lists company ids or company domains, or * for all of them. */
+    private function companyHasIt(User $user): bool
+    {
+        $companies = config('assistant.companies');
+
+        return in_array('*', $companies, true)
+            || in_array((string) $user->company_id, $companies, true)
+            || Domain::query()->where('company_id', $user->company_id)->whereIn('domain', $companies)->exists();
     }
 
     public function remainingToday(User $user): int
@@ -35,7 +44,8 @@ class AssistantAccess
     public function assertCanStart(User $user): void
     {
         if (! $this->isOpenFor($user)) {
-            throw new CustomException('المساعد غير متاح لحسابك.', 403);
+            // Not 403: the dashboard signs the user out on that.
+            throw new CustomException('المساعد غير متاح لحسابك.', 404);
         }
 
         if ($this->remainingToday($user) === 0) {

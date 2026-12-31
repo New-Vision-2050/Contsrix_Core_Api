@@ -4,7 +4,7 @@ return [
     // Kill switch.
     'enabled' => (bool) env('ASSISTANT_ENABLED', false),
 
-    // Company ids that have the assistant, separated by commas. "*" = every company.
+    // Company ids or domains that have the assistant, separated by commas. "*" = every company.
     'companies' => array_values(array_filter(array_map('trim', explode(',', (string) env('ASSISTANT_COMPANIES', ''))))),
 
     // Shared with the assistant service (services/assistant). Both sides refuse to work without it.
