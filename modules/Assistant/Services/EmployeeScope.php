@@ -6,6 +6,7 @@ namespace Modules\Assistant\Services;
 
 use Illuminate\Database\Eloquent\Builder;
 use Modules\Assistant\DTO\Viewer;
+use Modules\Assistant\Support\Words;
 use Modules\CompanyUser\Enum\CompanyUserRole;
 use Modules\User\Models\User;
 
@@ -34,16 +35,15 @@ class EmployeeScope
                 ->orWhere('users.id', (string) $viewer->user->id));
         }
 
-        // Each word on its own: "سامي الحربي" also finds "سامي محمد الحربي".
-        foreach ($this->words($filters['name'] ?? null) as $word) {
+        foreach (Words::patterns($filters['name'] ?? null) as $word) {
             $query->where('users.name', 'like', $word);
         }
 
-        foreach ($this->words($filters['branch'] ?? null) as $word) {
+        foreach (Words::patterns($filters['branch'] ?? null) as $word) {
             $query->whereHas('userProfessionalData.branch', fn ($branch) => $branch->where('name', 'like', $word));
         }
 
-        foreach ($this->words($filters['job_title'] ?? null) as $word) {
+        foreach (Words::patterns($filters['job_title'] ?? null) as $word) {
             $query->whereHas('userProfessionalData.jobTitle.translations', fn ($translation) => $translation
                 ->where('field', 'name')->where('content', 'like', $word));
         }
@@ -57,13 +57,5 @@ class EmployeeScope
         return $companies
             ->where('company_id', tenant('id'))
             ->where('role', (string) CompanyUserRole::EMPLOYEE->value);
-    }
-
-    /** @return list<string> LIKE patterns */
-    private function words(?string $text): array
-    {
-        $words = preg_split('/\s+/u', trim((string) $text), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-
-        return array_map(fn (string $word) => '%'.addcslashes($word, '%_\\').'%', $words);
     }
 }

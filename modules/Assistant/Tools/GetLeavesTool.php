@@ -1,0 +1,95 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Assistant\Tools;
+
+use Modules\Assistant\Contracts\Tool;
+use Modules\Assistant\DTO\ToolResult;
+use Modules\Assistant\DTO\Viewer;
+use Modules\Assistant\Services\EmployeeScope;
+use Modules\Assistant\Support\Day;
+use Modules\Attendance\Models\LeaveRequest;
+use Modules\RoleAndPermission\Enums\Permission;
+
+class GetLeavesTool implements Tool
+{
+    private const STATUSES = [
+        LeaveRequest::STATUS_PENDING, LeaveRequest::STATUS_APPROVED,
+        LeaveRequest::STATUS_REJECTED, LeaveRequest::STATUS_CANCELLED,
+    ];
+
+    public function __construct(private readonly EmployeeScope $employees) {}
+
+    public function name(): string
+    {
+        return 'get_leaves';
+    }
+
+    public function description(): string
+    {
+        return 'يرجع طلبات إجازات الموظفين. من في إجازة في يوم معين: أرسل day مع status=approved.';
+    }
+
+    public function parameters(): array
+    {
+        return [
+            'type' => 'object',
+            'properties' => [
+                'day' => ['type' => 'string', 'description' => 'الإجازات التي تشمل هذا اليوم: today أو yesterday أو tomorrow أو تاريخ بصيغة YYYY-MM-DD'],
+                'employee_name' => ['type' => 'string', 'description' => 'لو السؤال عن موظف معين'],
+                'status' => ['type' => 'string', 'enum' => self::STATUSES, 'description' => 'pending = في انتظار الموافقة'],
+            ],
+            'required' => [],
+        ];
+    }
+
+    public function rules(): array
+    {
+        return [
+            'day' => ['nullable', 'string', Day::rule(['today', 'yesterday', 'tomorrow'])],
+            'employee_name' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'in:'.implode(',', self::STATUSES)],
+        ];
+    }
+
+    public function permissions(): array
+    {
+        return [Permission::LEAVE_REQUEST_LIST()];
+    }
+
+    public function fields(): array
+    {
+        return ['name' => true, 'leave' => false, 'from' => false, 'to' => false, 'days' => false, 'status' => false];
+    }
+
+    public function run(array $arguments, Viewer $viewer): ToolResult
+    {
+        $day = isset($arguments['day']) ? Day::resolve($arguments['day']) : null;
+        $people = $this->employees->query($viewer, ['name' => $arguments['employee_name'] ?? null]);
+
+        $query = LeaveRequest::query()
+            ->where('company_id', $viewer->user->company_id)
+            ->whereIn('user_id', $people->select('users.id'))
+            ->when($arguments['status'] ?? null, fn ($leaves, $status) => $leaves->where('status', $status))
+            ->when($day, fn ($leaves) => $leaves->whereDate('start_date', '<=', $day)->whereDate('end_date', '>=', $day));
+        $total = $query->count();
+
+        $rows = $query
+            ->with(['user:id,name,company_id', 'leavePolicy'])
+            ->orderByDesc('start_date')
+            ->limit(config('assistant.max_rows'))
+            ->get()
+            ->map(fn (LeaveRequest $leave) => [
+                'name' => $leave->user?->name,
+                'leave' => $leave->leavePolicy?->name,
+                'from' => $leave->start_date?->toDateString(),
+                'to' => $leave->end_date?->toDateString(),
+                'days' => $leave->total_days,
+                'status' => $leave->status,
+            ])
+            ->all();
+
+        return new ToolResult($total, $rows, $day === null ? [] : ['day' => $day]);
+    }
+}

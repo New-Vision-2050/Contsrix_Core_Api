@@ -8,7 +8,11 @@ use BasePackage\Shared\Module\ModuleServiceProvider;
 use Illuminate\Support\Facades\Route;
 use Modules\Assistant\Services\ToolRegistry;
 use Modules\Assistant\Tools\GetAttendanceTool;
+use Modules\Assistant\Tools\GetLeavesTool;
+use Modules\Assistant\Tools\SearchClientRequestsTool;
 use Modules\Assistant\Tools\SearchEmployeesTool;
+use Modules\Assistant\Tools\SearchProjectsTool;
+use Modules\Assistant\Tools\SearchTasksTool;
 
 class AssistantServiceProvider extends ModuleServiceProvider
 {
@@ -16,6 +20,10 @@ class AssistantServiceProvider extends ModuleServiceProvider
     private const TOOLS = [
         SearchEmployeesTool::class,
         GetAttendanceTool::class,
+        GetLeavesTool::class,
+        SearchProjectsTool::class,
+        SearchTasksTool::class,
+        SearchClientRequestsTool::class,
     ];
 
     public static function getModuleName(): string

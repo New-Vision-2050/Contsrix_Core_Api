@@ -2,7 +2,7 @@
 # Sourced by deploy.sh: gets the dashboard assistant ready for this deployment.
 # Nothing here may stop a backend deploy: on any problem the assistant stays off.
 
-ASSISTANT_DEPLOYMENTS="${ASSISTANT_DEPLOYMENTS:-dev}"
+ASSISTANT_DEPLOYMENTS="${ASSISTANT_DEPLOYMENTS:-dev production}"
 ASSISTANT_ENABLED=false
 
 prepare_assistant() {
@@ -15,6 +15,9 @@ prepare_assistant() {
         *) echo "Assistant: off for $DEPLOYMENT_ID"; return 0 ;;
     esac
     [ -n "$ASSISTANT_IMAGE" ] || { echo "Assistant: no image"; return 0; }
+
+    # Production starts with one company. Everywhere else it is open to all of them.
+    [ "$DEPLOYMENT_ID" = production ] && ASSISTANT_COMPANIES="${ASSISTANT_COMPANIES:-vd.constrix-nv.com}"
 
     # A new secret for every deploy. The deploy log is public: never print it.
     { set +x; } 2>/dev/null

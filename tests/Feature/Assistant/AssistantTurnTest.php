@@ -194,6 +194,78 @@ class AssistantTurnTest extends TestCase
         $this->tool($token, 'get_attendance', ['day' => 'tomorrow'])->assertJsonPath('error', 'invalid_arguments');
     }
 
+    public function test_leaves_on_a_day(): void
+    {
+        $this->grant($this->actor, Permission::LEAVE_REQUEST_LIST());
+        $this->travelTo('2026-12-31 12:00:00');
+        $this->leave($this->sameBranch, '2026-12-30', '2027-01-02', 'approved');
+        $this->leave($this->actor, '2027-01-01', '2027-01-01', 'pending');
+        $this->leave($this->otherBranch, '2026-12-31', '2026-12-31', 'approved');
+        $this->leave($this->stranger, '2026-12-31', '2026-12-31', 'approved');
+        $token = $this->send('مين في إجازة؟')->json('payload.stream_token');
+
+        $today = $this->tool($token, 'get_leaves', ['day' => 'today', 'status' => 'approved'])->assertOk()->json();
+        $this->assertSame(['سامي محمد الحربي'], array_column($today['rows'], 'name'));
+        $this->assertSame(['2026-12-30', '2027-01-02'], [$today['rows'][0]['from'], $today['rows'][0]['to']]);
+        $this->assertSame(2, $this->tool($token, 'get_leaves', ['day' => 'tomorrow'])->json('total'));
+        $this->assertSame(1, $this->tool($token, 'get_leaves', ['status' => 'pending'])->json('total'));
+    }
+
+    public function test_projects_are_the_ones_the_user_works_on(): void
+    {
+        $this->grant($this->actor, Permission::PROJECT_MANAGEMENT_LIST());
+        $this->project($this->company, 'برج النخيل', $this->actor, 1);
+        $worksOn = $this->project($this->company, 'مدرسة الياسمين', $this->sameBranch, -1);
+        $this->project($this->company, 'برج الورد', $this->sameBranch, 1);
+        $this->project($this->stranger->company, 'برج الغريب', $this->actor, 1);
+        DB::table('project_employees')->insert([
+            'id' => (string) Str::uuid(), 'project_id' => $worksOn, 'user_id' => $this->actor->id, 'company_id' => $this->company->id,
+        ]);
+        $token = $this->send('المشاريع')->json('payload.stream_token');
+
+        $names = array_column($this->tool($token, 'search_projects', [])->assertOk()->json('rows'), 'name');
+        $this->assertEqualsCanonicalizing(['برج النخيل', 'مدرسة الياسمين'], $names);
+        $this->assertSame(['مدرسة الياسمين'], array_column($this->tool($token, 'search_projects', ['status' => 'stopped'])->json('rows'), 'name'));
+        $this->assertSame(1, $this->tool($token, 'search_projects', ['manager_name' => 'سامي الحربي'])->json('total'));
+        $this->assertSame(['برج النخيل'], array_column($this->tool($token, 'search_projects', ['manager_name' => 'me'])->json('rows'), 'name'));
+    }
+
+    public function test_tasks_of_others_need_the_admin_permission(): void
+    {
+        $this->travelTo('2026-12-31 12:00:00');
+        foreach ([[$this->actor, 'مهمتي'], [$this->sameBranch, 'مهمة زميلي'], [$this->otherBranch, 'مهمة فرع تاني'], [$this->stranger, 'مهمة شركة تانية']] as [$user, $title]) {
+            DB::table('employee_task_requests')->insert([
+                'id' => (string) Str::uuid(), 'company_id' => $user->company_id, 'user_id' => $user->id, 'serial_number' => Str::random(8),
+                'title' => $title, 'duration_hours' => 1, 'task_date' => '2026-12-31', 'task_latitude' => 0, 'task_longitude' => 0, 'status' => 'pending',
+            ]);
+        }
+        $titles = fn (string $token, array $arguments = []) => array_column($this->tool($token, 'search_tasks', $arguments)->assertOk()->json('rows'), 'title');
+
+        $this->grant($this->actor, Permission::EMPLOYEE_TASK_LIST());
+        $token = $this->send('المهام')->json('payload.stream_token');
+        $this->assertSame(['مهمتي'], $titles($token));
+        $this->assertSame(['مهمتي'], $titles($token, ['employee_name' => 'سامي']));
+
+        $this->grant($this->actor, Permission::EMPLOYEE_TASK_ADMIN_LIST());
+        $this->assertEqualsCanonicalizing(['مهمتي', 'مهمة زميلي'], $titles($token, ['day' => 'today', 'status' => 'pending']));
+        $this->assertSame(['مهمتي'], $titles($token, ['employee_name' => 'me']));
+        $this->assertSame([], $titles($token, ['day' => 'tomorrow']));
+    }
+
+    public function test_client_requests_of_the_users_branches(): void
+    {
+        $this->grant($this->actor, Permission::CLIENT_REQUEST_LIST());
+        $this->clientRequest($this->company, 'CR-1', $this->branchOf($this->actor), 'pending');
+        $this->clientRequest($this->company, 'CR-2', $this->branchOf($this->otherBranch), 'pending');
+        $this->clientRequest($this->stranger->company, 'CR-3', $this->branchOf($this->actor), 'pending');
+        $token = $this->send('طلبات العملاء')->json('payload.stream_token');
+
+        $result = $this->tool($token, 'search_client_requests', ['status' => 'pending'])->assertOk()->json();
+        $this->assertSame(['CR-1'], array_column($result['rows'], 'number'));
+        $this->assertSame(0, $this->tool($token, 'search_client_requests', ['number' => 'CR-2'])->json('total'));
+        $this->assertSame(0, $this->tool($token, 'search_client_requests', ['status' => 'rejected'])->json('total'));
+    }
+
     public function test_limits(): void
     {
         $this->send('1')->assertOk();
@@ -250,6 +322,35 @@ class AssistantTurnTest extends TestCase
     private function finish(string $token): void
     {
         $this->service($token)->postJson('/api/v1/assistant/turn/finish', ['status' => 'done'])->assertOk();
+    }
+
+    private function leave(User $user, string $from, string $to, string $status): void
+    {
+        Schema::withoutForeignKeyConstraints(fn () => DB::table('leave_requests')->insert([
+            'id' => (string) Str::uuid(), 'user_id' => $user->id, 'company_id' => $user->company_id, 'leave_type_id' => (string) Str::uuid(),
+            'start_date' => $from, 'end_date' => $to, 'total_days' => 1, 'reason' => 'x', 'status' => $status,
+            'requested_by' => $user->id, 'requested_at' => now(), 'created_at' => now(),
+        ]));
+    }
+
+    private function project(Company $company, string $name, User $manager, int $status): string
+    {
+        $id = (string) Str::uuid();
+        Schema::withoutForeignKeyConstraints(fn () => DB::table('projects')->insert([
+            'id' => $id, 'serial_number' => Str::random(8), 'code_report' => 'jeddah', 'company_id' => $company->id,
+            'name' => $name, 'manager_id' => $manager->id, 'status' => $status, 'project_type_id' => 1, 'sub_project_type_id' => 1, 'sub_sub_project_type_id' => 1, 'created_at' => now(),
+        ]));
+
+        return $id;
+    }
+
+    private function clientRequest(Company $company, string $number, string $branchId, string $status): void
+    {
+        Schema::withoutForeignKeyConstraints(fn () => DB::table('client_requests')->insert([
+            'id' => (string) Str::uuid(), 'serial_number' => $number, 'company_id' => $company->id, 'client_type' => 'individual',
+            'client_request_type_id' => 1, 'client_request_receiver_from_id' => 1,
+            'client_id' => (string) Str::uuid(), 'branch_id' => $branchId, 'status_client_request' => $status, 'created_at' => now(),
+        ]));
     }
 
     private function branchOf(User $user): string
