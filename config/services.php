@@ -61,7 +61,8 @@ return [
     ],
 
     'firebase' => [
-        'credentials' => env('FIREBASE_CREDENTIALS', public_path('firebase_credentials.json')),
+        // Written by the deploy (ci_cd.yml). Never under public/: nginx serves that folder.
+        'credentials' => env('FIREBASE_CREDENTIALS', storage_path('app/firebase_credentials.json')),
     ],
 
     /*
