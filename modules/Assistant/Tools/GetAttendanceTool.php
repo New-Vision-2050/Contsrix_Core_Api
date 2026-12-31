@@ -1,0 +1,119 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Assistant\Tools;
+
+use Carbon\CarbonImmutable;
+use Modules\Assistant\Contracts\Tool;
+use Modules\Assistant\DTO\ToolResult;
+use Modules\Assistant\DTO\Viewer;
+use Modules\Assistant\Services\EmployeeScope;
+use Modules\Attendance\Models\Attendance;
+use Modules\RoleAndPermission\Enums\Permission;
+
+class GetAttendanceTool implements Tool
+{
+    private const DATE = '/^(today|yesterday|\d{4}-\d{2}-\d{2})$/';
+
+    public function __construct(private readonly EmployeeScope $employees) {}
+
+    public function name(): string
+    {
+        return 'get_attendance';
+    }
+
+    public function description(): string
+    {
+        return 'يرجع حضور الموظفين في يوم واحد: من حضر ومن تأخر ومن غاب.';
+    }
+
+    public function parameters(): array
+    {
+        return [
+            'type' => 'object',
+            'properties' => [
+                'day' => ['type' => 'string', 'description' => 'اكتب today لليوم (النهاردة)، أو yesterday لأمس (امبارح)، أو تاريخ بصيغة YYYY-MM-DD'],
+                'employee_name' => ['type' => 'string', 'description' => 'لو السؤال عن موظف معين'],
+                'status' => ['type' => 'string', 'enum' => ['present', 'late', 'absent', 'holiday'], 'description' => 'لو السؤال عن حالة معينة. من سأل هل فلان حضر لا ترسل الحالة'],
+            ],
+            'required' => ['day'],
+        ];
+    }
+
+    public function rules(): array
+    {
+        return [
+            'day' => ['required', 'string', 'regex:'.self::DATE],
+            'employee_name' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'in:present,late,absent,holiday'],
+        ];
+    }
+
+    public function permissions(): array
+    {
+        return [Permission::EMPLOYEE_ATTENDANCE_VIEW()];
+    }
+
+    public function fields(): array
+    {
+        return ['name' => true, 'job_title' => true, 'attendance' => true, 'branch' => false, 'clock_in' => false];
+    }
+
+    public function run(array $arguments, Viewer $viewer): ToolResult
+    {
+        // The server works out the date: small models get "today" wrong too often.
+        $today = CarbonImmutable::now(getTimeZoneBranchByRequest());
+        $day = match ($arguments['day']) {
+            'today' => $today->toDateString(),
+            'yesterday' => $today->subDay()->toDateString(),
+            default => $arguments['day'],
+        };
+
+        $people = $this->employees->query($viewer, ['name' => $arguments['employee_name'] ?? null]);
+
+        // One day can hold several rows for one person (one per shift).
+        $records = Attendance::query()
+            ->where('company_id', $viewer->user->company_id)
+            ->where('business_date', $day)
+            ->whereIn('user_id', $people->select('users.id'))
+            ->with(['user:id,name,company_id,global_company_user_id', 'user.userProfessionalData.jobTitle', 'user.userProfessionalData.branch:id,name'])
+            ->orderBy('clock_in_time')
+            ->get(['id', 'user_id', 'company_id', 'clock_in_time', 'is_late', 'is_absent', 'is_holiday'])
+            ->groupBy(fn (Attendance $record) => (string) $record->user_id)
+            ->map(fn ($shifts) => [
+                'name' => $shifts->first()->user?->name,
+                'job_title' => $shifts->first()->user?->userProfessionalData?->jobTitle?->name,
+                'branch' => $shifts->first()->user?->userProfessionalData?->branch?->name,
+                'attendance' => $this->statusOf($shifts),
+            ]);
+
+        $counts = $records->countBy('attendance');
+        $asked = $arguments['status'] ?? null;
+        $shown = $records->when($asked, fn ($rows) => $rows->where('attendance', $asked))->sortBy('name')->values();
+
+        return new ToolResult(
+            $shown->count(),
+            $shown->take(config('assistant.max_rows'))->all(),
+            [
+                'day' => $day,
+                'counts' => $counts->all(),
+                ...($day === $today->toDateString() ? ['note' => 'اليوم لم ينته بعد، والغياب يكتمل تسجيله في آخر اليوم'] : []),
+            ],
+        );
+    }
+
+    /** Same order as the attendance screen: one attended shift makes the day attended. */
+    private function statusOf($shifts): string
+    {
+        $attended = $shifts->filter(fn (Attendance $shift) => ! $shift->is_absent && ! $shift->is_holiday && $shift->clock_in_time);
+
+        return match (true) {
+            $attended->contains(fn (Attendance $shift) => (bool) $shift->is_late) => 'late',
+            $attended->isNotEmpty() => 'present',
+            $shifts->contains(fn (Attendance $shift) => (bool) $shift->is_holiday) => 'holiday',
+            $shifts->contains(fn (Attendance $shift) => (bool) $shift->is_absent) => 'absent',
+            default => 'not_recorded_yet',
+        };
+    }
+}
