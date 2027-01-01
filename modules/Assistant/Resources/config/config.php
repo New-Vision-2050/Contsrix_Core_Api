@@ -13,6 +13,10 @@ return [
     // "local": the model runs on our server, no data leaves it. "anthropic": Claude API.
     'provider' => env('ASSISTANT_PROVIDER', 'local'),
 
+    // Changes that can be made from the chat, by tool name, separated by commas. "*" = all.
+    'writes' => array_values(array_filter(array_map('trim', explode(',', (string) env('ASSISTANT_WRITES', ''))))),
+    'action_ttl_seconds' => 600,
+
     'turn_ttl_seconds' => (int) env('ASSISTANT_TURN_TTL', 300),
     'max_steps' => 8,
     'max_rows' => 20,

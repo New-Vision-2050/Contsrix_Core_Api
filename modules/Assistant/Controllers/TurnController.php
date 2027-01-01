@@ -11,6 +11,7 @@ use Modules\Assistant\Models\Turn;
 use Modules\Assistant\Requests\FinishTurnRequest;
 use Modules\Assistant\Services\AssistantAccess;
 use Modules\Assistant\Services\SystemPrompt;
+use Modules\Assistant\Services\Toolbox;
 use Modules\Assistant\Services\ToolRegistry;
 use Modules\Assistant\Services\TurnService;
 use Modules\Assistant\Support\Words;
@@ -23,6 +24,7 @@ class TurnController extends Controller
     public function __construct(
         private readonly AssistantAccess $access,
         private readonly SystemPrompt $prompt,
+        private readonly Toolbox $toolbox,
         private readonly ToolRegistry $tools,
         private readonly TurnService $turns,
     ) {}
@@ -33,7 +35,7 @@ class TurnController extends Controller
         return response()->json([
             'provider' => config('assistant.provider'),
             'system' => $this->prompt->text(),
-            'tools' => $this->tools->definitions(),
+            'tools' => $this->toolbox->definitions(),
         ]);
     }
 
@@ -45,7 +47,7 @@ class TurnController extends Controller
             'provider' => $turn->provider,
             'max_steps' => config('assistant.max_steps'),
             'system' => $this->prompt->text(),
-            'tools' => $this->tools->definitions(),
+            'tools' => $this->toolbox->definitions(),
             'messages' => $this->turns->history($turn),
         ]);
     }

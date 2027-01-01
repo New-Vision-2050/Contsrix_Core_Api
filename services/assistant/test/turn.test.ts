@@ -115,6 +115,16 @@ test("an answer written by the backend goes out without asking the model again",
   assert.equal(finished().text, "الغائبون: 1\nليلى");
 });
 
+test("a confirmation card goes to the dashboard and not to the model", async () => {
+  toolResult = { message: "لم ينفذ شيء بعد", card: { id: "card-1", title: "إضافة موظف" } };
+  modelSteps = [callTool("c1"), [{ choices: [{ index: 0, delta: { content: "راجع الكارت" } }] }]];
+
+  const events = await ask();
+
+  assert.deepEqual(events[1], { type: "card", card: { id: "card-1", title: "إضافة موظف" } });
+  assert.ok(!JSON.stringify(requests.filter((request) => request.url === "/v1/chat/completions")).includes("card-1"));
+});
+
 test("stops a model that never answers", async () => {
   modelSteps = [callTool("1"), callTool("2"), callTool("3"), callTool("4")];
 

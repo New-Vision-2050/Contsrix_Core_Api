@@ -9,7 +9,10 @@ use Carbon\CarbonImmutable;
 /** Days as the model may write them. The server works out the date: small models get it wrong. */
 final class Day
 {
-    /** @param list<string> $words from today, yesterday, tomorrow */
+    /** A weekday is the next one after today. */
+    public const COMING = ['today', 'tomorrow', 'saturday', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
+
+    /** @param list<string> $words from today, yesterday, tomorrow and the weekdays */
     public static function rule(array $words): string
     {
         return 'regex:/^('.implode('|', $words).'|\d{4}-\d{2}-\d{2})$/';
@@ -20,9 +23,9 @@ final class Day
         return CarbonImmutable::now(getTimeZoneBranchByRequest());
     }
 
-    public static function forPeople(string $day): string
+    public static function forPeople(string $day, bool $withYear = false): string
     {
-        return CarbonImmutable::parse($day)->locale(app()->getLocale())->isoFormat('dddd D MMMM');
+        return CarbonImmutable::parse($day)->locale(app()->getLocale())->isoFormat($withYear ? 'dddd D MMMM YYYY' : 'dddd D MMMM');
     }
 
     public static function resolve(string $day): string
@@ -31,7 +34,7 @@ final class Day
             'today' => self::today()->toDateString(),
             'yesterday' => self::today()->subDay()->toDateString(),
             'tomorrow' => self::today()->addDay()->toDateString(),
-            default => $day,
+            default => in_array($day, self::COMING, true) ? self::today()->next($day)->toDateString() : $day,
         };
     }
 }

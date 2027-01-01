@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\Assistant\Controllers\ActionController;
 use Modules\Assistant\Controllers\ConversationController;
 use Modules\Assistant\Controllers\TurnController;
 use Modules\Assistant\Middleware\AuthenticateService;
@@ -14,6 +15,10 @@ Route::middleware(['auth:api', InitializeTenancyByRequestData::class])->group(fu
     Route::get('/conversations/{id}', [ConversationController::class, 'show']);
     Route::delete('/conversations/{id}', [ConversationController::class, 'destroy']);
     Route::post('/messages', [ConversationController::class, 'send'])->middleware('throttle:20,1');
+
+    // Only the user's own login reaches these. The turn token below does not.
+    Route::post('/actions/{id}/confirm', [ActionController::class, 'confirm'])->middleware('throttle:20,1');
+    Route::post('/actions/{id}/cancel', [ActionController::class, 'cancel'])->middleware('throttle:20,1');
 });
 
 // The assistant service, outside any turn: fixed text only.

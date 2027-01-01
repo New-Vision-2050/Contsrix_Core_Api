@@ -13,6 +13,7 @@ use Modules\Attendance\Models\LeaveRequest;
 use Modules\Attendance\Support\ScheduledWorkDays;
 use Modules\Leave\LeavePolicy\Models\LeavePolicy;
 use Modules\Leave\LeaveRequest\DTO\CreateLeaveRequestDTO;
+use Modules\Leave\LeaveRequest\Exceptions\LeaveRequestRefused;
 use Modules\Process\Enums\ProcessStatus;
 use Modules\Process\Enums\ProcessStepStatus;
 use Modules\User\Models\User;
@@ -41,27 +42,31 @@ class LeaveRequestService
     ) {}
 
     /**
-     * Create a leave request for the authenticated employee and start its workflow.
+     * Every creation rule, without creating anything.
+     *
+     * @return array{policy: LeavePolicy, start: Carbon, end: Carbon, total_days: int}
+     *
+     * @throws LeaveRequestRefused
      */
-    public function create(User $user, CreateLeaveRequestDTO $dto): LeaveRequest
+    public function check(User $user, CreateLeaveRequestDTO $dto): array
     {
-        $companyId = (string) tenant('id');
-
         $policy = LeavePolicy::query()
-            ->where('company_id', $companyId)
+            ->where('company_id', (string) tenant('id'))
             ->findOrFail($dto->leave_policy_id);
         $policy->loadMissing('leaveType');
 
-        abort_unless(
+        throw_unless(
             $this->userLeavePolicyService->userHasPolicy((string) $user->id, (string) $policy->id),
-            422,
-            'This leave policy is not assigned to you.'
+            new LeaveRequestRefused('not_assigned', 'This leave policy is not assigned to you.'),
         );
 
         $startDate = Carbon::parse($dto->start_date)->startOfDay();
         $endDate = Carbon::parse($dto->end_date)->startOfDay();
 
-        abort_if($endDate->lt($startDate), 422, 'end_date must be on or after start_date.');
+        throw_if(
+            $endDate->lt($startDate),
+            new LeaveRequestRefused('end_before_start', 'end_date must be on or after start_date.'),
+        );
 
         $this->assertAttachmentRequirement($policy, $dto);
         $this->assertMinNoticeDays($policy, $startDate);
@@ -77,16 +82,29 @@ class LeaveRequestService
             $schedule,
         );
 
-        abort_if($totalDays < 1, 422, 'The selected range contains no countable leave days.');
+        throw_if(
+            $totalDays < 1,
+            new LeaveRequestRefused('no_days', 'The selected range contains no countable leave days.'),
+        );
 
         $this->assertSufficientBalance($user, $policy, $totalDays, (int) $startDate->year);
 
-        return DB::transaction(function () use ($user, $dto, $policy, $companyId, $startDate, $endDate, $totalDays) {
+        return ['policy' => $policy, 'start' => $startDate, 'end' => $endDate, 'total_days' => $totalDays];
+    }
+
+    /**
+     * Create a leave request for the authenticated employee and start its workflow.
+     */
+    public function create(User $user, CreateLeaveRequestDTO $dto): LeaveRequest
+    {
+        ['policy' => $policy, 'start' => $startDate, 'end' => $endDate, 'total_days' => $totalDays] = $this->check($user, $dto);
+
+        return DB::transaction(function () use ($user, $dto, $policy, $startDate, $endDate, $totalDays) {
             /** @var LeaveRequest $leaveRequest */
             $leaveRequest = LeaveRequest::query()->create([
                 'id' => Uuid::uuid4()->toString(),
                 'user_id' => (string) $user->id,
-                'company_id' => $companyId,
+                'company_id' => (string) tenant('id'),
                 'leave_type_id' => (string) $policy->leave_type_id,
                 'leave_policy_id' => (string) $policy->id,
                 'start_date' => $startDate->toDateString(),
@@ -306,7 +324,7 @@ class LeaveRequestService
     private function assertAttachmentRequirement(LeavePolicy $policy, CreateLeaveRequestDTO $dto): void
     {
         if (($policy->leaveType?->requires_attachment) && empty($dto->attachments)) {
-            abort(422, 'This leave type requires an attachment.');
+            throw new LeaveRequestRefused('attachment', 'This leave type requires an attachment.');
         }
     }
 
@@ -320,10 +338,13 @@ class LeaveRequestService
 
         $earliestStart = Carbon::today()->addDays($minNoticeDays);
 
-        abort_if(
+        throw_if(
             $startDate->lt($earliestStart),
-            422,
-            "This leave policy requires at least {$minNoticeDays} day(s) notice before the start date."
+            new LeaveRequestRefused(
+                'notice',
+                "This leave policy requires at least {$minNoticeDays} day(s) notice before the start date.",
+                ['days' => $minNoticeDays],
+            ),
         );
     }
 
@@ -336,7 +357,10 @@ class LeaveRequestService
             ->whereDate('end_date', '>=', $startDate->toDateString())
             ->exists();
 
-        abort_if($overlaps, 422, 'You already have a leave request overlapping the selected dates.');
+        throw_if(
+            $overlaps,
+            new LeaveRequestRefused('overlap', 'You already have a leave request overlapping the selected dates.'),
+        );
     }
 
     private function assertSufficientBalance(User $user, LeavePolicy $policy, int $totalDays, int $year): void
@@ -347,10 +371,13 @@ class LeaveRequestService
 
         $balance = $this->userLeavePolicyService->balanceFor($user, $policy, $year);
 
-        abort_if(
+        throw_if(
             $totalDays > $balance['available_days'],
-            422,
-            "Insufficient leave balance: requested {$totalDays} day(s), available {$balance['available_days']} day(s) in {$year}."
+            new LeaveRequestRefused(
+                'balance',
+                "Insufficient leave balance: requested {$totalDays} day(s), available {$balance['available_days']} day(s) in {$year}.",
+                ['requested' => $totalDays, 'available' => $balance['available_days']],
+            ),
         );
     }
 

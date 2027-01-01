@@ -19,6 +19,11 @@ prepare_assistant() {
     # Production starts with one company. Everywhere else it is open to all of them.
     [ "$DEPLOYMENT_ID" = production ] && ASSISTANT_COMPANIES="${ASSISTANT_COMPANIES:-vd.constrix-nv.com}"
 
+    # Changes from the chat, each after a confirmation card. Production gets them one group at a
+    # time, after they were tried on dev.
+    local writes="*"
+    [ "$DEPLOYMENT_ID" = production ] && writes="request_leave"
+
     # A new secret for every deploy. The deploy log is public: never print it.
     { set +x; } 2>/dev/null
     ASSISTANT_SERVICE_SECRET=$(openssl rand -hex 32)
@@ -27,6 +32,7 @@ prepare_assistant() {
 ASSISTANT_ENABLED=true
 ASSISTANT_COMPANIES="${ASSISTANT_COMPANIES:-*}"
 ASSISTANT_PROVIDER="${ASSISTANT_PROVIDER:-local}"
+ASSISTANT_WRITES="${ASSISTANT_WRITES:-$writes}"
 ASSISTANT_SERVICE_SECRET="${ASSISTANT_SERVICE_SECRET}"
 EOF
     set -x

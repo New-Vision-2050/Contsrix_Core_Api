@@ -18,6 +18,15 @@ final class Words
         return implode(app()->getLocale() === 'ar' ? '، ' : ', ', array_filter($parts, filled(...)));
     }
 
+    /** Spellings that people mix up become one, and Arabic digits become 0-9. */
+    public static function plain(?string $text): string
+    {
+        $text = mb_strtolower(trim((string) $text));
+        $text = strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي', 'ـ' => '']);
+
+        return strtr($text, array_combine(mb_str_split('٠١٢٣٤٥٦٧٨٩'), range(0, 9)));
+    }
+
     /** The language to answer in: the one of the question. */
     public static function languageOf(string $text): string
     {

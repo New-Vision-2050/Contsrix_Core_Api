@@ -1,0 +1,142 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Assistant\Tools;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Validator;
+use Modules\Assistant\Contracts\WriteTool;
+use Modules\Assistant\DTO\Proposal;
+use Modules\Assistant\DTO\Viewer;
+use Modules\Assistant\Exceptions\NotReady;
+use Modules\Assistant\Support\Day;
+use Modules\Assistant\Support\Picker;
+use Modules\Attendance\Models\LeaveRequest;
+use Modules\Leave\LeaveRequest\DTO\CreateLeaveRequestDTO;
+use Modules\Leave\LeaveRequest\Exceptions\LeaveRequestRefused;
+use Modules\Leave\LeaveRequest\Requests\CreateLeaveRequestRequest;
+use Modules\Leave\LeaveRequest\Services\LeaveRequestService;
+use Modules\Leave\LeaveRequest\Services\UserLeavePolicyService;
+
+class RequestLeaveTool implements WriteTool
+{
+    public function __construct(
+        private readonly LeaveRequestService $leaves,
+        private readonly UserLeavePolicyService $policies,
+    ) {}
+
+    public function name(): string
+    {
+        return 'request_leave';
+    }
+
+    public function description(): string
+    {
+        return 'يجهز طلب إجازة للمستخدم نفسه فقط، لا لغيره. استدعها حتى لو المعروف اليوم فقط، وهي تسأل عن الناقص.';
+    }
+
+    public function parameters(): array
+    {
+        $day = 'today أو tomorrow أو اسم يوم بالإنجليزية مثل sunday أو تاريخ YYYY-MM-DD';
+
+        return [
+            'type' => 'object',
+            'properties' => [
+                'leave_type' => ['type' => 'string', 'description' => 'نوع الإجازة كما كتبه المستخدم'],
+                'start' => ['type' => 'string', 'description' => "أول يوم: {$day}"],
+                'end' => ['type' => 'string', 'description' => "آخر يوم، لو ذكره: {$day}"],
+                'days' => ['type' => 'integer', 'description' => 'عدد الأيام، لو ذكره بدل آخر يوم'],
+                'reason' => ['type' => 'string', 'description' => 'السبب كما كتبه المستخدم'],
+            ],
+            'required' => [],
+        ];
+    }
+
+    public function rules(): array
+    {
+        return [
+            'leave_type' => ['nullable', 'string', 'max:100'],
+            'start' => ['nullable', 'string', Day::rule(Day::COMING)],
+            'end' => ['nullable', 'string', Day::rule(Day::COMING)],
+            'days' => ['nullable', 'integer', 'between:1,365'],
+            'reason' => ['nullable', 'string', 'max:1000'],
+        ];
+    }
+
+    public function permissions(): ?array
+    {
+        return null;
+    }
+
+    public function prepare(array $arguments, Viewer $viewer, string $said): Proposal
+    {
+        $assigned = collect($this->policies->listWithBalancesForUser($viewer->user))->pluck('policy')->keyBy('id');
+        if ($assigned->isEmpty()) {
+            throw new NotReady(__('assistant.leave.none_assigned'));
+        }
+
+        $needs = [];
+        $policyId = Picker::pick($assigned->map->name, $arguments['leave_type'] ?? null, __('assistant.field.leave_type'), $needs);
+        if (blank($arguments['start'] ?? null)) {
+            $needs[] = __('assistant.leave.need_days');
+        }
+        if (blank($arguments['reason'] ?? null)) {
+            $needs[] = __('assistant.field.reason');
+        }
+        if ($needs !== []) {
+            throw NotReady::needs($needs);
+        }
+
+        $start = CarbonImmutable::parse(Day::resolve($arguments['start']));
+        $end = match (true) {
+            filled($arguments['end'] ?? null) => $this->lastDay($arguments['end'], $start),
+            default => $start->addDays(($arguments['days'] ?? 1) - 1),
+        };
+        $payload = [
+            'leave_policy_id' => (string) $policyId,
+            'start_date' => $start->toDateString(),
+            'end_date' => $end->toDateString(),
+            'reason' => $arguments['reason'],
+        ];
+
+        try {
+            $checked = $this->leaves->check($viewer->user, $this->dto($payload));
+        } catch (LeaveRequestRefused $e) {
+            throw new NotReady(__("assistant.leave.refused.{$e->rule}", $e->details));
+        }
+
+        $balance = $this->policies->balanceFor($viewer->user, $checked['policy'], $start->year);
+
+        return new Proposal([
+            ['label' => __('assistant.field.leave_type'), 'value' => $checked['policy']->name],
+            ['label' => __('assistant.field.from'), 'value' => Day::forPeople($payload['start_date'], true)],
+            ['label' => __('assistant.field.to'), 'value' => Day::forPeople($payload['end_date'], true)],
+            ['label' => __('assistant.field.days'), 'value' => (string) $checked['total_days']],
+            ['label' => __('assistant.field.balance'), 'value' => (string) $balance['available_days']],
+            ['label' => __('assistant.field.reason'), 'value' => $payload['reason']],
+        ], [...$payload, 'total_days' => $checked['total_days']]);
+    }
+
+    public function execute(array $payload, Viewer $viewer): string
+    {
+        Validator::make($payload, (new CreateLeaveRequestRequest)->rules())->validate();
+        $leave = $this->leaves->create($viewer->user, $this->dto($payload));
+
+        return __($leave->status === LeaveRequest::STATUS_APPROVED ? 'assistant.leave.approved' : 'assistant.leave.sent');
+    }
+
+    /** "From tomorrow to Sunday" is the Sunday after that start, not the Sunday after today. */
+    private function lastDay(string $day, CarbonImmutable $start): CarbonImmutable
+    {
+        $end = CarbonImmutable::parse(Day::resolve($day));
+
+        return $end->lt($start) && ! preg_match('/^\d/', $day) ? $start->next($day) : $end;
+    }
+
+    /** @param  array<string, mixed>  $payload */
+    private function dto(array $payload): CreateLeaveRequestDTO
+    {
+        return new CreateLeaveRequestDTO($payload['leave_policy_id'], $payload['start_date'], $payload['end_date'], $payload['reason']);
+    }
+}

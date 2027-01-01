@@ -9,10 +9,7 @@ use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Services\EmployeeScope;
 use Modules\Assistant\Support\Words;
-use Modules\CompanyUser\Enum\CompanyUserRole;
 use Modules\RoleAndPermission\Enums\Permission;
-use Modules\RoleAndPermission\Models\Permission as PermissionModel;
-use Modules\SubEntity\Models\SubEntity;
 use Modules\User\Models\User;
 
 class SearchEmployeesTool implements Tool
@@ -55,18 +52,7 @@ class SearchEmployeesTool implements Tool
 
     public function permissions(): array
     {
-        // The dashboard opens an employees screen with the permission of its sidebar section
-        // ("DYNAMIC.{slug}_LIST"), or with the permission of the users list.
-        $sections = SubEntity::query()
-            ->whereHas('registrationForm', fn ($form) => $form->where('company_user_role_map', CompanyUserRole::EMPLOYEE->value))
-            ->pluck('slug')
-            ->filter()
-            ->map(fn (string $slug) => "DYNAMIC.{$slug}_LIST");
-
-        return [
-            Permission::USER_LIST(),
-            ...PermissionModel::query()->whereIn('key', $sections)->pluck('name')->all(),
-        ];
+        return $this->employees->permissions('LIST', Permission::USER_LIST());
     }
 
     public function fields(): array
@@ -96,7 +82,7 @@ class SearchEmployeesTool implements Tool
             ->with([
                 'userProfessionalData.jobTitle',
                 'userProfessionalData.branch:id,name',
-                'companyUserCompanies' => fn ($companies) => $this->employees->asEmployee($companies),
+                ...$this->employees->withCompanyRow(),
             ])
             ->orderBy('name')
             ->limit(config('assistant.max_rows'))
@@ -105,7 +91,7 @@ class SearchEmployeesTool implements Tool
                 'name' => $user->name,
                 'job_title' => $user->userProfessionalData?->jobTitle?->name,
                 'branch' => $user->userProfessionalData?->branch?->name,
-                'status' => (string) $user->companyUserCompanies->first()?->getRawOriginal('status') === '1' ? 'active' : 'inactive',
+                'status' => $this->employees->statusOf($user),
             ])
             ->all();
 

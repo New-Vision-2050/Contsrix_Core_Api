@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Services;
 
-use App\Support\Permission\PermissionCheck;
+use Closure;
 use Illuminate\Support\Facades\Validator;
 use Modules\Assistant\Contracts\Tool;
+use Modules\Assistant\Contracts\WriteTool;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Enums\ToolOutcome;
-use Modules\Assistant\Models\Event;
+use Modules\Assistant\Exceptions\NotReady;
+use Modules\Assistant\Models\Action;
 use Modules\Assistant\Models\Turn;
 use Throwable;
 
@@ -20,26 +22,11 @@ use Throwable;
  */
 class ToolRegistry
 {
-    /** @param list<Tool> $tools */
-    public function __construct(private readonly array $tools) {}
-
-    /**
-     * All tools, whoever asks: one text for everyone stays ready in the model server's memory. Who
-     * may use a tool is decided in call(), which answers with a clear "not allowed".
-     *
-     * @return list<array{name: string, description: string, parameters: array<string, mixed>}>
-     */
-    public function definitions(): array
-    {
-        return array_map(
-            fn (Tool $tool) => [
-                'name' => $tool->name(),
-                'description' => $tool->description(),
-                'parameters' => $tool->parameters(),
-            ],
-            $this->tools,
-        );
-    }
+    public function __construct(
+        private readonly Toolbox $toolbox,
+        private readonly ActionService $actions,
+        private readonly EventLog $log,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $arguments
@@ -49,29 +36,20 @@ class ToolRegistry
     public function call(string $name, array $arguments, Turn $turn, Viewer $viewer): array
     {
         $startedAt = microtime(true);
-        $record = fn (ToolOutcome $outcome, ?string $reason = null, ?int $rows = null, ?array $kept = null) => Event::query()->create([
-            'company_id' => $turn->company_id,
-            'user_id' => $turn->user_id,
-            'turn_id' => $turn->id,
-            'tool' => mb_substr($name, 0, 64),
-            'outcome' => $outcome,
-            'reason' => $reason === null ? null : mb_substr($reason, 0, 255),
-            'arguments' => $kept ?? $arguments,
-            'row_count' => $rows,
-            'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
-        ]);
+        $record = fn (ToolOutcome $outcome, ?string $reason = null, ?int $rows = null, ?array $kept = null) => $this->log
+            ->write($turn, $name, $outcome, $kept ?? $arguments, $startedAt, $reason, $rows);
 
-        $tool = collect($this->tools)->first(fn (Tool $tool) => $tool->name() === $name);
+        $tool = $this->toolbox->find($name);
 
         // Checked again here, at the moment of the call. An unknown tool answers the same, so the
         // model can't be used to find out what exists.
-        if ($tool === null || ! $this->isAllowed($tool)) {
+        if ($tool === null || ! $this->toolbox->allows($tool)) {
             $record(ToolOutcome::REFUSED, $tool === null ? 'unknown tool' : 'missing permission');
 
             return [
                 'error' => 'not_allowed',
                 'message' => 'المستخدم ليس لديه صلاحية لهذا الطلب.',
-                ...($tool === null ? [] : $this->answer($viewer, __('assistant.no_permission', ['what' => __("assistant.what.{$name}")]))),
+                ...($tool === null ? [] : $this->answer($viewer, $this->toolbox->refusal($tool))),
             ];
         }
 
@@ -83,6 +61,10 @@ class ToolRegistry
         }
 
         try {
+            if ($tool instanceof WriteTool) {
+                return $this->propose($tool, $validator->validated(), $turn, $viewer, $record);
+            }
+
             $result = $tool->run($validator->validated(), $viewer);
         } catch (Throwable $e) {
             report($e);
@@ -90,8 +72,10 @@ class ToolRegistry
 
             return [
                 'error' => 'failed',
-                'message' => 'حصل خطأ في قراءة البيانات.',
-                ...$this->answer($viewer, __('assistant.failed', ['what' => __("assistant.what.{$name}")])),
+                'message' => 'حصل خطأ في التنفيذ.',
+                ...$this->answer($viewer, $tool instanceof WriteTool
+                    ? __('assistant.action_failed')
+                    : __('assistant.failed', ['what' => __("assistant.what.{$name}")])),
             ];
         }
 
@@ -110,6 +94,42 @@ class ToolRegistry
             ...($result->note === null ? [] : ['note' => __("assistant.note.{$result->note}")]),
             'rows' => $rows,
             ...$this->answer($viewer, $this->write($tool, $validator->validated(), $result)),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function propose(WriteTool $tool, array $arguments, Turn $turn, Viewer $viewer, Closure $record): array
+    {
+        if ($viewer->leavesServer) {
+            $record(ToolOutcome::REFUSED, 'model outside');
+
+            return ['error' => 'not_allowed', 'message' => 'التعديل غير متاح مع هذا الموديل.'];
+        }
+
+        if (Action::query()->where('turn_id', $turn->id)->exists()) {
+            $record(ToolOutcome::REFUSED, 'one card at a time');
+
+            return ['error' => 'not_allowed', 'message' => 'عملية واحدة في كل مرة.', 'answer' => __('assistant.one_at_a_time')];
+        }
+
+        try {
+            $action = $this->actions->propose($tool, $arguments, $turn, $viewer);
+        } catch (NotReady $e) {
+            $record(ToolOutcome::ASKED, null, null, $arguments);
+
+            return ['error' => 'not_ready', 'message' => $e->getMessage(), 'answer' => $e->getMessage()];
+        }
+
+        $record(ToolOutcome::PROPOSED, null, null, $arguments);
+
+        return [
+            'message' => 'ظهر كارت تأكيد للمستخدم. لم يُنفذ شيء بعد.',
+            'answer' => __('assistant.confirm_card'),
+            // For the dashboard. The service takes it out before the model reads the rest.
+            'card' => $action->present(),
         ];
     }
 
@@ -137,10 +157,5 @@ class ToolRegistry
             $shown === 0 ? __('assistant.nothing') : null,
             $result->note === null ? null : __("assistant.note.{$result->note}"),
         ]));
-    }
-
-    private function isAllowed(Tool $tool): bool
-    {
-        return app(PermissionCheck::class)->allowsAny($tool->permissions());
     }
 }

@@ -18,6 +18,8 @@ export type ToolOutput = {
   content: string;
   /** The finished answer, written by the backend. The model has nothing to add to it. */
   answer?: string | undefined;
+  /** A change the user has to confirm. For the dashboard only: the model never sees it. */
+  card?: unknown;
 };
 
 /** The backend, through one turn token. Every permission is decided there. */
@@ -34,8 +36,8 @@ export class Backend {
 
   async tool(call: ToolCall, signal: AbortSignal): Promise<ToolOutput> {
     const path = `/tools/${encodeURIComponent(call.name)}`;
-    const { answer, ...data } = await this.#call<{ answer?: string }>("POST", path, { arguments: call.arguments }, signal);
-    return { content: JSON.stringify(data), answer };
+    const { answer, card, ...data } = await this.#call<{ answer?: string; card?: unknown }>("POST", path, { arguments: call.arguments }, signal);
+    return { content: JSON.stringify(data), answer, card };
   }
 
   finish(result: TurnResult): Promise<unknown> {
