@@ -29,7 +29,7 @@ Route::prefix('setting-pages')->middleware(['auth:api', \Stancl\Tenancy\Middlewa
     Route::get('/', [SettingPageController::class, 'index'])
         ->permission(Permission::ECOMMERCE_SETTING_PAGE_LIST());
     Route::post('/upsert', [SettingPageController::class, 'upsert'])
-        ->permission(Permission::ECOMMERCE_SETTING_PAGE_CREATE(), Permission::ECOMMERCE_SETTING_PAGE_UPDATE());
+        ->permission(Permission::ECOMMERCE_SETTING_PAGE_CREATE());
     Route::get('/by-type', [SettingPageController::class, 'getByType'])
         ->permission(Permission::ECOMMERCE_SETTING_PAGE_LIST());
     Route::get('/{id}', [SettingPageController::class, 'show'])
