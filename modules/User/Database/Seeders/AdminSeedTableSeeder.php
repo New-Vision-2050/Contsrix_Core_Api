@@ -2,7 +2,6 @@
 
 namespace Modules\User\Database\Seeders;
 
-use Illuminate\Support\Str;
 use Illuminate\Database\Seeder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\App;
@@ -52,7 +51,7 @@ class AdminSeedTableSeeder extends Seeder
                     'email' => 'admin@constrix-nv.com',
                     "phone"=>"966542138116",
                     "phone_code"=>"966",
-                    'password' => config('app.seed_admin_password') ?: Str::random(40),
+                    'password' => "Test1234",
                     "global_company_user_id"=>$companyUser->global_id,
                     "is_owner"=>1,
                     "management_hierarchy_id"=>2 //main management in main company

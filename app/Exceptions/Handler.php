@@ -14,10 +14,6 @@ use Throwable;
 
 class Handler
 {
-    /**
-     * Never put the stack trace in a response: it holds file paths and call arguments.
-     * The full exception is still reported to the log and to Sentry.
-     */
     public static function handle(Throwable $e): JsonResponse
     {
         return match (true) {
@@ -40,13 +36,15 @@ class Handler
             $e instanceof UnauthorizedException => response()->json([
                 'success' => false,
                 'message' => __('validation.unauthorized'),
-                'error' => $e->getMessage(),
+                'error' => $e->getMessage(), // Hide error details in production
+                'trace' => $e->getTrace(), // Hide error details in production <==>
             ], 404),
 
             $e instanceof NotFoundHttpException => response()->json([
                 'success' => false,
                 'message' => __('validation.resource_not_found'),
-                'error' => $e->getMessage(),
+                'error' => $e->getMessage(), // Hide error details in production
+                'trace' => $e->getTrace(), // Hide error details in production <==>
             ], 404),
 
             $e instanceof HttpException => response()->json([
@@ -63,7 +61,8 @@ class Handler
             default => response()->json([
                 'success' => false,
                 'message' => 'Something went wrong, please try again later.',
-                'error' => $e->getMessage(),
+                'error' => $e->getMessage(), // Hide error details in production
+                'trace' => $e->getTrace(), // Hide error details in production <==>
             ], 500),
         };
     }

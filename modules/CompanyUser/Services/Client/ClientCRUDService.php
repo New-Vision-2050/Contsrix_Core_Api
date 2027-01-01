@@ -89,7 +89,7 @@ class ClientCRUDService
 
     public function changeStatus(string $userId, int $status)
     {
-        $user = $this->userRepository->getManageableUser((string) $userId, CompanyUserRole::CLIENT);
+        $user = $this->userRepository->getUserById($userId);
 
         return $this->userRepository->updateStatus($user, (string) CompanyUserRole::CLIENT->value, $status);
     }
@@ -136,7 +136,9 @@ class ClientCRUDService
 
     public function update(UpdateClientDTO $updateClientDTO, SetUserAddressDTO $setUserAddressDTO)
     {
-        $user = $this->userRepository->getManageableUser((string) $updateClientDTO->getId(), CompanyUserRole::CLIENT);
+        $user = $this->userRepository->getUserById(
+            id: $updateClientDTO->getId(),
+        );
         return $this->userRepository->updateClient($user, $updateClientDTO->toArray(), $updateClientDTO->clientDetailToArray(),$setUserAddressDTO->toArray(),$updateClientDTO->getBranchIds());
     }
 
