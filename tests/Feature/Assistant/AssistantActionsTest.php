@@ -323,6 +323,8 @@ class AssistantActionsTest extends TestCase
         $this->assertSame(['name' => 'عبدالله الدوسري'], $values('سجل عميل اسمه عبدالله الدوسري جواله 0551212121', ['name' => 'أحمد الدوسري']));
         $this->assertSame(['phone' => '0551212121'], $values('سجل عميل جواله 0551212121', ['name' => 'أحمد', 'phone' => '0551212121']));
         $this->assertSame(['first_name' => 'عبدالله', 'last_name' => 'الدوسري'], $values('ضيف موظف اسمه عبدالله الدوسري', ['first_name' => 'أحمد', 'last_name' => 'الدوسري']));
+        $this->assertSame(['name' => 'براذر'], $values('ممكن تضيف براند اسمه براذر؟', ['name' => 'براذرز']));
+        $this->assertSame(['name' => 'براذر'], $values('ممكن تضيف براند اسمه براذر؟', ['name' => 'برادر']));
         foreach ([['ضيف كوبون الصيف', 'كوبون الصيف'], ['ضيف عميل نادر سعيد', 'نادر سعيد'], ['ضيف براند أديداس', 'Adidas'], ['ضيف كوبون الصيف', 'خصم الصيف']] as [$said, $name]) {
             $this->assertSame(['name' => $name], $values($said, ['name' => $name]));
         }
@@ -338,6 +340,8 @@ class AssistantActionsTest extends TestCase
         };
 
         $this->assertSame([1, 1, 3, 4, 5, null, null], array_map($pick, ['كوبون خصم الصيف', 'الكوبون الصيف', 'كوبون العيد', 'الشاشة الذكية', 'الماس', 'عرض خصم الصيف', 'كوبون خصم']));
+        $needs = [];
+        $this->assertSame([3, 2], array_map(fn (string $wanted) => Picker::pick(collect([1 => 'مدير عام', 2 => 'مهندس موقع', 3 => 'محاسب']), $wanted, 'المسمى', $needs), ['محاسبة', 'مهندسة الموقع']));
     }
 
     public function test_the_other_one_is_the_one_that_is_left_of_those_in_the_chat(): void

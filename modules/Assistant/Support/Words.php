@@ -24,6 +24,8 @@ final class Words
     public static function plain(?string $text): string
     {
         $text = preg_replace('/[\x{064B}-\x{0652}]/u', '', mb_strtolower(trim((string) $text)));
+        // "امسححح": nobody writes three of one letter for its own sake.
+        $text = preg_replace('/(\p{Arabic})\1{2,}/u', '$1', $text);
         $text = strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي', 'ـ' => '']);
 
         return strtr($text, array_combine(mb_str_split('٠١٢٣٤٥٦٧٨٩'), range(0, 9)));

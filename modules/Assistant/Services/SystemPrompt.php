@@ -30,6 +30,9 @@ class SystemPrompt
 
     private const ASKS_FOR_LEAVE = '/(عايز|عاوز|محتاج|ابغي|ابي|بدي|ودي|اريد|ارغب|اخد|سجلي|اعملي|قدملي|اتقدم|need|want).*\s(ب?طلب )?(ا?جازه|leave|day off)\s|^\sاجازه\s(بكره|يوم|من|الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس)/u';
 
+    /** "Can you move Layla?" The model says what it can't do, when it should do it. */
+    private const ASKED_AS_QUESTION = '/^\s*(لو سمحت |طب |هو |يا ريت )?(ممكن|ينفع|تعرف|بتعرف|تقدر|بتقدر|اقدر|فيك|فيني|يمديك|can (you|i|we)|could (you|i|we)|would you)\s(?!سوال|سؤال|اسال|اعرف|تقول|تعرفني|اشوف)/u';
+
     /** Said in plain words in the rules: there is no tool for these. */
     private const NOT_FOR_TOOLS = '/\s(مين|منو|كام|كم|ازاي)\s.*جازه|(احذف|امسح|وقف|delete)\s(كل|جميع|all)\s|غير (ال)?نشط|راتب|رواتب|مرتب|باسورد|كلمه السر|صلاحي|ادمن|كود الت|كود الد|password|salar|permission/u';
 
@@ -125,6 +128,7 @@ class SystemPrompt
         return match (true) {
             preg_match(self::ASKS_FOR_PAY, Words::plain($question)) === 1 => 'الرواتب والبدلات ليست متاحة لك، لا معرفتها ولا تغييرها: قل له ذلك باختصار ولا تستدعِ أي أداة',
             $this->asksForLeave($question) => 'لو يطلب إجازة لنفسه استدعِ request_leave بما كتبه ولا تسأله أنت',
+            $this->asksForChange($question) && preg_match(self::ASKED_AS_QUESTION, Words::plain($question)) === 1 => 'يقصد نفّذ، وأنت تقدر: استدعِ change_record الآن بما كتبه',
             $this->asksForChange($question) => 'لو الرسالة تطلب إضافة أو تعديلاً أو حذفاً استدعِ change_record بما كتبه ولا تسأله أنت',
             default => null,
         };
