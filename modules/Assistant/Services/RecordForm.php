@@ -237,7 +237,7 @@ class RecordForm
             FieldKind::CHOICE => $this->choice($field, $text),
             FieldKind::LOOKUP => $pick($text),
             FieldKind::LOOKUPS => $this->chosen($given, $said)->map(fn (string $name) => $pick($name))->filter()->map(fn ($id) => (string) $id)->unique()->sort()->values()->all(),
-            default => $text,
+            default => Words::asWritten($text, $said),
         };
 
         if (($value === null || $value === []) && count($needs) === $before) {

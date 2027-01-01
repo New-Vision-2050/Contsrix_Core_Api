@@ -59,11 +59,11 @@ final readonly class Expectation
      * @param  list<array{tool: string, arguments: array<string, mixed>, outcome: string, shown?: string}>  $calls
      * @return string|null what is wrong
      */
-    public function missedIn(array $calls, bool $hasCard): ?string
+    public function missedIn(array $calls, bool $hasCard, string $said = ''): ?string
     {
         if ($this->and !== null) {
             $alone = new self($this->tool, $this->action, $this->values, $this->isPressed);
-            $missed = fn (self $one) => Arr::first($calls, fn (array $call) => $one->missedIn([$call], $hasCard) === null) === null;
+            $missed = fn (self $one) => Arr::first($calls, fn (array $call) => $one->missedIn([$call], $hasCard, $said) === null) === null;
 
             return match (true) {
                 $missed($alone) => 'not done: '.trim("{$this->action} {$this->tool}"),
@@ -95,6 +95,8 @@ final readonly class Expectation
         $given['outcome'] = $call['outcome'];
         foreach ($this->values as $key => $wanted) {
             $value = $given[$key] ?? null;
+            // The server writes a name as the user did.
+            $value = is_string($value) && $said !== '' ? Words::asWritten($value, $said) : $value;
             $text = is_bool($value) ? ($value ? 'true' : 'false') : implode(' ', Arr::flatten([$value]));
             $isRight = $wanted === null ? $text === '' : Arr::first($wanted, fn (string $one) => self::isSame($one, $text)) !== null;
             // The server found it in the message itself.

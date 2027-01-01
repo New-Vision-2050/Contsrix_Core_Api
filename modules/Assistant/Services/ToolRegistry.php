@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Assistant\Services;
 
 use Closure;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\Contracts\WriteTool;
@@ -27,6 +26,12 @@ class ToolRegistry
 {
     private const NOT_ALLOWED = 'المستخدم ليس لديه صلاحية لهذا الطلب.';
 
+    private const OWN_SEARCH = [
+        'employee' => ['search_employees', 'name'],
+        'project' => ['search_projects', 'name'],
+        'client_request' => ['search_client_requests', 'client_name'],
+    ];
+
     public function __construct(
         private readonly Toolbox $toolbox,
         private readonly ActionService $actions,
@@ -42,9 +47,10 @@ class ToolRegistry
     public function call(string $name, array $arguments, Turn $turn, Viewer $viewer): array
     {
         $startedAt = microtime(true);
-        // Employees have a tool of their own. The model looks for them among the other records too.
-        if ($name === 'find_records' && ($arguments['type'] ?? null) === 'employee') {
-            [$name, $arguments] = ['search_employees', Arr::only($arguments, 'name')];
+        // These have a tool of their own. The model looks for them among the other records too.
+        if ($name === 'find_records' && isset(self::OWN_SEARCH[$arguments['type'] ?? null])) {
+            [$name, $param] = self::OWN_SEARCH[$arguments['type']];
+            $arguments = array_filter([$param => $arguments['name'] ?? null]);
         }
         $record = fn (ToolOutcome $outcome, ?string $reason = null, ?int $rows = null, ?array $kept = null) => $this->log
             ->write($turn, $name, $outcome, $kept ?? $arguments, $startedAt, $reason, $rows);

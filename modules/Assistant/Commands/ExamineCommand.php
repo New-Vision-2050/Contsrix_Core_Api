@@ -120,7 +120,7 @@ class ExamineCommand extends Command
                 if ($answer['card'] !== null && $answer['calls'] !== []) {
                     $answer['calls'][array_key_last($answer['calls'])]['shown'] = implode(' ', array_column($answer['card']['lines'] ?? [], 'value'));
                 }
-                $failure = $expected->missedIn($answer['calls'], $answer['card'] !== null);
+                $failure = $expected->missedIn($answer['calls'], $answer['card'] !== null, $said);
                 if ($failure === null && $expected->isPressed) {
                     $failure = $rehearsal->confirm($answer['card']['id'] ?? '');
                 }
