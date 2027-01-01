@@ -11,6 +11,7 @@ use BasePackage\Shared\Module\ModuleServiceProvider;
 use Modules\RoleAndPermission\Commands\SyncCompanyPermissionsCommand;
 use Modules\RoleAndPermission\Commands\SyncCompanyRolesCommand;
 use Modules\RoleAndPermission\Commands\ManageModulePermissionsCommand;
+use Modules\RoleAndPermission\Commands\PermissionsAuditCommand;
 use Modules\RoleAndPermission\Commands\UpdatePermissionNamesCommand;
 use Modules\RoleAndPermission\Services\PermissionConfigService;
 
@@ -24,6 +25,7 @@ class RoleAndPermissionServiceProvider extends ModuleServiceProvider
         SyncCompanyRolesCommand::class,
         ManageModulePermissionsCommand::class,
         UpdatePermissionNamesCommand::class,
+        PermissionsAuditCommand::class,
     ];
 
     public static function getModuleName(): string
@@ -40,15 +42,25 @@ class RoleAndPermissionServiceProvider extends ModuleServiceProvider
 //            return $user->hasRole('super-admin') ||  $user->hasRole('admin' ) || (auth()->check() && auth()->user()->is_owner == 1) ? true : null;
 //        });
 
+        static::registerRouteMacros();
+    }
+
+    /**
+     * `->permission(A, B, C)` on a route: the user needs any one of them.
+     *
+     * Spatie registers its own `permission` macro in its boot(), and it only reads the first argument. A module
+     * loads its routes right after its own boot(), so this must already be in place before the first module boots:
+     * AppServiceProvider calls it, and this provider calls it again. Registering it twice is harmless.
+     */
+    public static function registerRouteMacros(): void
+    {
         IlluminateRoute::macro('permission', function (...$permissions) {
-//            if(auth()->check() && auth()->user()->is_owner == 1) {
-//                return $this;
-//            }
             $permissions = collect($permissions)
                 ->flatten()
                 ->map(fn ($permission) => $permission instanceof \UnitEnum ? $permission->value : $permission)
+                ->unique()
+                ->values()
                 ->all();
-
 
             return $this->middleware("permission:" . implode('|', $permissions));
         });

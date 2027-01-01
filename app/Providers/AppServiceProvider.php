@@ -11,6 +11,7 @@ use App\Support\Permission\CachedPermissionRegistrar;
 use App\Support\TenantLookupCache;
 use Illuminate\Support\ServiceProvider;
 use Modules\Company\CompanyCore\Models\Domain;
+use Modules\RoleAndPermission\Providers\RoleAndPermissionServiceProvider;
 use Modules\WebsiteCMS\WebsiteTheme\Models\WebsiteTheme;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -35,6 +36,10 @@ class AppServiceProvider extends ServiceProvider
     {
         // Spatie binds its registrar in its own boot(), which runs before this provider.
         $this->app->singleton(PermissionRegistrar::class, CachedPermissionRegistrar::class);
+
+        // Spatie's boot() also defines `->permission()` on routes, with one argument only. Replace it here, before any
+        // module boots and loads its routes, so that a list of permissions on a route is honoured everywhere.
+        RoleAndPermissionServiceProvider::registerRouteMacros();
 
         $this->registerTenantLookupInvalidation();
 
