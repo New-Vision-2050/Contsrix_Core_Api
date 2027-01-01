@@ -92,9 +92,12 @@ class RequestLeaveTool implements WriteTool
             $arguments['reason'] = null;
         }
 
-        // "Three days off for a trip": the model takes the trip for the type of leave.
+        // "Three days off for a trip", "off from tomorrow, trip": the model takes the trip for the type of leave.
         $type = $arguments['leave_type'] ?? null;
-        if (filled($type) && blank($arguments['reason'] ?? null) && preg_match('/(عشان|علشان|بسبب|because of|for)\s+(ال)?'.preg_quote(Words::bare($type), '/').'/u', Words::plain($said))) {
+        $plain = preg_quote(Words::bare((string) $type), '/');
+        $isReason = preg_match("/(عشان|علشان|بسبب|because of|for)\s+(ال)?{$plain}/u", Words::plain($said))
+            || (Picker::matches($assigned->map->name, $type)->isEmpty() && ! preg_match("/(جازه|نوعها?|leave)\s+(ال)?{$plain}|{$plain}\s+leave/u", Words::plain($said)) && str_contains(Words::plain($said), Words::bare((string) $type)));
+        if (filled($type) && blank($arguments['reason'] ?? null) && $isReason) {
             $arguments['reason'] = $type;
             $type = null;
         }

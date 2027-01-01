@@ -25,6 +25,11 @@ final class Picker
                 [$wanted, $matches] = [$short, $found];
             }
         }
+        if ($matches->isEmpty()) {
+            // A woman is "مهندسة موقع", and the job title is there as "مهندس موقع". Only the same words will do.
+            $matches = $names->filter(fn (string $name) => filled($wanted) && self::ofWork($name) === self::ofWork($wanted));
+            $wanted = $matches->count() === 1 ? $matches->first() : $wanted;
+        }
         $exact = $matches->filter(fn (string $name) => Words::plain($name) === Words::plain($wanted));
         if ($exact->count() === 1 || $matches->count() === 1) {
             return ($exact->count() === 1 ? $exact : $matches)->keys()->first();
@@ -49,6 +54,11 @@ final class Picker
         ]);
 
         return null;
+    }
+
+    private static function ofWork(string $name): string
+    {
+        return preg_replace('/(?<=\p{L}{3})ه(?=\s|$)/u', '', implode(' ', array_map(Words::bare(...), preg_split('/\s+/u', trim($name)))));
     }
 
     /**

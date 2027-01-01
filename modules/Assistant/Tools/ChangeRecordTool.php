@@ -148,15 +148,23 @@ class ChangeRecordTool implements WriteTool
             return $arguments;
         }
 
-        $word = '[^\s،,.؛:]+';
+        $word = '[^\s،,.؛:؟?!]+';
         $written = preg_match_all('/(?:اسمه|اسمها|إسمه|باسم|called|named)\s+('.$word.'(?:\s+'.$word.'){'.(count($words) - 1).'})/ui', $said, $found) ? end($found[1]) : null;
-        if ($written !== null && Arr::first($words, fn (string $one) => str_contains(Words::plain($written), Words::bare($one))) !== null) {
+        if ($written !== null && self::isAlike($written, $name)) {
             $new = count($keys) === 2 ? array_combine($keys, [Str::before($written, ' '), Str::after($written, ' ')]) : [$keys[0] => $written];
 
             return [...$arguments, 'values' => [...$values, ...$new]];
         }
 
         return Arr::first($words, $isSaid) === null ? [...$arguments, 'values' => Arr::except($values, $keys)] : $arguments;
+    }
+
+    /** Most of the letters are the same: one of the two is the other, written wrong. */
+    private static function isAlike(string $one, string $other): bool
+    {
+        [$one, $other] = array_map(fn (string $name) => mb_str_split(str_replace(' ', '', Words::plain($name))), [$one, $other]);
+
+        return count(array_intersect($one, $other)) * 2 > count($one) && count(array_intersect($other, $one)) * 2 > count($other);
     }
 
     /**
