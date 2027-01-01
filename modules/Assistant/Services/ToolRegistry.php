@@ -16,6 +16,7 @@ use Modules\Assistant\Models\Action;
 use Modules\Assistant\Models\Event;
 use Modules\Assistant\Models\Message;
 use Modules\Assistant\Models\Turn;
+use Modules\Assistant\Tools\ChangeRecordTool;
 use Modules\Assistant\Tools\FindRecordsTool;
 use Throwable;
 
@@ -73,6 +74,10 @@ class ToolRegistry
         }
 
         $arguments = $tool instanceof WriteTool ? $this->actions->inChat($tool, $validator->validated(), $turn) : $validator->validated();
+
+        if ($tool instanceof ChangeRecordTool && ($other = $tool->ofItsKind($arguments, $viewer)) !== $arguments && $this->toolbox->allows($tool, $other)) {
+            $arguments = $other;
+        }
 
         // Checked again here, at the moment of the call.
         if (! $this->toolbox->allows($tool, $arguments)) {
