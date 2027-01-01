@@ -9,6 +9,7 @@ let modelSteps: object[][] = [];
 let tokenIsValid = true;
 let toolResult: object = {};
 let insist: string | null = null;
+let saves = false;
 let nothing_done: string | null = null;
 let facts: object | null = null;
 let files: { id: string; name: string; kind: string; content: string | Buffer }[] | null = null;
@@ -52,6 +53,7 @@ const fake = createServer(async (request: IncomingMessage, response: ServerRespo
         tools: [{ name: "get_attendance", description: "حضور", parameters: { type: "object", properties: {} } }],
         messages: [{ role: "user", content: "مين غايب؟" }],
         insist,
+        saves,
         nothing_done,
         facts,
         files: files?.map(({ content: _, ...file }) => file) ?? null,
@@ -89,6 +91,7 @@ beforeEach(() => {
   modelSteps = [];
   tokenIsValid = true;
   insist = null;
+  saves = false;
   nothing_done = null;
   facts = null;
   toolResult = { total: 1, rows: [{ name: "ليلى" }] };
@@ -178,6 +181,15 @@ test("a fact that nobody wrote is looked up, and never shown", async () => {
 test("the ids of kinds stay out of what the user reads", async () => {
   modelSteps = [[say("تقصد مقاول (project_contractor) أم مجلد؟"), usage]];
   assert.deepEqual((await ask())[0], { type: "text", delta: "تقصد مقاول أم مجلد؟" });
+});
+
+test("a new value is not done with looking the record up", async () => {
+  [insist, saves] = ["احفظ", true];
+  modelSteps = [callTool("c1"), [say("أنا عايز أعدل الرقم."), usage], [say("تم"), usage]];
+
+  assert.deepEqual((await ask()).filter((event) => event.type === "text"), [{ type: "text", delta: "تم" }]);
+  const third = requests.filter((request) => request.url === "/v1/chat/completions")[2]!;
+  assert.deepEqual(third.body.messages.slice(1), [{ role: "user", content: "مين غايب؟\n(احفظ)" }]);
 });
 
 test("a question back to a request for a change to a request for a change goes out as it is", async () => {

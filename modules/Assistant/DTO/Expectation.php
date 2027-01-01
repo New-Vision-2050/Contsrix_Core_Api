@@ -104,6 +104,10 @@ final readonly class Expectation
             if (! $isRight && $wanted !== null && $text === '' && $key !== 'outcome') {
                 $isRight = Arr::first($wanted, fn (string $one) => self::isSame($one, $call['shown'] ?? '') || (is_numeric($one) && in_array($one, explode(' ', $call['shown'] ?? ''), true))) !== null;
             }
+            // The server found the one that was meant: the card names it.
+            if (! $isRight && $wanted !== null && $key === 'of' && isset($call['shown'])) {
+                $isRight = Arr::first($wanted, fn (string $one) => str_contains(Words::plain($call['shown']), Words::plain($one))) !== null;
+            }
             // "inactive" for a project that is to be stopped, or for a brand: the card says what it became.
             if (! $isRight && $wanted !== null && in_array($key, ['status', 'active'], true) && isset($call['shown'])) {
                 $label = fn (string $one) => __(['true' => 'assistant_records.yes', 'false' => 'assistant_records.no'][$one] ?? "assistant_records.option.{$one}", locale: 'ar');

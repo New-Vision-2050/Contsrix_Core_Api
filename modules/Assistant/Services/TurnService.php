@@ -122,7 +122,7 @@ class TurnService
     /**
      * For an answer that came without a tool, which the service looks at before anyone reads it.
      *
-     * @return array{insist: string|null, nothing_done: string|null, facts: array{reminder: string, not_found: string}|null}
+     * @return array{insist: string|null, saves: bool, nothing_done: string|null, facts: array{reminder: string, not_found: string}|null}
      */
     public function guard(Turn $turn): array
     {
@@ -135,6 +135,7 @@ class TurnService
 
         return [
             'insist' => $this->prompt->insistence($question),
+            'saves' => $this->prompt->givesValue($question),
             'facts' => $reminder === null ? null : ['reminder' => $reminder, 'not_found' => __('assistant.not_found', locale: Words::languageOf($question))],
             'nothing_done' => $mayBeTrue ? null : __('assistant.nothing_done', locale: Words::languageOf($question)),
         ];

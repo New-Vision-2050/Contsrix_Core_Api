@@ -77,8 +77,9 @@ export function anthropicSession(context: TurnContext): Session {
     },
 
     insist(reminder) {
-      messages.pop();
-      const question = messages.pop()!;
+      // What it did since is dropped, a lookup too: only the question stays.
+      const question = messages.findLast((message) => message.role === "user" && typeof message.content === "string")!;
+      messages.length = messages.indexOf(question);
       messages.push({ role: "user", content: `${question.content}\n(${reminder})` });
     },
   };
