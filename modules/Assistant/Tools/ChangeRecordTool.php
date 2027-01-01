@@ -1,0 +1,187 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Assistant\Tools;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Validator;
+use Modules\Assistant\Contracts\WriteTool;
+use Modules\Assistant\DTO\Proposal;
+use Modules\Assistant\DTO\Viewer;
+use Modules\Assistant\Exceptions\NotReady;
+use Modules\Assistant\Records\Field;
+use Modules\Assistant\Records\Record;
+use Modules\Assistant\Services\RecordCatalog;
+use Modules\Assistant\Services\RecordForm;
+use Modules\Assistant\Services\ScreenRequest;
+use Modules\Assistant\Support\Picker;
+
+/**
+ * Adds, edits or deletes one record of any kind in the catalog. What is asked, allowed and refused is
+ * decided by the API route of its screen.
+ */
+class ChangeRecordTool implements WriteTool
+{
+    private const ACTIONS = ['add', 'edit', 'delete'];
+
+    public function __construct(
+        private readonly RecordCatalog $catalog,
+        private readonly RecordForm $form,
+        private readonly ScreenRequest $screen,
+    ) {}
+
+    public function name(): string
+    {
+        return 'change_record';
+    }
+
+    public function description(): string
+    {
+        return "يجهز إضافة أو تعديل أو حذف سجل واحد من هذه الأنواع. كل نوع بعده الحقول التي يقبلها:\n".$this->catalog->guide();
+    }
+
+    public function parameters(): array
+    {
+        return [
+            'type' => 'object',
+            'properties' => [
+                'action' => ['type' => 'string', 'enum' => self::ACTIONS],
+                'type' => ['type' => 'string', 'enum' => array_keys($this->catalog->all())],
+                'name' => ['type' => 'string', 'description' => 'اسم السجل الموجود الآن، للتعديل والحذف فقط'],
+                'values' => [
+                    'type' => 'object',
+                    'description' => 'للإضافة والتعديل: الحقول التي ذكرها المستخدم فقط. الحقل الذي يشير لسجل آخر يُكتب باسمه. التاريخ YYYY-MM-DD، ونعم/لا true أو false، واسم المدينة بالإنجليزي. الحقول المنتهية بـ _en اكتب ترجمتها أنت.',
+                    'additionalProperties' => true,
+                ],
+            ],
+            'required' => ['action', 'type'],
+        ];
+    }
+
+    public function rules(): array
+    {
+        return [
+            'action' => ['required', 'in:'.implode(',', self::ACTIONS)],
+            'type' => ['required', 'string', 'in:'.implode(',', array_keys($this->catalog->all()))],
+            'name' => ['nullable', 'string', 'max:255'],
+            'values' => ['nullable', 'array', 'max:40'],
+        ];
+    }
+
+    public function title(array $arguments): string
+    {
+        return __("assistant_records.action.{$arguments['action']}", ['type' => $this->record($arguments)->label()]);
+    }
+
+    public function permissions(array $arguments): ?array
+    {
+        $record = $this->record($arguments);
+        if ($this->addsInItsOwnWay($record, $arguments['action'])) {
+            return $record->adder->permissions($arguments['values'] ?? []);
+        }
+        $endpoint = $record->routes[$arguments['action']] ?? null;
+
+        // Something the chat can't do at all. prepare() says so.
+        return $endpoint === null ? null : ($this->screen->permissions($endpoint) ?: $record->permissionsFor($arguments['action']));
+    }
+
+    public function prepare(array $arguments, Viewer $viewer, string $said): Proposal
+    {
+        $record = $this->record($arguments);
+        $action = $arguments['action'];
+        if ($this->addsInItsOwnWay($record, $action)) {
+            $values = Validator::make($arguments['values'] ?? [], $record->adder->rules())->valid();
+            $proposal = $record->adder->prepare($values, $viewer, $said);
+
+            return new Proposal($proposal->lines, ['type' => $record->type, 'action' => $action, 'adds' => $proposal->payload], $proposal->warning);
+        }
+
+        $endpoint = $record->routes[$action]
+            ?? throw new NotReady(__('assistant_records.not_from_chat', ['action' => $this->title($arguments)]));
+
+        $model = $action === 'add' ? null : $this->find($record, $arguments['name'] ?? null, $viewer);
+
+        if ($action !== 'delete') {
+            return $this->proposal($record, $endpoint, $model, $arguments['values'] ?? [], $viewer, $said);
+        }
+
+        $was = $this->form->current($record, $model);
+        $warning = $record->guard === null ? null : ($record->guard)($action, $model, $was, [], $viewer);
+
+        return new Proposal(
+            $this->form->describe($record, $model, $viewer),
+            ['type' => $record->type, 'action' => $action, 'id' => (string) $model->getKey(), 'was' => $was],
+            $warning ?? __('assistant_records.warning.delete'),
+        );
+    }
+
+    public function execute(array $payload, Viewer $viewer): string
+    {
+        $record = $this->catalog->find($payload['type']);
+        if (isset($payload['adds'])) {
+            return $record->adder->execute($payload['adds'], $viewer);
+        }
+
+        $id = $payload['id'];
+        if ($payload['action'] === 'delete') {
+            $this->screen->send(RecordForm::url($record->routes['delete'], $id, $payload['was']), $record->deleteParams);
+        } elseif ($payload['params'] !== null) {
+            $this->screen->send(RecordForm::url($record->routes[$payload['action']], $id, $payload['params']), $payload['params']);
+        }
+        foreach ($payload['own_routes'] ?? [] as $endpoint => $params) {
+            $this->screen->send(RecordForm::url($endpoint, $id, $params), $params);
+        }
+
+        return __("assistant_records.done.{$payload['action']}", ['type' => $record->label()]);
+    }
+
+    /** @param  array<string, mixed>  $values */
+    private function proposal(Record $record, string $endpoint, ?Model $model, array $values, Viewer $viewer, string $said): Proposal
+    {
+        $action = $model === null ? 'add' : 'edit';
+        $offered = Arr::keyBy($record->offered($action), fn (Field $field) => $field->name);
+        $values = array_filter($values, fn ($value) => $value !== null && $value !== '' && $value !== []);
+        $labels = Arr::mapWithKeys($record->fields, fn (Field $field) => [$field->name => $field->label()]);
+        $unknown = array_diff_key($values, $offered);
+        $leftOut = $unknown === [] ? null : __('assistant_records.left_out', [
+            'fields' => implode('، ', array_map(fn (string $name) => $labels[$name] ?? $name, array_keys($unknown))),
+        ]);
+        if ($action === 'edit' && array_intersect_key($values, $offered) === []) {
+            throw new NotReady(implode("\n", array_filter([$leftOut, __('assistant_records.what_to_change', [
+                'fields' => implode('، ', array_intersect_key($labels, $offered)),
+            ])])));
+        }
+
+        $filled = $this->form->fill($record, $endpoint, $model, $values, $viewer, $said);
+
+        return new Proposal($filled['lines'], [
+            'type' => $record->type,
+            'action' => $action,
+            'id' => (string) $model?->getKey(),
+            'was' => $model === null ? null : $this->form->current($record, $model),
+            'params' => $filled['params'],
+            'own_routes' => $filled['own_routes'],
+        ], implode("\n", array_filter([$filled['warning'], $leftOut])) ?: null);
+    }
+
+    private function addsInItsOwnWay(Record $record, string $action): bool
+    {
+        return $action === 'add' && $record->adder !== null;
+    }
+
+    private function find(Record $record, ?string $name, Viewer $viewer): Model
+    {
+        $needs = [];
+        $id = Picker::pick($record->lookup->names($viewer, [], $name), $name, $record->label(), $needs);
+
+        return $id === null ? throw NotReady::needs($needs) : $record->lookup->find($viewer, $id);
+    }
+
+    /** @param  array<string, mixed>  $arguments */
+    private function record(array $arguments): Record
+    {
+        return $this->catalog->find($arguments['type']);
+    }
+}

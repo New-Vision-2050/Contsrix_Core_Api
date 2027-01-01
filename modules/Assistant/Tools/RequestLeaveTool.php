@@ -31,6 +31,11 @@ class RequestLeaveTool implements WriteTool
         return 'request_leave';
     }
 
+    public function title(array $arguments): string
+    {
+        return __('assistant.action.request_leave');
+    }
+
     public function description(): string
     {
         return 'يجهز طلب إجازة للمستخدم نفسه فقط، لا لغيره. استدعها حتى لو المعروف اليوم فقط، وهي تسأل عن الناقص.';
@@ -64,7 +69,7 @@ class RequestLeaveTool implements WriteTool
         ];
     }
 
-    public function permissions(): ?array
+    public function permissions(array $arguments): ?array
     {
         return null;
     }

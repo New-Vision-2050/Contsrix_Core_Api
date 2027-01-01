@@ -399,5 +399,8 @@ cleanup_server() {
 cleanup_server
 
 report_local_model || true
+# The new version is up: let the next deploy start while this one tries the assistant.
+flock -u 9
+rehearse_assistant || true
 
 echo "Deployment completed successfully with new docker namespace: $DOCKER_NAMESPACE"

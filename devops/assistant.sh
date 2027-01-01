@@ -60,3 +60,11 @@ report_local_model() {
     timeout 240 docker compose -p "$DOCKER_NAMESPACE" --profile assistant exec -T assistant \
         node src/report.ts 2>/dev/null || echo "Assistant: the model is not answering yet"
 }
+
+# On dev only: every add, edit and delete, in a company of made-up data. It skips itself when the
+# assistant did not change since it last passed.
+rehearse_assistant() {
+    [ "$ASSISTANT_ENABLED" = true ] && [ "$DEPLOYMENT_ID" = dev ] || return 0
+    timeout 1200 docker compose -p "$DOCKER_NAMESPACE" exec -T -u www-data backend \
+        php artisan assistant:rehearse 2>/dev/null || echo "Assistant: the rehearsal found problems"
+}

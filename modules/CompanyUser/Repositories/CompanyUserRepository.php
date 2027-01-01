@@ -425,7 +425,9 @@ class CompanyUserRepository extends BaseRepository
             }
 //
             DB::commit();
-            return $companyUser;
+
+            // Loaded before the user existed, and the answer of the API reads the phone from there.
+            return $companyUser->load('users');
         } catch (\Exception $exception) {
             DB::rollBack();
             throw new CustomException($exception->getMessage(), 400);

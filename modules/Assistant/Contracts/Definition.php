@@ -19,8 +19,9 @@ interface Definition
     public function rules(): array;
 
     /**
+     * @param  array<string, mixed>  $arguments  validated
      * @return list<string>|null the user needs one of them, the same ones the screen asks for.
      *                           Null: the tool only touches the user's own data.
      */
-    public function permissions(): ?array;
+    public function permissions(array $arguments): ?array;
 }

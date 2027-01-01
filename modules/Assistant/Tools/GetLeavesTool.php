@@ -54,7 +54,7 @@ class GetLeavesTool implements Tool
         ];
     }
 
-    public function permissions(): array
+    public function permissions(array $arguments): array
     {
         return [Permission::LEAVE_REQUEST_LIST()];
     }

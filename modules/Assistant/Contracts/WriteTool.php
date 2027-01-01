@@ -15,6 +15,13 @@ use Modules\Assistant\Exceptions\NotReady;
 interface WriteTool extends Definition
 {
     /**
+     * What it does, over the card and in a refusal: "إضافة موظف".
+     *
+     * @param  array<string, mixed>  $arguments  validated
+     */
+    public function title(array $arguments): string;
+
+    /**
      * Checks everything and changes nothing. It runs again after the user confirms: the change goes
      * ahead only if the payload is still the same.
      *

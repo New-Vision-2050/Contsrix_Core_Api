@@ -61,13 +61,13 @@ class EmployeeScope
      * The dashboard opens an employees screen with the permission of its sidebar section
      * ("DYNAMIC.{slug}_LIST"), or with the permission of the users screen.
      *
-     * @param  string  $action  LIST, CREATE or UPDATE
+     * @param  string  $action  LIST, CREATE, UPDATE or DELETE
      * @return list<string>
      */
-    public function permissions(string $action, string $usersPermission): array
+    public function permissions(string $action, string $usersPermission, CompanyUserRole $role = CompanyUserRole::EMPLOYEE): array
     {
         $sections = SubEntity::query()
-            ->whereHas('registrationForm', fn ($form) => $form->where('company_user_role_map', CompanyUserRole::EMPLOYEE->value))
+            ->whereHas('registrationForm', fn ($form) => $form->where('company_user_role_map', $role->value))
             ->pluck('slug')
             ->filter()
             ->map(fn (string $slug) => "DYNAMIC.{$slug}_{$action}");

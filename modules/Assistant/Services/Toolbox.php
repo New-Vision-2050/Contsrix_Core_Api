@@ -44,16 +44,18 @@ class Toolbox
         return collect($this->tools)->first(fn (Definition $tool) => $tool->name() === $name);
     }
 
-    public function refusal(Definition $tool): string
+    /** @param  array<string, mixed>  $arguments  validated */
+    public function refusal(Definition $tool, array $arguments): string
     {
         return $tool instanceof WriteTool
-            ? __('assistant.no_permission_to', ['action' => __("assistant.action.{$tool->name()}")])
+            ? __('assistant.no_permission_to', ['action' => $tool->title($arguments)])
             : __('assistant.no_permission', ['what' => __("assistant.what.{$tool->name()}")]);
     }
 
-    public function allows(Definition $tool): bool
+    /** @param  array<string, mixed>  $arguments  validated */
+    public function allows(Definition $tool, array $arguments): bool
     {
-        $permissions = $tool->permissions();
+        $permissions = $tool->permissions($arguments);
 
         return $permissions === null || app(PermissionCheck::class)->allowsAny($permissions);
     }

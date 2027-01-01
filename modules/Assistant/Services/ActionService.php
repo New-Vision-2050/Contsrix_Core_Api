@@ -52,7 +52,7 @@ class ActionService
             'status' => ActionStatus::PENDING,
             'arguments' => $arguments,
             'card' => [
-                'title' => __("assistant.action.{$tool->name()}"),
+                'title' => $tool->title($arguments),
                 'lines' => $proposal->lines,
                 'warning' => $proposal->warning,
             ],
@@ -110,13 +110,14 @@ class ActionService
         if (! $tool instanceof WriteTool || ! $this->access->isOpenFor($user)) {
             return $refuse(ToolOutcome::REFUSED, __('assistant.action_failed'), 'switched off');
         }
-        if (! $this->toolbox->allows($tool)) {
-            return $refuse(ToolOutcome::REFUSED, $this->toolbox->refusal($tool), 'missing permission');
-        }
 
         try {
-            $viewer = $this->access->viewer($user, 'local');
             $arguments = Validator::make($action->arguments, $tool->rules())->validate();
+            if (! $this->toolbox->allows($tool, $arguments)) {
+                return $refuse(ToolOutcome::REFUSED, $this->toolbox->refusal($tool, $arguments), 'missing permission');
+            }
+
+            $viewer = $this->access->viewer($user, 'local');
             $proposal = $tool->prepare($arguments, $viewer, $this->said($action->conversation_id));
             if (! hash_equals($action->fingerprint, $proposal->fingerprint())) {
                 return $refuse(ToolOutcome::REFUSED, __('assistant.changed'), 'changed since the card');

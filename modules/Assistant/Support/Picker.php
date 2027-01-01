@@ -28,8 +28,18 @@ final class Picker
             return ($exact->count() === 1 ? $exact : $matches)->keys()->first();
         }
 
+        if ($names->isEmpty()) {
+            $needs[] = __('assistant.need.none_yet', ['label' => $label]);
+
+            return null;
+        }
+
         $choices = $matches->isEmpty() ? $names : $matches;
-        $needs[] = __($words !== [] && $matches->isEmpty() ? 'assistant.need.unknown' : 'assistant.need.choose', [
+        $needs[] = __('assistant.need.'.match (true) {
+            $words === [] => 'choose',
+            $matches->isEmpty() => 'unknown',
+            default => 'several',
+        }, [
             'label' => $label,
             'wanted' => $wanted,
             'choices' => Words::join($choices->unique()->take(self::SHOWN)->all()).($choices->count() > self::SHOWN ? '…' : ''),
