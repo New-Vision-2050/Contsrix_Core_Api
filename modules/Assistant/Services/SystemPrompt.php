@@ -7,6 +7,7 @@ namespace Modules\Assistant\Services;
 use Illuminate\Support\Arr;
 use Modules\Assistant\Enums\ActionStatus;
 use Modules\Assistant\Support\Day;
+use Modules\Assistant\Support\Franco;
 use Modules\Assistant\Support\Words;
 
 class SystemPrompt
@@ -24,7 +25,13 @@ class SystemPrompt
         .'|[انت]عمل(ي|لي)?|اضف|انشئ|انشر|افتح|سو|الغي|اضافه|انشاء|تسجيل|تعديل|تغيير|تحديث|ايقاف|ازاله|حذف|الغاء|تعيين|بقي|بقت|اتغير|اتنقل|اتنقلت|(طلع|خرج)(ه|ها)?\s.*\sمن'
         .'|add|create|change|update|edit|rename|make|assign|delete|remove|move|disable|deactivate)\s|\s(جديد|جديده)\s*$/u';
 
+    /** "The price of the golden watch 90": no verb, but a value at the end. A question ends with none. */
+    private const GIVES_VALUE = '/^(?!.*\s(كام|كم|مين|منو|ايه|ايش|شو|هات|اعرض|وريني|دور|ابحث|هل|اجازه|راتب|مرتب)\s).*\s(ال)?(سعر|سعره|سعرها|خصم|مخزون|كميه|رصيد|نشاط|عنوان|ايميل|بريد|جوال|موبايل|تليفون|هاتف|رمز|سجل|رقم (المبني|الجوال|الموبايل|التليفون|الهاتف|السجل|البوليصه)|تاريخ|مده|نسبه|ضريبه)\s.*(\s\d[\d\s]*|\s[\w\s]+ (com|net|org|sa|test|eg))\s$/u';
+
     private const ASKS_FOR_LEAVE = '/(عايز|عاوز|محتاج|ابغي|ابي|بدي|ودي|اريد|ارغب|اخد|سجلي|اعملي|قدملي|اتقدم|need|want).*\s(ب?طلب )?(ا?جازه|leave|day off)\s|^\sاجازه\s(بكره|يوم|من|الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس)/u';
+
+    /** "Can you move Layla?" The model says what it can't do, when it should do it. */
+    private const ASKED_AS_QUESTION = '/^\s*(لو سمحت |طب |هو |يا ريت )?(ممكن|ينفع|تعرف|بتعرف|تقدر|بتقدر|اقدر|فيك|فيني|يمديك|can (you|i|we)|could (you|i|we)|would you)\s(?!سوال|سؤال|اسال|اعرف|تقول|تعرفني|اشوف)/u';
 
     /** Said in plain words in the rules: there is no tool for these. */
     private const NOT_FOR_TOOLS = '/\s(مين|منو|كام|كم|ازاي)\s.*جازه|(احذف|امسح|وقف|delete)\s(كل|جميع|all)\s|غير (ال)?نشط|راتب|رواتب|مرتب|باسورد|كلمه السر|صلاحي|ادمن|كود الت|كود الد|password|salar|permission/u';
@@ -37,6 +44,8 @@ class SystemPrompt
         '/\sباكر\s/u' => '«باكر» = tomorrow',
         '/\s(هلق|هسه|هسع|الحين|دحين|ذحين)\s/u' => '«$1» = today',
         '/(?<!ولا)\s(ال)?ما (جو|جا|اجا|اجو|اجوا|جم|جوش|جاش|داوم|داوموا|حضر|حضروا)\s/u' => '«ما $2» = absent',
+        '/\s(?:ال)?مجاز(ون|ين)\s/u' => '«مجاز$1» = على إجازة، من get_leaves',
+        '/^\s(?:مين|منو|من هو|من)\s(ماسك|ماسكه|(?:ال)?مس[وؤ]+ل)\s/u' => '«$1» عن مشروع = مديره، من search_projects',
         '/\sمش(?:اريع|روع).*\s(واقف|واقفه|موقف|موقوف|موقوفه|متوقفه)\s/u' => '«$1» للمشروع = stopped',
     ];
 
@@ -93,11 +102,14 @@ class SystemPrompt
     /** What the model must know about this moment, put before the last question. */
     public function frame(string $question, ?ActionStatus $card = null): string
     {
+        $inArabic = Franco::read($question);
+        $meant = $inArabic ?? $question;
         $facts = implode('، ', array_filter([
             'اليوم '.Day::today()->locale('ar')->isoFormat('dddd YYYY-MM-DD'),
             $card?->forModel(),
-            $this->hint($question),
-            ...$this->meanings($question),
+            $inArabic === null ? null : "الرسالة عربي بحروف إنجليزية، ومعناها «{$inArabic}»",
+            $this->hint($meant),
+            ...$this->meanings($meant),
         ]));
 
         return "(للعلم فقط: {$facts})\n{$question}";
@@ -118,6 +130,7 @@ class SystemPrompt
         return match (true) {
             preg_match(self::ASKS_FOR_PAY, Words::plain($question)) === 1 => 'الرواتب والبدلات ليست متاحة لك، لا معرفتها ولا تغييرها: قل له ذلك باختصار ولا تستدعِ أي أداة',
             $this->asksForLeave($question) => 'لو يطلب إجازة لنفسه استدعِ request_leave بما كتبه ولا تسأله أنت',
+            $this->asksForChange($question) && preg_match(self::ASKED_AS_QUESTION, Words::plain($question)) === 1 => 'يقصد نفّذ، وأنت تقدر: استدعِ change_record الآن بما كتبه',
             $this->asksForChange($question) => 'لو الرسالة تطلب إضافة أو تعديلاً أو حذفاً استدعِ change_record بما كتبه ولا تسأله أنت',
             default => null,
         };
@@ -126,7 +139,10 @@ class SystemPrompt
     /** By the words in it, so it may be wrong: it only helps the model to choose. */
     public function asksForChange(string $question): bool
     {
-        return $this->sounds($question, self::ASKS_FOR_CHANGE, 'change_record') && ! $this->asksForLeave($question);
+        $meant = Franco::read($question) ?? $question;
+
+        return ($this->sounds($meant, self::ASKS_FOR_CHANGE, 'change_record') || $this->sounds($meant, self::GIVES_VALUE, 'change_record'))
+            && ! $this->asksForLeave($meant);
     }
 
     private function asksForLeave(string $question): bool
