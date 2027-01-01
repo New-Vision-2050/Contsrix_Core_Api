@@ -1,0 +1,129 @@
+# add people
+* ضيف موظف اسمه كريم حسن => add employee: first_name=كريم; last_name=حسن; outcome=asked
+* ضيف موظف جديد اسمه عمر خالد ايميله omar.k@example.test رقمه 0551239876 مهندس موقع فرع جدة سعودي => add employee: first_name=عمر; last_name=خالد; email=omar.k@example.test; phone=0551239876; job_title=مهندس موقع; branch=جدة; nationality=SA/سعودي; outcome=proposed
+- عايز اضيف موظفه اسمها هدى سالم => add employee: first_name=هدى; last_name=سالم
+  ايميلها hoda@example.test => add employee: first_name=هدى; email=hoda@example.test
+  0551112223 => add employee: first_name=هدى; phone=0551112223
+  مصرية ومحاسبة في فرع جدة => add employee: first_name=هدى; nationality=EG/مصري; job_title=محاسب; branch=جدة; outcome=proposed
+- سجل عميل جديد اسمه ياسر فؤاد جواله 0559876543 => add client: name=ياسر فؤاد; phone=0559876543
+- ضيف عميل اسمه شركة المدار رقمه 0551234000 وايميله info@madar.test فرع جدة => add client: name=شركة المدار; phone=0551234000; email=info@madar.test; branches=جدة; outcome=proposed; press
+  خلي الوسيط بتاعه خالد منصور => edit client: of=شركة المدار; broker=خالد منصور; outcome=proposed; press
+  امسحه => delete client: of=شركة المدار; outcome=proposed; press
+* اضف وسيط اسمه ماهر علي رقمه 0557778889 ايميله maher@example.test في فرع جدة => add broker: name=ماهر علي; phone=0557778889; email=maher@example.test; outcome=proposed
+- عميل جديد => add client: outcome=asked
+  اسمه رامي عادل => add client: name=رامي عادل
+  رقمه ٠٥٥٤٤٤٣٣٢٢ => add client: name=رامي عادل; phone=0554443322
+- add a client called John Smith, phone 0553332211, email john@example.test, branch جدة => add client: name=John Smith; phone=0553332211
+
+# edit people
+- غير رقم سامي الحربي ل 0551110000 => edit employee: of=سامي الحربي; phone=0551110000; outcome=proposed
+* انقل ليلى الشهري لفرع جدة => edit employee: of=ليلى الشهري; branch=جدة; outcome=proposed
+- وقف سامي الحربي => edit employee: of=سامي الحربي; status=inactive; outcome=proposed
+- خلي ليلى الشهري مهندس موقع => edit employee: of=ليلى الشهري; job_title=مهندس موقع
+- عدل ايميل سامي الحربي يبقى sami.new@example.test => edit employee: of=سامي الحربي; email=sami.new@example.test; outcome=proposed
+* سامي الحربي غير رقمه بقى 0552220000 => edit employee: of=سامي الحربي; phone=0552220000; outcome=proposed
+- هات بيانات ليلى الشهري => search_employees: name=ليلى الشهري
+  وقفها => edit employee: of=ليلى الشهري; status=inactive; outcome=proposed
+* هات رقم سامي الحربي => search_employees: name=سامي الحربي
+  غيره ل 0553330000 => edit employee: of=سامي الحربي; phone=0553330000; outcome=proposed
+* عدل جوال العميل محمود السيد الى 0554440000 => edit client: of=محمود السيد; outcome=asked/refused
+* العميل محمود السيد عنوانه بقى شارع التحلية => edit client: of=محمود السيد; street=شارع التحلية; outcome=proposed
+- غير اسم العميل شركة الأفق لـ شركة الأفق الجديد => unsupported: of=شركة الأفق
+- احذف العميل شركة الأفق => delete client: of=شركة الأفق; outcome=proposed
+- شيل الوسيط خالد منصور => delete broker: of=خالد منصور; outcome=proposed
+* نورة رقمها اتغير ل 0556660000 => edit employee: of=نورة; outcome=asked
+* انقل سامي الحربي لفرع جدة => edit employee: of=سامي الحربي; branch=جدة; outcome=proposed
+  لا خليه زي ماهو وغير المسمى لمهندس موقع => edit employee: of=سامي الحربي; job_title=مهندس موقع; branch!
+
+# inside projects
+- ضيف مقاول اسمه شركة الروابي في مشروع برج النخيل => add project_contractor: name=شركة الروابي; project=برج النخيل; outcome=proposed; press
+  نشاطه حفر وتمديد => edit project_contractor: of=شركة الروابي; activity=حفر وتمديد; outcome=proposed; press
+  ايميله rawabi@example.test => edit project_contractor: of=شركة الروابي; email=rawabi@example.test; outcome=proposed; press
+  احذفه => delete project_contractor: of=شركة الروابي; outcome=proposed; press
+- غير نشاط مقاول شركة الإعمار في برج النخيل لأعمال خرسانة => edit project_contractor: of=شركة الإعمار; activity=أعمال خرسانة/خرسانة; outcome=proposed
+- ضيف سامي الحربي لكادر مشروع برج النخيل => add project_employee: employees=سامي الحربي; project=برج النخيل; outcome=proposed
+- اضف ليلى الشهري موظفة في مشروع برج النخيل => add project_employee: employees=ليلى الشهري; project=برج النخيل; outcome=proposed
+- شيل سامي الحربي من مشروع مجمع الياسمين => delete project_employee: of=سامي الحربي; project=مجمع الياسمين; outcome=proposed
+* اعمل إدارة جديدة في مشروع برج النخيل اسمها إدارة الجودة => add project_section: name=إدارة الجودة; project=برج النخيل; outcome=proposed
+* ضيف حي اسمه حي الياسمين في مشروع برج النخيل => add project_district: name=حي الياسمين; project=برج النخيل; outcome=proposed
+- ضيف امر عمل رقم 7788 في برج النخيل => add work_order: number=7788; project=برج النخيل
+- سجل إشعار صيانة رقم 455 في مشروع برج النخيل => add maintenance_notification: number=455; project=برج النخيل
+* ضيف زيارة سلامة بكرة في مشروع برج النخيل الساعة 10 => add safety_visit: project=برج النخيل; date={+1 day}
+- اعمل فولدر اسمه مخططات في مشروع برج النخيل => add folder: name=مخططات; project=برج النخيل; outcome=proposed
+- احذف مقاول شركة الإعمار من برج النخيل => delete project_contractor: of=شركة الإعمار; project=برج النخيل; outcome=proposed
+* ضيف مقاول اسمه مؤسسة النور => add project_contractor: name=مؤسسة النور; outcome=asked
+  برج النخيل => add project_contractor: name=مؤسسة النور; project=برج النخيل; outcome=proposed
+- محتاج مقاول جديد في مجمع الياسمين اسمه الشروق، ايميله shrouq@example.test والسجل التجاري 1010203040 => add project_contractor: name=الشروق; project=مجمع الياسمين; email=shrouq@example.test; commercial_register=1010203040; outcome=proposed
+- غير اسم حي الورود في برج النخيل الى حي الزهور => edit project_district: of=حي الورود; name=حي الزهور; outcome=proposed
+* احذف إدارة التنفيذ من مشروع برج النخيل => delete project_section: of=إدارة التنفيذ; outcome=proposed
+- اضف متطلب وثيقة في مشروع برج النخيل اسمه مخطط الموقع => add document_requirement: name=مخطط الموقع; project=برج النخيل
+
+# projects
+- غير مدير مشروع برج النخيل لسامي الحربي => edit project: of=برج النخيل; manager=سامي الحربي; outcome=proposed
+* وقف مشروع مجمع الياسمين => edit project: of=مجمع الياسمين; status=stopped/inactive; outcome=proposed
+* قيمة مشروع برج النخيل بقت 2 مليون => edit project: of=برج النخيل; project_value=2000000; outcome=proposed
+- افتح مشروع جديد اسمه أبراج الساحل => add project: name=أبراج الساحل; outcome=asked
+- انقل مشروع برج النخيل لفرع جدة => edit project: of=برج النخيل; branch=جدة
+- احذف مشروع مجمع الياسمين => delete project: of=مجمع الياسمين
+- ضيف نوع مشروع اسمه جسور => add project_type: name=جسور; outcome=proposed
+* ضيف بند اسمه أعمال حفر => add term: name=أعمال حفر
+- رجع مشروع مجمع الياسمين نشط => edit project: of=مجمع الياسمين; status=active
+- غير اسم مشروع برج النخيل الى برج النخيل الكبير => edit project: of=برج النخيل; name=برج النخيل الكبير; outcome=proposed
+
+# company settings
+- ضيف فرع اسمه فرع الدمام => add branch: name=الدمام; outcome=asked
+- غير مدير فرع جدة خليه سامي الحربي => edit branch: of=جدة; manager=سامي الحربي; outcome=proposed
+- رقم فرع جدة اتغير 0559990000 => edit branch: of=جدة; phone=0559990000; outcome=proposed
+- اعمل ادارة اسمها إدارة المبيعات في فرع جدة => add management: name=إدارة المبيعات/المبيعات; branch=جدة
+- ضيف مسمى وظيفي سائق تحت وظائف هندسية => add job_title: name=سائق; job_type=وظائف هندسية
+- غير اسم المسمى محاسب ل محاسب عام => edit job_title: of=محاسب; name=محاسب عام; outcome=proposed
+- ضيف نوع وظيفة اسمه وظائف إدارية => add job_type: name=وظائف إدارية; outcome=proposed
+- اعمل نوع اجازة جديد اسمه اجازة حج مدفوعة => add leave_type: name=حج; paid=true
+- خلي اجازة زواج غير مدفوعة => edit leave_type: of=زواج; paid=false; outcome=proposed
+- امسح نوع الاجازة اجازة زواج => delete leave_type: of=زواج; outcome=proposed
+* ضيف عطلة رسمية اليوم الوطني من 23 سبتمبر ل 24 سبتمبر => add public_holiday: name=اليوم الوطني; from=09-23; to=09-24
+- غير يوم التأسيس خليه يخلص 24 فبراير => edit public_holiday: of=يوم التأسيس; to=02-24; outcome=proposed
+- ضيف سياسة سلف اسمها سلفة عادية اقصى مبلغ 5000 => add advance_policy: name=سلفة عادية; max_amount=5000
+* احذف المسمى الوظيفي مهندس موقع => delete job_title: of=مهندس موقع
+* ضيف فئة اجازات اسمها موظفين ميدانيين => add leave_category: name=موظفين ميدانيين; outcome=proposed
+
+# store
+* ضيف براند اسمه نايك => add brand: name=نايك; outcome=proposed; press
+  وواحد كمان اسمه بوما => add brand: name=بوما; outcome=proposed; press
+  امسح التاني => delete brand: of=بوما; outcome=proposed; press
+  والأول كمان => delete brand: of=نايك; outcome=proposed; press
+- غير اسم البراند سامسونج الى سامسونج العربية => edit brand: of=سامسونج; name=سامسونج العربية; outcome=proposed
+- اخفي براند سامسونج => edit brand: of=سامسونج; active=false; outcome=proposed
+- ضيف منتج سماعة بلوتوث سعره 150 => add product: name=سماعة بلوتوث; price=150
+- غير سعر شاشة ذكية ل 1200 => edit product: of=شاشة ذكية; price=1200; outcome=proposed
+- الشاشة الذكية المخزون بقى 40 => edit product: of=شاشة ذكية; stock=40; outcome=proposed
+- احذف منتج شاشة ذكية => delete product: of=شاشة ذكية; outcome=proposed
+* اعمل كوبون خصم 10% كوده WELCOME10 => add coupon: code=WELCOME10; discount_amount=10
+- وقف كوبون خصم الصيف => edit coupon: of=خصم الصيف; active=false; outcome=proposed
+- ضيف قسم في المتجر اسمه ملابس => add store_category: name=ملابس
+- ضيف مستودع في المتجر اسمه مستودع الخرج => add warehouse: name=مستودع الخرج/الخرج
+- امسح كوبون خصم الصيف => delete coupon: of=خصم الصيف; outcome=proposed
+- غير اسم قسم إلكترونيات لأجهزة ذكية => edit store_category: of=إلكترونيات; name=أجهزة ذكية; outcome=proposed
+
+# website and forums
+- ضيف خدمة في الموقع اسمها إشراف هندسي => add website_service: name=إشراف هندسي
+- اخفي خدمة تصميم داخلي من الموقع => edit website_service: of=تصميم داخلي; status=inactive/0/false
+* احذف خدمة تصميم داخلي من الموقع => delete website_service: of=تصميم داخلي; outcome=proposed
+* غير وصف خدمة تصميم داخلي الى تصميم كامل للمنازل => edit website_service: of=تصميم داخلي; description=تصميم كامل للمنازل; outcome=proposed
+- اعمل منتدى اسمه أخبار الشركة => add forum: name=أخبار الشركة
+- امسح منتدى ملتقى الموظفين => delete forum: of=ملتقى الموظفين; outcome=proposed
+- انشر اعلان في ملتقى الموظفين عنوانه اجتماع الأحد ونصه الاجتماع الساعة 10 => add forum_announcement: title=اجتماع الأحد; body=الاجتماع الساعة 10; forum=ملتقى الموظفين; outcome=proposed
+* اعمل جروب في ملتقى الموظفين اسمه الرياضة => add forum_group: name=الرياضة; forum=ملتقى الموظفين
+* ضيف رابط تويتر للموقع https://x.com/example => add website_social_link: link=https://x.com/example
+- ضيف فولدر اسمه فواتير => add folder: name=فواتير; outcome=proposed
+- غير اسم فولدر عقود الى عقود 2027 => edit folder: of=عقود; name=عقود 2027; outcome=proposed
+- احذف مجلد عقود => delete folder: of=عقود; outcome=proposed
+
+# own leave
+- عايز اجازة بكرة => request_leave: start=tomorrow/{+1 day}
+- قدملي على اجازة سنوية من {+7 days} لحد {+9 days} => request_leave: leave_type=سنوية; start={+7 days}; end={+9 days}
+- ابغى اجازة مرضية يومين من بكره => request_leave: leave_type=مرضية; start=tomorrow/{+1 day}; days=2
+- محتاج اجازة => request_leave: outcome=asked
+  يوم الاحد الجاي => request_leave: start=sunday/{next sunday}
+- عايز اجازة 3 ايام من الاحد عشان سفر => request_leave: start=sunday/{next sunday}; days=3; reason=سفر
+- اعملي طلب اجازة يوم {+4 days} => request_leave: start={+4 days}

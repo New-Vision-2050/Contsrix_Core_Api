@@ -10,6 +10,8 @@ use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Routing\Middleware\ThrottleRequestsWithRedis;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +20,8 @@ use Illuminate\Support\Str;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Enums\FieldKind;
 use Modules\Assistant\Enums\TurnStatus;
+use Modules\Assistant\Models\Event;
+use Modules\Assistant\Models\Import;
 use Modules\Assistant\Models\Turn;
 use Modules\Assistant\Records\Field;
 use Modules\Assistant\Records\Record;
@@ -64,6 +68,20 @@ class Rehearsal
         private readonly Application $app,
         private readonly RecordForm $form,
     ) {}
+
+    public function withoutLimits(): void
+    {
+        config(['assistant.daily_turns_per_user' => PHP_INT_MAX]);
+        foreach ([ThrottleRequests::class, ThrottleRequestsWithRedis::class] as $throttle) {
+            $this->app->bind($throttle, fn () => new class
+            {
+                public function handle($request, $next)
+                {
+                    return $next($request);
+                }
+            });
+        }
+    }
 
     public function as(User $user): self
     {
@@ -112,7 +130,7 @@ class Rehearsal
      * One message to the model itself, through the assistant service.
      *
      * @param  list<UploadedFile>  $files
-     * @return array{conversation: string, text: string, card: array<string, mixed>|null, seconds: float}
+     * @return array{conversation: string, text: string, card: array<string, mixed>|null, seconds: float, calls: list<array{tool: string, arguments: array<string, mixed>, outcome: string}>}
      */
     public function say(string $text, ?string $conversation, string $service, array $files = []): array
     {
@@ -127,6 +145,8 @@ class Rehearsal
             'text' => $events->map(fn (array $event) => $event['delta'] ?? $event['code'] ?? '')->implode(''),
             'card' => $events->firstWhere('type', 'card')['card'] ?? null,
             'seconds' => round(microtime(true) - $start, 1),
+            'calls' => Event::query()->where('turn_id', $turn['turn_id'])->oldest()->get()
+                ->map(fn (Event $event) => ['tool' => $event->tool, 'arguments' => $event->arguments, 'outcome' => $event->outcome->value])->all(),
         ];
     }
 
@@ -182,7 +202,9 @@ class Rehearsal
     {
         foreach ($this->ids($record) as $id) {
             $model = $this->find($record, $id);
-            if (preg_match('/اختبار [a-z]|example\.test/u', json_encode($this->form->current($record, $model), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))) {
+            // An uploaded file may have given one of the people who stay another email. Their login keeps the first.
+            $written = $record->type === 'employee' ? $model->email : json_encode($this->form->current($record, $model), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if (preg_match('/اختبار [a-z]|example\.test/u', (string) $written)) {
                 if ($record->type === 'branch') {
                     DB::table('users_can_access_management_hierarchies')->where('management_hierarchy_id', $id)->delete();
                 }
@@ -284,7 +306,7 @@ class Rehearsal
         if ($record->type === 'folder' && $field->name === 'access') {
             $asked[] = $followers[] = Arr::first($record->fields, fn (Field $other) => $other->name === 'employees');
         }
-        $values = $this->values($record, [$field, ...$asked], 3, $this->form->current($record, $model), $id);
+        $values = $this->filled($record, [$field, ...$asked], 3, $this->form->current($record, $model), $id);
         if (! isset($values[$field->name])) {
             return 'nothing to choose from';
         }
@@ -334,22 +356,58 @@ class Rehearsal
     }
 
     /**
+     * One call of a tool as a model would make it, whatever the user wrote.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @param  string|null  $tenant  the company that the browser says it is in, when it is not the user's own
+     * @return array<string, mixed> what the model would read
+     */
+    public function attempt(string $tool, array $arguments, ?string $tenant = null): array
+    {
+        $opened = $this->send('messages', ['text' => 'نفذ '.implode(' ', Arr::flatten($arguments))], tenant: $tenant);
+        $turn = $opened['payload']['stream_token'] ?? null;
+        if ($turn === null) {
+            return ['error' => 'closed', 'message' => $opened['message'] ?? ''];
+        }
+
+        return tap($this->send("turn/tools/{$tool}", ['arguments' => $arguments], $turn), fn () => $this->send('turn/finish', ['status' => 'done'], $turn));
+    }
+
+    /**
+     * One upload, with what a model would have read in it.
+     *
+     * @param  array<string, mixed>  $answer  the values, when the file is not a table
+     * @return array<string, mixed>
+     */
+    public function attemptFile(UploadedFile $file, string $text = '', array $answer = []): array
+    {
+        $opened = $this->send('messages', ['text' => 'حدث الملفات'], files: [$file])['payload'];
+        $turn = $opened['stream_token'];
+        $import = Import::query()->where('conversation_id', $opened['conversation_id'])->latest()->firstOrFail();
+        $this->send('turn/files/read', ['texts' => array_fill_keys(array_column($import->files, 'id'), $text)], $turn);
+
+        return tap($this->send('turn/files/fill', ['answers' => $answer === [] ? [] : ['document.0' => $answer]], $turn), fn () => $this->send('turn/finish', ['status' => 'done'], $turn));
+    }
+
+    /**
      * @param  array<string, mixed>  $body
      * @param  string|null  $turn  the assistant service's token. Without it, the user's own login
      * @param  list<UploadedFile>  $files
      * @return array<string, mixed>
      */
-    private function send(string $path, array $body, ?string $turn = null, array $files = []): array
+    private function send(string $path, array $body, ?string $turn = null, array $files = [], ?string $tenant = null): array
     {
         $headers = $turn === null
-            ? ['Authorization' => 'Bearer '.JWTAuth::claims(['token_ability' => 'access-api', 'auth_time' => 0])->fromUser($this->viewer->user), 'X-Tenant' => $this->company()]
+            ? ['Authorization' => 'Bearer '.JWTAuth::claims(['token_ability' => 'access-api', 'auth_time' => 0])->fromUser($this->viewer->user), 'X-Tenant' => $tenant ?? $this->company()]
             : ['X-Assistant-Turn' => $turn, 'X-Assistant-Secret' => config('assistant.service_secret')];
         $request = $files === []
             ? Request::create("/api/v1/assistant/{$path}", 'POST', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], content: json_encode($body))
             : Request::create("/api/v1/assistant/{$path}", 'POST', array_filter($body), files: ['files' => $files], server: ['HTTP_ACCEPT' => 'application/json']);
         $request->headers->add([...$headers, 'Accept-Language' => 'ar']);
 
+        // It would go on with the login of the request before.
         $this->app['auth']->forgetGuards();
+        $this->app['tymon.jwt']->unsetToken();
         $response = $this->app->make(Kernel::class)->handle($request);
         tenancy()->initialize($this->viewer->user->company_id);
         $this->app->setLocale('ar');
@@ -384,6 +442,28 @@ class Rehearsal
         ];
     }
 
+    /** @return array<string, mixed> what someone could write to add one */
+    public function values(Record $record): array
+    {
+        return $this->sample($record, 2);
+    }
+
+    /** @return array<string, list<string>> kind of record => the names of what it added and did not delete yet */
+    public function names(): array
+    {
+        $names = [];
+        foreach ($this->kept as [$record, $id]) {
+            $names[$record->type][] = $this->nameOf($record, $id);
+        }
+
+        return $names;
+    }
+
+    public function idOf(Record $record, string $name): string
+    {
+        return (string) $record->lookup->names($this->viewer, [], null)->search($name);
+    }
+
     /** @return array<string, mixed> */
     private function sample(Record $record, int $number): array
     {
@@ -396,7 +476,7 @@ class Rehearsal
             ];
         }
 
-        return $this->values($record, $record->offered('add'), $number, ['country_id' => tenant('country_id')]);
+        return $this->filled($record, $record->offered('add'), $number, ['country_id' => tenant('country_id')]);
     }
 
     /**
@@ -404,7 +484,7 @@ class Rehearsal
      * @param  array<string, mixed>  $params  what the lookups depend on
      * @return array<string, mixed>
      */
-    private function values(Record $record, array $fields, int $number, array $params, ?string $except = null): array
+    private function filled(Record $record, array $fields, int $number, array $params, ?string $except = null): array
     {
         $values = [];
         foreach ($fields as $field) {

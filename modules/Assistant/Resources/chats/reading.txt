@@ -1,0 +1,99 @@
+# attendance
+- مين غايب النهاردة؟ => get_attendance: day=today; status=absent
+- مين الي متأخر اليوم => get_attendance: day=today; status=late
+- كم واحد حضر امس؟ => get_attendance: day=yesterday; status=present
+- منو داوم اليوم؟ => get_attendance: day=today; status=present
+- هو سامي الحربي جه النهارده؟ => get_attendance: day=today; employee_name=سامي الحربي; status!
+- ليلى الشهري حضرت امبارح ولا لأ => get_attendance: day=yesterday; employee_name=ليلى الشهري; status!
+* الساعة كام سامي الحربي سجل دخول النهاردة؟ => get_attendance: day=today; employee_name=سامي الحربي
+* عايز حضور يوم {-5 days} => get_attendance: day={-5 days}; status!
+* وريني الحضور بتاع النهارده كله => get_attendance: day=today; status!
+* who was late yesterday? => get_attendance: day=yesterday; status=late
+- مين غاب امبارح => get_attendance: day=yesterday; status=absent
+  والنهارده؟ => get_attendance: day=today; status=absent
+  طب مين اتأخر؟ => get_attendance: day=today; status=late
+- سامي الحربي موجود اليوم؟ => get_attendance: day=today; employee_name=سامي الحربي
+  وليلى الشهري؟ => get_attendance: day=today; employee_name=ليلى الشهري
+- مين ماجاش انهارده => get_attendance: day=today; status=absent
+- في حد اجازة رسمية النهارده في الحضور؟ => get_attendance: day=today; status=holiday
+- تقرير الحضور والانصراف لأمس => get_attendance: day=yesterday; status!
+
+# employees
+* كام موظف عندنا؟ => search_employees: name!; branch!; job_title!
+* هات رقم سامي الحربي => search_employees: name=سامي الحربي
+- ايميل ليلى الشهري ايه => search_employees: name=ليلى الشهري
+- مين المحاسبين اللي عندنا => search_employees: job_title=محاسب
+- اعرض موظفين فرع جدة => search_employees: branch=جدة
+* عندنا كام مهندس موقع؟ => search_employees: job_title=مهندس موقع
+- مين الموظفين الموقوفين؟ => search_employees: status=inactive
+- عدد الموظفين النشطين => search_employees: status=active
+- فيه حد اسمه نورة؟ => search_employees: name=نورة
+- سامي الحربي شغال ايه؟ => search_employees: name=سامي الحربي
+  وفي فرع ايه؟ => search_employees: name=سامي الحربي
+- ابغى جوال ليلى الشهري => search_employees: name=ليلى الشهري
+  وايميلها؟ => search_employees: name=ليلى الشهري
+- كم محاسب في فرع جدة => search_employees: job_title=محاسب; branch=جدة
+* how many employees do we have? => search_employees: name!
+* لستة الموظفين كلهم => search_employees: name!; branch!; job_title!
+
+# leaves
+- مين في اجازة النهاردة؟ => get_leaves: day=today; status=approved
+- مين هيبقى اجازة بكرة => get_leaves: day=tomorrow; status=approved
+- طلبات الاجازة اللي مستنية موافقة => get_leaves: status=pending; day!
+- اجازات سامي الحربي => get_leaves: employee_name=سامي الحربي
+- كم طلب اجازة مرفوض؟ => get_leaves: status=rejected
+- هل ليلى الشهري عندها اجازة بكرا؟ => get_leaves: employee_name=ليلى الشهري; day=tomorrow
+* مين في اجازة يوم {+10 days} => get_leaves: day={+10 days}
+- فيه طلبات اجازة معلقة؟ => get_leaves: status=pending
+  طب المقبولة؟ => get_leaves: status=approved
+
+# projects
+- المشاريع اللي عندنا ايه؟ => search_projects: name!; manager_name!
+- مين مدير مشروع برج النخيل؟ => search_projects: name=برج النخيل
+- كام مشروع متوقف => search_projects: status=stopped
+- مشاريعي => search_projects: manager_name=me/!
+* المشاريع اللي ماسكها سامي الحربي => search_projects: manager_name=سامي الحربي
+- حالة مشروع مجمع الياسمين ايه => search_projects: name=مجمع الياسمين
+- كم مشروع شغال الحين؟ => search_projects: status=active
+- عندنا مشروع اسمه برج النخيل؟ => search_projects: name=برج النخيل
+  مين ماسكه؟ => search_projects: name=برج النخيل
+
+# tasks
+- المهام بتاعتي ايه؟ => search_tasks: employee_name=me
+- مهام سامي الحربي => search_tasks: employee_name=سامي الحربي
+* ايه المهام اللي لسه شغالة => search_tasks: status=in_progress
+- المهام اللي خلصت النهارده => search_tasks: day=today; status=completed
+- عندي مهام بكرة؟ => search_tasks: employee_name=me; day=tomorrow
+* مهام ليلى الشهري المكتملة => search_tasks: employee_name=ليلى الشهري; status=completed
+- كم مهمة تنتظر الاعتماد => search_tasks: status=pending
+* تاسكات النهاردة كلها => search_tasks: day=today; employee_name!
+
+# client requests
+- كام طلب عميل عندنا؟ => search_client_requests: status!; client_name!
+* طلبات العملاء المعلقة => search_client_requests: status=pending
+* طلبات العميل محمود السيد => search_client_requests: client_name=محمود السيد
+- الطلبات المرفوضة بتاعة العملاء => search_client_requests: status=rejected
+- كم طلب عميل مقبول؟ => search_client_requests: status=accepted
+* مسودات طلبات العملاء => search_client_requests: status=draft
+
+# other lists
+* مين المقاولين في مشروع برج النخيل؟ => find_records: type=project_contractor; project=برج النخيل
+* كام أمر عمل في برج النخيل => find_records: type=work_order; project=برج النخيل
+* مين في كادر مشروع برج النخيل؟ => find_records: type=project_employee; project=برج النخيل
+- زيارات السلامة اللي في مشروع برج النخيل => find_records: type=safety_visit; project=برج النخيل
+- ايه الإدارات اللي جوه مشروع برج النخيل => find_records: type=project_section; project=برج النخيل
+- عندنا كام عميل؟ => find_records: type=client
+- رقم العميل محمود السيد كام => find_records: type=client; name=محمود السيد
+- مين الوسطاء اللي عندنا => find_records: type=broker
+- ايه الفروع اللي عندنا؟ => find_records: type=branch
+- كام منتج في المتجر => find_records: type=product
+* الكوبونات الموجودة ايه => find_records: type=coupon
+- سعر الشاشة الذكية كام؟ => find_records: type=product; name=شاشة ذكية
+* مين مدير فرع جدة؟ => find_records: type=branch; name=جدة
+- ايه أنواع الإجازات اللي في السيستم => find_records: type=leave_type
+* العطلات الرسمية السنة دي ايه => find_records: type=public_holiday
+- المقاولين في برج النخيل => find_records: type=project_contractor; project=برج النخيل
+  طيب ومجمع الياسمين؟ => find_records: type=project_contractor; project=مجمع الياسمين
+- وريني بيانات مقاول شركة الإعمار في برج النخيل => find_records: type=project_contractor; project=برج النخيل; name=شركة الإعمار
+- عندنا علامات تجارية ايه => find_records: type=brand
+- المسميات الوظيفية اللي عندنا => find_records: type=job_title

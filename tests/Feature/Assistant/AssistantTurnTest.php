@@ -8,8 +8,8 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
-use Modules\Company\CompanyCore\Models\Domain;
 use Modules\Company\CompanyCore\Models\Company;
+use Modules\Company\CompanyCore\Models\Domain;
 use Modules\JobTitle\Models\JobTitle;
 use Modules\RoleAndPermission\Enums\Permission;
 use Modules\User\Models\User;
@@ -120,7 +120,7 @@ class AssistantTurnTest extends TestCase
     {
         $this->travelTo('2026-12-31 12:00:00');
         $shared = $this->withHeaders(['X-Assistant-Secret' => 'test-secret'])->getJson('/api/v1/assistant/prompt')->assertOk()->json();
-        $this->assertCount(6, $shared['tools']);
+        $this->assertCount(7, $shared['tools']);
         $turn = $this->service($this->send('مين غايب؟')->json('payload.stream_token'))->getJson('/api/v1/assistant/turn')->json();
 
         $this->assertSame([$shared['system'], $shared['tools']], [$turn['system'], $turn['tools']]);

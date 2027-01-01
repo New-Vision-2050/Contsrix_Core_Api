@@ -76,6 +76,10 @@ class ToolRegistry
             }
 
             $result = $tool->run($arguments, $viewer);
+        } catch (NotReady $e) {
+            $record(ToolOutcome::ASKED, null, null, $arguments);
+
+            return ['error' => 'not_ready', 'message' => $e->getMessage(), ...$this->answer($viewer, $e->getMessage())];
         } catch (Throwable $e) {
             report($e);
             $record(ToolOutcome::FAILED, $e::class);

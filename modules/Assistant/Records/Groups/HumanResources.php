@@ -36,13 +36,13 @@ class HumanResources
             new Record('job_type', Record::routes('job_types'), fn (Viewer $viewer) => JobType::query()->withoutGlobalScope('active')->where('company_id', $viewer->user->company_id), [
                 Field::text('name'),
                 Field::choice('status', self::STATUS, default: '1'),
-            ]),
+            ], buttons: ['status' => [Permission::ORGANIZATION_JOB_TYPE_ACTIVATE()]]),
             new Record('job_title', Record::routes('job_titles'), fn (Viewer $viewer) => JobTitle::query()->withoutGlobalScope('active')->where('company_id', $viewer->user->company_id), [
                 Field::text('name'),
                 Field::lookup('job_type', $this->lookups->own(JobType::class)),
                 Field::text('description'),
                 Field::choice('status', self::STATUS)->through('PATCH job_titles/{id}/status'),
-            ]),
+            ], buttons: ['status' => [Permission::ORGANIZATION_JOB_TITLE_ACTIVATE()]]),
             new Record('leave_type', Record::routes('leave-types'), $ofCompany(LeaveType::class), [
                 Field::text('name'),
                 Field::yesNo('paid', 'is_payed', default: false),
@@ -108,7 +108,10 @@ class HumanResources
                 Field::silent('longitude', default: $ofCity('longitude'))->follows('city_id'),
                 Field::silent('parent_id', default: fn () => ManagementHierarchy::query()
                     ->where(['company_id' => tenant('id'), 'type' => 'branch'])->whereNull('parent_id')->value('id')),
-            ], permissions: ['add' => [Permission::ORGANIZATION_BRANCH_CREATE()]]),
+            ], permissions: [
+                'add' => [Permission::COMPANY_PROFILE_BRANCH_CREATE()],
+                'list' => [Permission::COMPANY_PROFILE_BRANCH_LIST(), Permission::ORGANIZATION_BRANCH_VIEW()],
+            ]),
             new Record('management', [
                 'add' => 'POST management_hierarchies/create-management',
                 'edit' => 'PUT management_hierarchies/update-management/{id}',
@@ -123,7 +126,7 @@ class HumanResources
                     ->where(['company_id' => tenant('id'), 'type' => 'management', 'is_main' => 1, 'parent_id' => $params['branch_id'] ?? null])->value('id'))->follows('branch_id'),
                 Field::silent('reference_user_id', fn (ManagementHierarchy $management) => $management->detail?->reference_user_id),
                 Field::silent('deputy_manager_ids', fn (ManagementHierarchy $management) => $management->deputyManagers()->get()->modelKeys()),
-            ], permissions: ['add' => [Permission::ORGANIZATION_MANAGEMENT_CREATE()], 'delete' => [Permission::ORGANIZATION_MANAGEMENT_DELETE()]]),
+            ], permissions: ['add' => [Permission::ORGANIZATION_MANAGEMENT_CREATE()]], buttons: ['delete' => [Permission::ORGANIZATION_MANAGEMENT_DELETE()]]),
         ];
     }
 

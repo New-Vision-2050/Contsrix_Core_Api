@@ -57,6 +57,6 @@ class Toolbox
     {
         $permissions = $tool->permissions($arguments);
 
-        return $permissions === null || app(PermissionCheck::class)->allowsAny($permissions);
+        return $permissions === null || app(PermissionCheck::class)->allows($permissions);
     }
 }

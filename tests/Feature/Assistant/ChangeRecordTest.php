@@ -19,15 +19,16 @@ use Modules\Assistant\Records\Groups\Store;
 use Modules\Assistant\Records\Groups\Website;
 use Modules\Assistant\Records\Record;
 use Modules\Assistant\Services\RecordCatalog;
+use Modules\Assistant\Services\RecordPermissions;
 use Modules\Assistant\Services\Rehearsal;
+use Modules\Company\CompanyCore\Models\Company;
+use Modules\Company\CompanyCore\Models\Domain;
 use Modules\EmployeeTask\Database\Seeders\EmployeeTaskTypeSeeder;
+use Modules\JobTitle\Models\JobTitle;
 use Modules\Project\ProjectManagement\Database\Seeders\ProjectPermissionsSeeder;
 use Modules\Project\ProjectManagement\Models\ProjectManagement;
 use Modules\Project\ProjectManagement\Models\ProjectNotificationType;
-use Modules\Assistant\Services\ScreenRequest;
-use Modules\Company\CompanyCore\Models\Company;
-use Modules\Company\CompanyCore\Models\Domain;
-use Modules\JobTitle\Models\JobTitle;
+use Modules\RoleAndPermission\Enums\Permission;
 use Modules\Shared\JobType\Models\JobType;
 use Modules\User\Models\User;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -167,6 +168,46 @@ class ChangeRecordTest extends TestCase
         $this->assertSame(__('assistant_records.not_in_project'), $change('project_contractor', 'add', null, ['project' => 'برج النخيل', 'name' => 'شركة البدر']));
     }
 
+    public function test_records_are_read_with_the_permission_of_their_list_and_inside_open_tabs(): void
+    {
+        $this->seed(ProjectPermissionsSeeder::class);
+        $this->rehearsal->addLevels();
+        $this->rehearsal->openTabs();
+        $type = DB::table('project_types')->where(['company_id' => $this->company->id, 'name' => 'مباني سكنية كبيرة'])->value('id');
+        foreach (['برج النخيل', 'طريق الساحل'] as $name) {
+            $project = ProjectManagement::query()->create([
+                'name' => $name, 'company_id' => $this->company->id, 'manager_id' => (string) $this->actor->id, 'status' => 1,
+                'project_type_id' => $type, 'sub_project_type_id' => $type, 'sub_sub_project_type_id' => $type,
+            ]);
+            $this->assertNull($this->rehearsal->change(app(RecordCatalog::class)->find('project_contractor'), 'add', null, [
+                'project' => $name, 'name' => "مقاول {$name}", 'country' => 'المملكة العربية السعودية', 'activity' => 'تشطيبات',
+            ]));
+        }
+        $read = function (array $arguments): string {
+            $token = $this->send('سؤال')->json('payload.stream_token');
+            $answer = $this->tool($token, 'find_records', $arguments)->json('answer');
+            $this->finish($token);
+
+            return $answer;
+        };
+        $inside = ['type' => 'project_contractor', 'project' => 'برج النخيل'];
+        $refusal = __('assistant.no_permission', ['what' => __('assistant.what.find_records')]);
+
+        // Changing them is allowed here, and that alone does not open the list.
+        $this->assertSame([$refusal, $refusal], [$read($inside), $read(['type' => 'brand'])]);
+        $this->grant($this->actor, Permission::PROJECT_MANAGEMENT_LIST());
+
+        $this->assertSame($refusal, $read(['type' => 'brand']));
+        $this->assertSame("مقاول في مشروع: 1\nمقاول برج النخيل\n- الدولة: المملكة العربية السعودية\n- النشاط: تشطيبات", $read($inside));
+        $this->assertStringContainsString('مقاول في مشروع: 2', $read(['type' => 'project_contractor']));
+        $this->assertStringContainsString('طريق الساحل', $read(['type' => 'project_contractor', 'project' => 'مشروع غير موجود']));
+        // Somebody else's project does not exist for them.
+        $project->update(['company_id' => $this->createCompany()->id]);
+        $this->assertStringNotContainsString('طريق الساحل', $read(['type' => 'project_contractor']));
+        DB::table('contractor_settings')->update(['is_shown' => 0]);
+        $this->assertSame(__('assistant_records.not_in_project'), $read($inside));
+    }
+
     private function mainManagement(int $branchId): void
     {
         DB::table('management_hierarchies')->insert([
@@ -200,14 +241,20 @@ class ChangeRecordTest extends TestCase
     private function grantEverything(): void
     {
         foreach (app(RecordCatalog::class)->all() as $record) {
-            $own = array_filter(array_map(fn (Field $field) => $field->endpoint, $record->fields));
-            foreach ([...$record->routes, ...array_combine($own, $own)] as $action => $endpoint) {
-                $allowed = match (true) {
-                    $action === 'add' && $record->adder !== null => $record->adder->permissions([]),
-                    default => app(ScreenRequest::class)->permissions($endpoint) ?: $record->permissionsFor($action),
-                };
-                $this->grant($this->actor, $allowed[0]);
+            foreach ($this->neededFor($record) as $permission) {
+                $this->grant($this->actor, $permission);
             }
         }
+    }
+
+    /** @return list<string> one of each list that its actions and its fields ask for */
+    private function neededFor(Record $record): array
+    {
+        $permissions = app(RecordPermissions::class);
+
+        return array_column([
+            ...array_merge(...array_map(fn (string $action) => $permissions->toDo($action, $record) ?? [], ['add', 'edit', 'delete'])),
+            ...array_merge(...array_map(fn (Field $field) => $permissions->toSet($field, $record), $record->fields)),
+        ], 0);
     }
 }

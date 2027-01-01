@@ -190,6 +190,13 @@ final class Values
     /** "سعودي", "Saudi", "SAU" or the name of the country: the country, by the name that the lists show. */
     public static function country(string $text): ?string
     {
+        $iso = self::countryCode($text);
+
+        return $iso === null ? null : Locale::getDisplayRegion("-{$iso}", app()->getLocale());
+    }
+
+    public static function countryCode(string $text): ?string
+    {
         $wanted = self::flat($text);
         $root = preg_replace('/^ال|(يه|ي|يا|ا)$/u', '', $wanted);
         $iso = self::NATIONALITIES[$root] ?? null;
@@ -202,7 +209,7 @@ final class Values
             $iso = $country?->iso2;
         }
 
-        return $iso === null ? null : Locale::getDisplayRegion("-{$iso}", app()->getLocale());
+        return $iso;
     }
 
     public static function sex(string $text): ?string

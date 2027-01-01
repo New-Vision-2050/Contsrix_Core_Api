@@ -51,7 +51,7 @@ class Sections
             new Section('passport', $this->document('passport'), Permission::PROFILE_PASSPORT_INFO_UPDATE()),
             new Section('border_number', $this->document('border_number'), Permission::PROFILE_BORDER_NUMBER_UPDATE()),
             new Section('work_permit', $this->document('work_permit'), Permission::PROFILE_WORK_LICENSE_UPDATE()),
-            new Section('contact', $this->contact(...), Permission::PROFILE_CONTACT_INFO_UPDATE()),
+            new Section('contact', $this->contact(...), Permission::USER_PROFILE_CONTACT_UPDATE()),
             new Section('address', $this->address(...), Permission::PROFILE_ADDRESS_INFO_UPDATE()),
             new Section('social', $this->social(...), Permission::PROFILE_SOCIAL_MEDIA_UPDATE()),
             new Section('about', $this->about(...), Permission::PROFILE_ABOUT_ME_UPDATE()),

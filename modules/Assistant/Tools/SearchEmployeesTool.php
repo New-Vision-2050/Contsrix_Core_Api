@@ -52,7 +52,7 @@ class SearchEmployeesTool implements Tool
 
     public function permissions(array $arguments): array
     {
-        return $this->employees->permissions('LIST', Permission::USER_LIST());
+        return [$this->employees->permissions('LIST', Permission::USER_LIST())];
     }
 
     public function fields(): array

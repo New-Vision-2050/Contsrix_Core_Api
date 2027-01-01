@@ -73,6 +73,9 @@ class People
             'delete' => fn () => $this->employees->permissions('DELETE', Permission::USER_DELETE()),
             'PATCH company-users/employees/{id}/status' => fn () => $this->employees->permissions('UPDATE', Permission::USER_UPDATE()),
             $job => [Permission::PROFILE_CONTRACT_WORK_UPDATE()],
+        ], buttons: [
+            'status' => [Permission::SUB_ENTITY_UPDATE()],
+            ...array_fill_keys(['phone', 'email', 'other_phone'], [Permission::USER_PROFILE_CONTACT_UPDATE()]),
         ], sharedParams: ['status', 'branch_id'], deleteParams: ['role_id' => CompanyUserRole::EMPLOYEE->value], guard: $this->guardEmployee(...), adder: $this->addEmployee);
     }
 
@@ -187,8 +190,9 @@ class People
             'add' => $permission('CREATE', Permission::USER_CREATE()),
             'edit' => $permission('UPDATE', Permission::USER_UPDATE()),
             'delete' => $permission('DELETE', Permission::USER_DELETE()),
+            'list' => $permission('LIST', Permission::USER_LIST()),
             "PATCH {$path}/{id}/status" => $permission('UPDATE', Permission::USER_UPDATE()),
-        ]);
+        ], buttons: ['status' => [Permission::SUB_ENTITY_UPDATE()]]);
     }
 
     /** People who have this role in the viewer's company, and in the branches that the viewer may see. */

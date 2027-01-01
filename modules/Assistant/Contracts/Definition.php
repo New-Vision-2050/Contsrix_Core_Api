@@ -20,8 +20,8 @@ interface Definition
 
     /**
      * @param  array<string, mixed>  $arguments  validated
-     * @return list<string>|null the user needs one of them, the same ones the screen asks for.
-     *                           Null: the tool only touches the user's own data.
+     * @return list<list<string>>|null the user needs one of each list, the same ones the screen asks for.
+     *                                 Null: the tool only touches the user's own data.
      */
     public function permissions(array $arguments): ?array;
 }

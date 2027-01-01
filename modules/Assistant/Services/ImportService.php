@@ -116,7 +116,7 @@ class ImportService
                     $content['notes'][] = __('assistant_profile.cut_rows', ['file' => $file['name'], 'count' => config('assistant.import.max_employees')]);
                 }
                 $matched = Columns::match($table->titles);
-                $unknown = array_diff_key(array_filter($table->titles), $matched);
+                $unknown = array_diff_key(array_filter($table->titles, fn (?string $title) => ! Columns::isIgnored((string) $title)), $matched);
                 $at = count($content['tables']);
                 if ($unknown !== [] && count($unknown) <= self::MAX_ASKED_TITLES) {
                     $asks[] = Questions::aboutTitles("table.{$at}", $unknown, array_values($matched), array_values($table->rows));

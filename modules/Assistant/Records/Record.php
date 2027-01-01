@@ -22,6 +22,7 @@ final readonly class Record
      * @param  string|Closure  $title  what people call one of them
      * @param  Closure|null  $detail  see Lookup
      * @param  array<string, list<string>|Closure>  $permissions  action or route of a field => only where the route names none
+     * @param  array<string, list<string>>  $buttons  action, "list" or param of a field => what its button on the screen asks for, besides what the route does
      * @param  bool  $savesPart  the route for editing keeps what it is not sent
      * @param  list<string>  $sharedParams  of the editing route, that the routes of single fields want too
      * @param  array<string, mixed>  $deleteParams  what the deleting route wants besides the id
@@ -39,6 +40,7 @@ final readonly class Record
         string|Closure $title = 'name',
         ?Closure $detail = null,
         public array $permissions = [],
+        public array $buttons = [],
         public bool $savesPart = false,
         public array $sharedParams = [],
         public array $deleteParams = [],

@@ -53,6 +53,13 @@ class ProjectAccess
             ->when($group, fn (Builder $query) => $query->whereHas('projectEmployees', $this->mayDo($viewer, $group, ['VIEW', 'LIST', ...self::ACTIONS])));
     }
 
+    /** @throws NotReady when its tab is closed to the user */
+    public function assertSees(string $type, string $projectId, Viewer $viewer): void
+    {
+        throw_if(isset(self::TABS[$type]) && ! $this->withTab($viewer, $type)->whereKey($projectId)->exists(),
+            new NotReady(__('assistant_records.not_in_project')));
+    }
+
     /**
      * @param  list<string|null>  $projectIds  every project that the change touches
      *

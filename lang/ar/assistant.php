@@ -73,8 +73,10 @@ return [
         'search_projects' => 'المشاريع',
         'search_tasks' => 'المهام',
         'search_client_requests' => 'طلبات العملاء',
+        'find_records' => 'هذه البيانات',
     ],
     'heading' => [
+        'records' => ':type: :total',
         'employees' => 'عدد الموظفين: :total',
         'leaves' => 'طلبات الإجازة: :total',
         'leaves_on' => 'طلبات الإجازة يوم :day: :total',
