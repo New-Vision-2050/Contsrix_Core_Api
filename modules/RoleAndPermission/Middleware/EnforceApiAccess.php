@@ -8,31 +8,41 @@ use Closure;
 use Illuminate\Http\Request;
 use Modules\RoleAndPermission\Access\ApiAccess;
 use Modules\RoleAndPermission\Access\ApiAccessRules;
+use Modules\RoleAndPermission\Access\CompanyRecords;
+use Modules\User\Models\User;
 use Spatie\Permission\Exceptions\UnauthorizedException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Runs last on every API route, just before its controller. A route that asks for a permission itself goes on; any other needs an access
  * rule that the request fits, and a route without a rule is refused. See config/api_access.php.
+ *
+ * Whatever the permission, a request that names a record of another company is refused: see CompanyRecords.
  */
 class EnforceApiAccess
 {
     public function __construct(
         private readonly ApiAccessRules $rules,
         private readonly ApiAccess $access,
+        private readonly CompanyRecords $records,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
     {
         $route = $request->route();
 
-        if (! config('api_access.enforced', true) || ! $this->rules->covers($route) || $this->rules->hasOwnPermission($route)) {
+        if (! $this->rules->covers($route) || ! $this->rules->enforced($route)) {
             return $next($request);
         }
 
-        $rule = $this->rules->for($route) ?? ['closed'];
+        $rule = $this->rules->hasOwnPermission($route) ? null : ($this->rules->for($route) ?? ['closed']);
 
-        if (! $this->access->allows($request, $rule)) {
+        $user = auth('api')->user();
+        if ($user instanceof User && ! in_array('public', $rule ?? [], true) && ! $this->records->allOfCaller($request, $user)) {
+            throw UnauthorizedException::forPermissions($rule ?? ['company']);
+        }
+
+        if ($rule !== null && ! $this->access->allows($request, $rule)) {
             throw UnauthorizedException::forPermissions($rule);
         }
 

@@ -6,6 +6,7 @@ namespace Modules\Project\ProjectManagement\Services;
 
 use Modules\Project\ProjectManagement\Repositories\ProjectRoleRepository;
 use Modules\Project\ProjectManagement\Models\ProjectManagement;
+use Modules\Project\ProjectManagement\Models\ProjectRole;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 
@@ -39,8 +40,10 @@ class ProjectRoleService
         return $this->formatRoleData($role);
     }
 
-    public function updateRole(string $id, array $data, ?array $permissionIds = null): array
+    public function updateRole(string $projectId, string $id, array $data, ?array $permissionIds = null): array
     {
+        $this->roleOf($projectId, $id);
+
         $updateData = array_filter([
             'name' => $data['name'] ?? null,
             'slug' => isset($data['slug']) ? $data['slug'] : (isset($data['name']) ? Str::slug($data['name']) : null),
@@ -53,27 +56,37 @@ class ProjectRoleService
         return $this->formatRoleData($role);
     }
 
-    public function assignPermissions(string $roleId, array $permissionIds): array
+    public function assignPermissions(string $projectId, string $roleId, array $permissionIds): array
     {
+        $this->roleOf($projectId, $roleId);
+
         $role = $this->repository->assignPermissions($roleId, $permissionIds);
         return $this->formatRoleData($role);
     }
 
-    public function syncPermissions(string $roleId, array $permissionIds): array
+    public function syncPermissions(string $projectId, string $roleId, array $permissionIds): array
     {
+        $this->roleOf($projectId, $roleId);
+
         $role = $this->repository->syncPermissions($roleId, $permissionIds);
         return $this->formatRoleData($role);
     }
 
-    public function deleteRole(string $id): bool
+    public function deleteRole(string $projectId, string $id): bool
     {
-        $role = $this->repository->findOneOrFail($id);
+        $role = $this->roleOf($projectId, $id);
 
         if ($role->is_default) {
             throw new \Exception('Cannot delete default role');
         }
 
         return $this->repository->delete($id);
+    }
+
+    /** The permission that was checked is the one in this project, so the role has to be one of its own. */
+    private function roleOf(string $projectId, string $id): ProjectRole
+    {
+        return ProjectRole::query()->where('project_id', $projectId)->findOrFail($id);
     }
 
     private function formatRoleData($role): array

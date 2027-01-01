@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\EmployeeTask\Events;
 
-use Illuminate\Broadcasting\Channel;
+use App\Support\Broadcasting\LiveChannel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
@@ -33,7 +33,7 @@ class EmployeeTaskNotification implements ShouldBroadcast
             : $this->currentStep->actionTakers->pluck('user_id')->all();
 
         foreach ($userIds as $userId) {
-            $channels[] = new Channel('employee-task.notification.' . $userId);
+            array_push($channels, ...LiveChannel::for('employee-task.notification.' . $userId));
         }
 
         return $channels;

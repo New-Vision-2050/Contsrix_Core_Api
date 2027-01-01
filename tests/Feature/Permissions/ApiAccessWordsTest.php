@@ -8,14 +8,15 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\CompanyUser\Enum\CompanyUserRole;
 use Modules\EmployeeTask\Models\EmployeeTaskRequest;
 use Modules\RoleAndPermission\Access\ApiAccess;
 use Modules\User\Models\User;
+use Modules\UserInfo\EmploymentContract\Models\EmploymentContract;
 use Tests\Support\CreatesCompanies;
+use Tests\Support\CreatesRecords;
 use Tests\TestCase;
 
 /**
@@ -24,6 +25,7 @@ use Tests\TestCase;
 class ApiAccessWordsTest extends TestCase
 {
     use CreatesCompanies;
+    use CreatesRecords;
     use DatabaseTransactions;
 
     private Company $company;
@@ -164,7 +166,7 @@ class ApiAccessWordsTest extends TestCase
         $this->assertTrue($this->allows(['project:PROJECT_SAFETY.VIEW'], $in));
         $this->assertFalse($this->allows(['project:PROJECT_SAFETY.UPDATE'], $in));
         $this->assertFalse($this->allows(['project:PROJECT_EMPLOYEE.VIEW'], $in), 'This tab is for the team');
-        $this->assertTrue($this->allows(['project:PROJECT_EMPLOYEE.VIEW']), 'The contract screens send no project');
+        $this->assertFalse($this->allows(['project:PROJECT_SAFETY.VIEW']), 'Without a project it would be all of them');
         $this->assertFalse($this->allows(['project:PROJECT_EMPLOYEE.VIEW@project']));
     }
 
@@ -226,11 +228,9 @@ class ApiAccessWordsTest extends TestCase
 
         $this->hold('PROFILE_PERSONAL_INFO_UPDATE');
         $this->assertTrue($this->allows($rule, ['id' => $theirs]));
+        $this->assertFalse($this->allows($rule, ['id' => $this->file(User::class, (string) $other->id, 'upload_biography')]));
+        $this->assertFalse($this->allows($rule, ['id' => $this->file(EmploymentContract::class, (string) Str::uuid())]));
         $this->assertFalse($this->allows($rule, ['id' => $company]));
-
-        $stranger = $this->createEmployee($this->createCompany());
-        tenancy()->initialize($this->company);
-        $this->assertFalse($this->allows($rule, ['id' => $this->file(User::class, (string) $stranger->id)]));
 
         $this->hold('COMPANY_PROFILE_OFFICIAL_DATA_UPDATE');
         $this->assertTrue($this->allows($rule, ['id' => $company]));
@@ -270,82 +270,5 @@ class ApiAccessWordsTest extends TestCase
         auth('api')->setUser($this->user);
 
         return app(ApiAccess::class)->allows($request, $rule);
-    }
-
-    private function hold(string $key): void
-    {
-        $this->grant($this->user, config("permissions.permissions.{$key}"), $key);
-    }
-
-    private function table(CompanyUserRole $role): string
-    {
-        $slug = 'table_'.Str::lower(Str::random(8));
-        $form = $this->insert('registration_forms', ['name' => '{}', 'slug' => Str::random(8), 'company_user_role_map' => $role->value]);
-        $this->insert('sub_entities', [
-            'super_entity' => 'users', 'name' => $slug, 'slug' => $slug, 'icon' => 'x', 'main_program_id' => (string) Str::uuid(),
-            'default_attributes' => '[]', 'registration_form_id' => $form,
-        ]);
-
-        return $slug;
-    }
-
-    private function project(?Company $company = null): string
-    {
-        return $this->insert('projects', [
-            'serial_number' => Str::random(10), 'project_type_id' => 1, 'sub_project_type_id' => 1, 'sub_sub_project_type_id' => 1,
-            'company_id' => ($company ?? $this->company)->id, 'status' => 1,
-        ]);
-    }
-
-    /** @param  list<string>  $keys */
-    private function member(string $project, array $keys): void
-    {
-        $role = $this->insert('project_roles', ['project_id' => $project, 'name' => 'R', 'slug' => Str::random(8)]);
-        foreach ($keys as $key) {
-            $name = config("projectmanagement.permissions.{$key}");
-            $id = DB::table('project_permissions')->where('name', $name)->value('id')
-                ?? $this->insert('project_permissions', ['name' => $name, 'submodule' => 'x', 'action' => 'x']);
-            DB::table('project_role_permissions')->insert(['project_role_id' => $role, 'project_permission_id' => $id]);
-        }
-        $this->insert('project_employees', [
-            'project_id' => $project, 'user_id' => $this->user->id, 'project_role_id' => $role, 'company_id' => $this->company->id,
-        ]);
-    }
-
-    private function notification(string $project): string
-    {
-        return $this->insert('project_notifications', [
-            'company_id' => DB::table('projects')->where('id', $project)->value('company_id'), 'project_id' => $project,
-            'notification_number' => Str::random(8), 'created_by_user_id' => (string) Str::uuid(),
-        ]);
-    }
-
-    private function task(User $user): string
-    {
-        return $this->insert('employee_task_requests', [
-            'company_id' => $this->company->id, 'user_id' => $user->id, 'serial_number' => Str::random(8), 'title' => 'T',
-            'duration_hours' => 1, 'task_date' => '2027-01-05', 'task_latitude' => 1, 'task_longitude' => 1,
-        ]);
-    }
-
-    private function file(string $model, string $id): string
-    {
-        $row = ['model_type' => $model, 'model_id' => $id, 'collection_name' => 'c', 'name' => 'n', 'file_name' => 'n.pdf', 'disk' => 'local'];
-        foreach (['manipulations', 'custom_properties', 'generated_conversions', 'responsive_images'] as $column) {
-            $row[$column] = '[]';
-        }
-
-        return Schema::getColumnType('media', 'id') === 'char'
-            ? $this->insert('media', $row + ['size' => 1])
-            : (string) DB::table('media')->insertGetId($row + ['size' => 1]);
-    }
-
-    /** @param  array<string, mixed>  $row */
-    private function insert(string $table, array $row): string
-    {
-        $row = ['id' => (string) Str::uuid()] + $row;
-        Schema::withoutForeignKeyConstraints(fn () => DB::table($table)->insert($row));
-
-        return $row['id'];
     }
 }

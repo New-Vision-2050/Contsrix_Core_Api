@@ -6,12 +6,15 @@ namespace Modules\ArchiveLibrary\Folder\Repositories;
 
 use App\Exceptions\CustomException;
 use BasePackage\Shared\Repositories\BaseRepository;
+use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Mockery\Exception;
 use Modules\ArchiveLibrary\File\Models\File;
 use Modules\ArchiveLibrary\File\Models\UserFilePermission;
+use Modules\RoleAndPermission\Access\CompanyRecords;
+use Modules\RoleAndPermission\Access\ApiAccess;
 use Modules\Shared\Media\Services\FileUploadService;
 use Modules\User\Models\User;
 use Ramsey\Uuid\UuidInterface;
@@ -194,6 +197,28 @@ class FolderRepository extends BaseRepository
             ->exists();
     }
 
+    /**
+     * Somebody who is here for a project sees what is in it only. Inside a folder there is nothing to add: the folder was
+     * checked, and a copied file doesn't say which project it is in.
+     */
+    private function inProjectOfAnswer(Builder $query, string $folderColumn, bool $insideFolder): Builder
+    {
+        $projectIds = ApiAccess::projectsOfAnswer();
+        if ($insideFolder || $projectIds === null) {
+            return $query;
+        }
+
+        return $query->where(fn (Builder $one) => $one
+            ->whereIn('project_id', $projectIds)
+            ->orWhereIn($folderColumn, Folder::query()->withoutGlobalScopes()->select('id')->whereIn('project_id', $projectIds)));
+    }
+
+    /** The folders to copy or move to. */
+    public function paginatedForCaller(int $page, int $perPage): array
+    {
+        return $this->paginated([[fn (Builder $query) => $this->inProjectOfAnswer($query, 'parent_id', false)]], $page, $perPage);
+    }
+
     public function getFoldersAndFilesByParent(
         ?string $parentId,
         $userId,
@@ -217,9 +242,11 @@ class FolderRepository extends BaseRepository
         $hasParent = $parentId !== null && $parentId !== '';
         $isSearching = $search !== null && $search !== '';
 
+        // A project that another company shares has its folders in that company
         $folderQuery = $withoutTenancy
-            ? $this->model->query()->withoutTenancy()
+            ? CompanyRecords::ofCaller($this->model->query())
             : $this->model->query();
+        $folderQuery = $this->inProjectOfAnswer($folderQuery, 'parent_id', $hasParent && ! $isSearching);
 
         if ($isEmployeeLibrary) {
             $folderQuery->where('type', 'employee');
@@ -247,8 +274,9 @@ class FolderRepository extends BaseRepository
 //        });
 
         $fileQueryBase = $withoutTenancy
-            ? File::query()->withoutTenancy()
+            ? CompanyRecords::ofCaller(File::query())
             : File::query();
+        $fileQueryBase = $this->inProjectOfAnswer($fileQueryBase, 'folder_id', $hasParent && ! $isSearching);
 
         if ($isEmployeeLibrary) {
             $fileQueryBase->where('type', 'employee');

@@ -289,10 +289,11 @@ class LeaveRequestService
 
         abort_unless($leaveRequest->isPending(), 422, 'Only pending leave requests can be rejected.');
 
-        // Stored up-front: the onProcessFailed hook fires while rejecting the step.
-        $leaveRequest->forceFill(['rejection_reason' => $reason])->save();
-
-        $this->workflowService->rejectForCurrentUser($id);
+        // Stored up-front: the onProcessFailed hook fires while rejecting the step. Undone when the user may not reject it.
+        DB::transaction(function () use ($leaveRequest, $id, $reason) {
+            $leaveRequest->forceFill(['rejection_reason' => $reason])->save();
+            $this->workflowService->rejectForCurrentUser($id);
+        });
 
         return $leaveRequest->fresh(['leavePolicy.leaveType', 'processes.steps']);
     }

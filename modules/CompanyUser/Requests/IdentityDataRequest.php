@@ -6,9 +6,21 @@ namespace Modules\CompanyUser\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Modules\CompanyUser\Commands\UpdateIdentityDataCommand;
+use Modules\CompanyUser\Services\IdentitySections;
+use Spatie\Permission\Exceptions\UnauthorizedException;
 
 class IdentityDataRequest extends FormRequest
 {
+    public function authorize(IdentitySections $sections): bool
+    {
+        $closed = $sections->closed($this->user(), array_keys($this->all()), 'UPDATE');
+        if ($closed !== []) {
+            throw UnauthorizedException::forPermissions(['USER_PROFILE_IDENTITY_UPDATE']);
+        }
+
+        return true;
+    }
+
     public function rules(): array
     {
         return [

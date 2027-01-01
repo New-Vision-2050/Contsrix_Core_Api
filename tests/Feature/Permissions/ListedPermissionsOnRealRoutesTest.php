@@ -70,7 +70,6 @@ class ListedPermissionsOnRealRoutesTest extends TestCase
             'projects: pick a sub type while adding a project' => ['GET', 'project-types/1/children', 'PROJECT_MANAGEMENT_CREATE'],
             'projects: tabs of an open project' => ['GET', 'project-types/1/schemas', 'PROJECT_MANAGEMENT_VIEW'],
             'projects: pick a client company while adding a project' => ['GET', 'companies/clients', 'PROJECT_MANAGEMENT_CREATE'],
-            'companies: pick the support manager of a new company' => ['GET', 'users/admin-users', 'COMPANY_CREATE'],
             'client requests: pick the support manager of a new client' => ['GET', 'users/admin-users', 'CLIENT_REQUEST_CREATE'],
             'users: list of support managers' => ['GET', 'users/admin-users', 'USER_LIST'],
             'client requests: pick a project type' => ['GET', 'project-types/roots', 'CLIENT_REQUEST_CREATE'],
@@ -120,11 +119,9 @@ class ListedPermissionsOnRealRoutesTest extends TestCase
             'organization: update with a management view' => ['PUT', 'management_hierarchies/1', 'ORGANIZATION_MANAGEMENT_VIEW'],
             'organization: delete with a management delete' => ['DELETE', 'management_hierarchies/1', 'ORGANIZATION_MANAGEMENT_DELETE'],
             'profile: contact data with an address section permission' => ['GET', 'company-users/show-contact-information', 'PROFILE_ADDRESS_INFO_VIEW'],
-            'profile: identity documents with a residence section permission' => ['GET', 'company-users/show-identity-data', 'PROFILE_RESIDENCE_INFO_VIEW'],
             'profile: update contact data with an address section permission' => ['PUT', 'company-users/contact-info', 'PROFILE_ADDRESS_INFO_UPDATE'],
             'notifications: add a site status type with its list permission' => ['POST', 'projects/notifications/site-status-types', 'PROJECT_NOTIFICATION_SITE_STATUS_TYPE_LIST'],
             'roles: edit a role with the permission to switch it' => ['PUT', 'role_and_permissions/roles/1', 'ROLE_ACTIVATE'],
-            'profile: update identity data with a passport section permission' => ['POST', 'company-users/identity-data', 'PROFILE_PASSPORT_INFO_UPDATE'],
         ];
     }
 

@@ -9,6 +9,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Modules\Attendance\Models\Attendance;
+use Modules\RoleAndPermission\Access\ApiAccess;
 use Ramsey\Uuid\UuidInterface;
 
 /**
@@ -117,7 +118,8 @@ class AttendanceRepository extends BaseRepository
      */
     public function getAttendanceHistory(array $filters = [], ?int $page = null, ?int $perPage = 10): array
     {
-        $query = $this->newAttendanceListQuery();
+        // Somebody who is here for a project sees its team only
+        $query = ApiAccess::limitPeople($this->newAttendanceListQuery());
         if (!empty($filters)) {
             $query->filter($filters);
         }

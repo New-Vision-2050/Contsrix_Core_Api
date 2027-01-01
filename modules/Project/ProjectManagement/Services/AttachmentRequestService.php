@@ -26,6 +26,7 @@ use Modules\Shared\Media\Services\FileUploadService;
 use Modules\Shared\Media\Services\ChunkedUploadService;
 use Modules\Project\ProjectManagement\Events\AttachmentRequestResponded;
 use Modules\Project\ProjectManagement\Models\ProjectProcedureSetting;
+use Modules\RoleAndPermission\Access\CompanyRecords;
 use Modules\User\Models\User;
 
 class AttachmentRequestService
@@ -710,7 +711,7 @@ class AttachmentRequestService
      */
     public function getFolderChildren(?string $parentId = null, ?string $projectId = null): Collection
     {
-        $query = Folder::query()->withoutTenancy();
+        $query = CompanyRecords::ofCaller(Folder::query());
 
         if ($parentId) {
             $query->where('parent_id', $parentId);

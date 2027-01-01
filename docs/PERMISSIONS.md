@@ -15,11 +15,28 @@ that says nothing is refused. Hiding a button protects nothing, because anyone c
 | The words of `access.php`, and the groups | `config/api_access.php` |
 | The guard that refuses | `modules/RoleAndPermission/Middleware/EnforceApiAccess.php` |
 | What each word means, in code | `modules/RoleAndPermission/Access/` |
+| Which company a record belongs to | `config/company_records.php` |
 | Names that people read, Arabic and English | `lang/{ar,en}/permission_labels.php` |
 | The permissions in the frontend | `lib/permissions/permission-names/index.ts` in `constrix_base` |
 
 A user gets permissions through their role. A role can only hold what its company's package holds: **a permission that
 is missing from the package disappears from the role**. Super admins of the central company pass every check.
+
+### A permission counts inside one company
+
+"May see bank accounts" means the bank accounts of the caller's own company. `CompanyRecords` makes sure of that before
+any controller runs: it looks at **every** id in the address and in the body, finds the record, and refuses the request
+when the record belongs to another company. You write nothing for it in a route, but:
+
+- `config/company_records.php` lists the tables and the columns that lead to their owner. **A new table with a
+  `company_id`, a `project_id` or a `user_id` goes there**, and `CompanyRecordsTest` fails until it does. A table with
+  numbers for ids also needs the names of its fields or its routes.
+- It checks what a request *names*. A list names nothing, so its query has to stay in the company by itself: the model
+  needs its tenant scope, and `withoutTenancy()` needs `CompanyRecords::ofCaller($query)` in its place.
+- A record with no owner at all counts as shared by every company.
+- The central company works with all of them. Programs that are about all the companies (the companies list, packages)
+  are in `central_only` of `config/api_access.php`: their permissions do nothing in any other company.
+- A project that another company shared counts as the caller's, and then the project rules decide.
 
 ### Names
 
@@ -36,24 +53,35 @@ the database instead, such as `DYNAMIC.employees_LIST`. That is what `section:` 
 Inside a project, the person's **role in the project** decides, not their company role. The names are in
 `config('projectmanagement.permissions')` and the check is `ProjectRoleAccess`:
 
-- Someone in the team with a project role can do what that role says.
-- Someone outside the team needs the company's permission (`PROJECT_MANAGEMENT_*`).
-- The project of a request comes from the route, a field, or the record that it is about (`AccessRecords`). When the
-  request names a project as `@project` and there is none, the answer is no.
+- Someone in the team with a project role can do what that role says, in the tabs of the project. Opening the project
+  itself, editing it and its requirements ask for the company's permission.
+- Someone outside the team needs the company's permission (`PROJECT_MANAGEMENT_*`), and gets only the sections that are
+  open to the company (`ProjectRoleAccess::OPEN_TO_COMPANY`). The rest is for the team.
+- The project of a request comes from the route, the fields, or the record that it is about (`AccessRecords`). **A
+  request without a project is refused**: its answer would be about all of them. The contract screens name the contract
+  instead, with `contract:VIEW`.
+- The address and the body can name two different projects. All the projects, files and folders that a request names have
+  to fit, wherever they are.
+- When a project let the request in, and not a permission of the company, the list has to stay in that project:
+  `ApiAccess::limit($query)`, or `ApiAccess::limitPeople($query)` for a list about people.
 
 ## What happens to a request
 
 1. Sign-in (`auth:api`), then the company (tenancy), then `->permission()` if the route has it.
-2. `EnforceApiAccess` runs last, on every `api/v1` route. A route with its own `->permission()` passes. Any other needs a
-   rule in an `access.php` that fits the request. No rule means refused.
+2. `EnforceApiAccess` runs last, on every route under `api/`. First the company of what the request names (above). Then a route
+   with its own `->permission()` passes, and any other needs a rule in an `access.php` that fits the request. No rule
+   means refused.
 3. Refused is **HTTP 404** with `"error": "User does not have the right permissions."`, never 401 or 403: the web app
    signs people out on those.
 
 `RoleAndPermissionServiceProvider::closeApiRoutes()` puts the guard on the routes when the app boots, and
 `route:cache` keeps it. Nobody has to remember to add it.
 
+An address outside `api/` has no guard, so an API never goes there. `OpenRoutesTest` knows the few that exist.
+
 `API_ACCESS_ENFORCED=false` in the environment switches the `access.php` rules off for an emergency. `->permission()`
-keeps working.
+keeps working. **When you move a route from `->permission()` to a rule, add it to `always_enforced`** in
+`config/api_access.php`, or the switch opens what was closed before.
 
 ## Which way to use
 
@@ -85,11 +113,16 @@ The key is the method and the address, without `api/v1/`. With a list, the first
 | `section:form.LIST` | the permission of the table whose `registration_form_id` the request names |
 | `section:role.CREATE` | the permission of the table of the role that the request names (`role_id` or `role`), in the caller's own company |
 | `section:user.VIEW` | the permission of a table that the person in the address is in |
-| `own:id` | the person whose id is in that route parameter or field |
-| `project:PROJECT_SAFETY.UPDATE` | the person's role in the project. `@task` looks in the project of that record |
+| `own:id` | the person whose id is in that route parameter or field. Everyone it names has to be the caller |
+| `project:PROJECT_SAFETY.UPDATE` | the person's role in the project that the request names |
+| `project:PROJECT_SAFETY.UPDATE@task` | the same, in the project of that record. A record in no project: no |
+| `project:PROJECT_ARCHIVE.VIEW@archive` | the same, in the project of the request and of the folder that it names |
+| `project:PROJECT_ROLE.VIEW@any` | whoever has this in one project at least. Only for lists that are the same in all of them |
+| `contract:VIEW` | the screens of a contract, by `contractual_engagement_key` |
 | `people@task` | whoever created it, is assigned to it, or approves a step of it |
 | `approver@notification` | whoever is asked to approve a step of it |
-| `files` | whoever may edit the screen that the file's record is on |
+| `files` | deleting a file: whoever may edit the section that it is uploaded in, by the map `files` in `config/api_access.php`. A file that is not in the map: no |
+| `client-company:client` | whoever may create clients, for a request that makes the company of a new client |
 | `self`, `names`, `checked` | everyone who is signed in. See "Open on purpose" |
 | `public` | everyone, signed in or not |
 | `closed` | super admins only |
@@ -111,13 +144,19 @@ may create a project must be able to choose its manager, even with no permission
 
 - List the permissions of the forms that really call it (search the frontend for the address), or use a `group:`.
 - Branches, managements and departments are one table, `management_hierarchy`, so they share one group, `structure`.
-- When the full answer says more than a picker needs (salaries, phone numbers), give the others only id and name with
-  `BriefUnless`, and ask `BriefUnless::isBrief($request)` in the controller:
+- When the full answer says more than a picker needs (salaries, phone numbers), give the others only the names with
+  `BriefUnless`. It takes permissions and any word of `access.php`. In the controller, `BriefUnless::of()` leaves the
+  other fields empty, so that a form still finds them:
 
 ```php
-->permission(Permission::PROFILE_CONTRACT_WORK_VIEW(), Permission::PROFILE_SALARY_INFO_VIEW())
-->middleware(BriefUnless::holds(Permission::PROFILE_CONTRACT_WORK_VIEW()))
+Route::get('/', [EmployeeController::class, 'index'])
+    ->middleware(BriefUnless::holds('section:employee.LIST', Permission::USER_LIST()));
+
+return Json::item(BriefUnless::of($request, $presenter->getData(), ['id', 'name', 'job_title']));
 ```
+
+- Add the form to `FormListsTest` with the addresses that it loads. That table is written from the forms and not from the
+  rules, so it is what notices that a form can't be filled.
 
 ## Open on purpose
 
@@ -126,11 +165,17 @@ These words let in everyone who is signed in, so use them only for these reasons
 - **`self`**: every employee can always clock in and out, do work tasks, ask for leave or an advance, and see their own
   requests, whatever their role or their company's package. **Never put a permission on these.** They are safe because
   the code takes the person from the sign-in and not from the request. If a route takes a `user_id`, it is not `self`:
-  use `own:user_id` together with a permission.
+  use `own:user_id` together with a permission. **A `self` route comes with a test that sends another person's id.**
 - **`names`**: plain names that say nothing about the company's work, such as countries, banks and the menu.
 - **`checked`**: the code behind the route does the check itself, such as who is in a forum group or whose turn it is to
   approve. Open the code and see the check before you write this word.
 - **`public`**: signing in, and what the company's public website shows.
+
+Every open route is also in `tests/Feature/Permissions/open-routes.php`, under its reason. Opening another one fails
+`OpenRoutesTest` until you add it there, because no other test can tell a mistake from a decision.
+
+Live updates are the same question. They go out with `LiveChannel::for('company.'.$id)`, and `routes/channels.php` says who
+may listen. Never send people's names or work on a plain `Channel`.
 
 ## How to
 
@@ -139,7 +184,9 @@ These words let in everyone who is signed in, so use them only for these reasons
 1. Add the route with `->permission()`, or a line in the module's `Config/access.php`.
 2. Run `php artisan permissions:audit --strict`. It fails on a route with no permission and no rule, and on a rule that
    names something that doesn't exist.
-3. A route with a fixed word must come before one with a parameter: `/clients/export` before `/clients/{id}`.
+3. Try it as somebody who should not get through: another company's record, a project that they are not in, no project at
+   all, one id in the address and another in the body, a list with one foreign id in it.
+4. A route with a fixed word must come before one with a parameter: `/clients/export` before `/clients/{id}`.
    Otherwise the second one answers, with its own permission.
 
 ### Add a permission
@@ -175,7 +222,13 @@ What the tests prove:
 
 - `ApiAccessRulesTest`: someone signed in with no permission reaches no route except those open on purpose.
 - `SelfServiceTest`: someone with no permission at all still clocks in, does tasks and asks for leave.
-- `OnePermissionAtATimeTest`: each permission alone opens every route that lists it.
+- `OpenRoutesTest`: the open routes are the ones in `open-routes.php`, and nothing new is outside `api/`.
+- `CompanyRecordsTest`: every table with an owner is known, and a record of another company is refused.
+- `ProjectBoundariesTest`: a role in one project opens nothing in the next one.
+- `OtherPeopleTest`: a colleague's alerts, requests, papers and activity.
+- `FormListsTest`: each permission that opens a form also opens the lists in it.
+- `OnePermissionAtATimeTest`: the guard lets a permission through wherever a route lists it. It reads the same rules, so
+  it can't tell that a rule is wrong.
 - `SeesWhatItChangesTest`: what comes with a permission, and that the keys and the names agree.
 - `ApiAccessWordsTest`: own record, project role, approver and files.
 

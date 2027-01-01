@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Shared\ResourceShare\Events;
 
-use Illuminate\Broadcasting\Channel;
+use App\Support\Broadcasting\LiveChannel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
@@ -28,9 +28,7 @@ class ResourceShared implements ShouldBroadcastNow
      */
     public function broadcastOn(): array
     {
-        return [
-            new Channel('company.' . $this->resourceShare->shared_with_company_id),
-        ];
+        return LiveChannel::for('company.' . $this->resourceShare->shared_with_company_id);
     }
 
     /**

@@ -8,6 +8,7 @@ return [
     'PATCH admin/leave-requests/{id}/reject' => 'checked',
     'POST leave-requests' => 'self',
     'GET leave-requests/my' => 'self',
+    'GET leave-requests/{id}' => ['people@leave', 'LEAVE_REQUEST_VIEW'],
     'POST leave-requests/{id}/approve' => 'checked',
     'POST leave-requests/{id}/cancel' => 'self',
     'POST leave-requests/{id}/reject' => 'checked',

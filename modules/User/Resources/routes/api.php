@@ -1,5 +1,6 @@
 <?php
 
+use Modules\RoleAndPermission\Middleware\BriefUnless;
 use Illuminate\Support\Facades\Route;
 use Modules\User\Controllers\UserController;
 use Modules\User\Middleware\SupportManagersAccess;
@@ -10,7 +11,8 @@ Route::post('/available-tenants-for-user', [UserController::class, 'getAvailable
 Route::post('companies-by-email', [UserController::class, 'getUserCompaniesByEmail']);
 
 Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\InitializeTenancyByRequestData::class]], function () {
-    Route::get('/', [UserController::class, 'index'])->name("users.list");
+    Route::get('/', [UserController::class, 'index'])->name("users.list")
+        ->middleware(BriefUnless::holds(Permission::USER_LIST(), Permission::USER_VIEW()));
     // Lightweight id + name list (same users as index) for dropdowns.
     Route::get('/names', [UserController::class, 'names'])->name("users.names");
     Route::get('/get-by-role', [UserController::class, 'getByRole'])->name("users.list")->permission(Permission::USER_LIST());
@@ -25,7 +27,7 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::post('/send-email-company-link', [UserController::class, 'sendEmail']);
     Route::get('/info-alert', [UserController::class, 'getInfoAlert']);
 
-    Route::get('/{id}', [UserController::class, 'show'])->permission(Permission::USER_VIEW());
+    Route::get('/{id}', [UserController::class, 'show']);
     Route::get('/{id}/roles', [UserController::class, 'getRoles'])->permission(Permission::USER_VIEW());
     Route::get('/{id}/permissions', [UserController::class, 'getPermissions'])->permission(Permission::USER_VIEW());
     Route::get('/{id}/audits', [UserController::class, 'getAudites']);

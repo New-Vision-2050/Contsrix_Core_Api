@@ -14,6 +14,8 @@ use Modules\Company\CompanyCore\Models\Company;
 use Modules\Company\CompanyCore\Repositories\CompanyRepository;
 use Modules\Company\CompanyCore\Traits\PreDeclareComapnyAndBranchDependOnReqeuest;
 use Modules\Company\ManagementHierarchy\Events\CompanyCreatedEvent;
+use Modules\RoleAndPermission\Access\CompanyRecords;
+use Modules\User\Models\User;
 use Ramsey\Uuid\Uuid;
 use Ramsey\Uuid\UuidInterface;
 use function PHPUnit\Framework\throwException;
@@ -49,9 +51,13 @@ class CompanyCRUDService
 
     public function list(int $page = 1, int $perPage = 10): array
     {
+        // The other companies are the central company's business
+        $user = auth('api')->user();
+        $own = $user instanceof User && ! CompanyRecords::isOfCentralCompany($user) ? ['id' => (string) $user->company_id] : [];
+
         return tap(
             $this->repository->paginated(
-                ['is_central_company' => 0, 'is_draft' => 0],//TODO i think it will be like that ["id" ,"<>", tenant("id")] it will not present current company put will present other central company
+                [...$own, 'is_central_company' => 0, 'is_draft' => 0],//TODO i think it will be like that ["id" ,"<>", tenant("id")] it will not present current company put will present other central company
                 page: $page,
                 perPage: $perPage,
             ),

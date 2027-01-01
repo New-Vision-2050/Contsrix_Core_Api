@@ -258,10 +258,11 @@ class AdvanceRequestService
 
         abort_unless($advanceRequest->isPending(), 422, 'Only pending advance requests can be rejected.');
 
-        // Stored up-front: the onProcessFailed hook fires while rejecting the step.
-        $advanceRequest->forceFill(['rejection_reason' => $reason])->save();
-
-        $this->workflowService->rejectForCurrentUser($id);
+        // Stored up-front: the onProcessFailed hook fires while rejecting the step. Undone when the user may not reject it.
+        DB::transaction(function () use ($advanceRequest, $id, $reason) {
+            $advanceRequest->forceFill(['rejection_reason' => $reason])->save();
+            $this->workflowService->rejectForCurrentUser($id);
+        });
 
         return $advanceRequest->fresh(['advancePolicy', 'processes.steps']);
     }

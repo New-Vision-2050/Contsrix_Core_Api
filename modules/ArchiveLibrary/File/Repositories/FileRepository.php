@@ -7,10 +7,12 @@ namespace Modules\ArchiveLibrary\File\Repositories;
 use App\Exceptions\CustomException;
 use BasePackage\Shared\Repositories\BaseRepository;
 use DB;
+use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Modules\ArchiveLibrary\File\Models\UserFilePermission;
+use Modules\RoleAndPermission\Access\ApiAccess;
 use Modules\Shared\Media\Services\FileUploadService;
 use Modules\Subscription\Package\Models\CompanyPermissionLimit;
 use Ramsey\Uuid\UuidInterface;
@@ -38,6 +40,12 @@ class FileRepository extends BaseRepository
     public function getFileList(?int $page, ?int $perPage = 10): Collection
     {
         return $this->paginatedList([], $page, $perPage);
+    }
+
+    /** Somebody who is here for a project sees its files only. */
+    public function paginatedForCaller(int $page, int $perPage): array
+    {
+        return $this->paginated([[fn (Builder $query) => ApiAccess::limit($query)]], $page, $perPage);
     }
 
     public function getFile(UuidInterface $id): File
@@ -152,7 +160,7 @@ class FileRepository extends BaseRepository
 
     public function getTotalFilesCount(): int
     {
-        return $this->model->query()->count();
+        return ApiAccess::limit($this->model->query())->count();
     }
 
     public function getExpiredFilesCount($folderId): int

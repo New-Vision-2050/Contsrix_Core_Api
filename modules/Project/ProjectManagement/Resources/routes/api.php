@@ -244,8 +244,7 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
         Route::put('/{id}', [ProjectOrderPermitController::class, 'update']);
         Route::put('/{id}/statuses', [ProjectOrderPermitController::class, 'updateStatuses']);
         Route::get('/{id}/note-logs', [ProjectOrderPermitController::class, 'noteLogs']);
-        Route::delete('/{id}', [ProjectOrderPermitController::class, 'destroy'])
-            ->permission(Permission::PROJECT_MANAGEMENT_UPDATE());
+        Route::delete('/{id}', [ProjectOrderPermitController::class, 'destroy']);
     });
 
     Route::prefix('notifications')->group(function () {
@@ -318,12 +317,10 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
 
         // CRUD routes
         Route::get('/', [ProjectNotificationController::class, 'index']);
-        Route::post('/', [ProjectNotificationController::class, 'store'])
-            ->permission(Permission::PROJECT_NOTIFICATION_CREATE());
+        Route::post('/', [ProjectNotificationController::class, 'store']);
         Route::get('/{id}', [ProjectNotificationController::class, 'show']);
         Route::put('/{id}', [ProjectNotificationController::class, 'update']);
-        Route::delete('/{id}', [ProjectNotificationController::class, 'destroy'])
-            ->permission(Permission::PROJECT_NOTIFICATION_DELETE());
+        Route::delete('/{id}', [ProjectNotificationController::class, 'destroy']);
 
         // Action routes
         Route::post('/{id}/approve', [ProjectNotificationController::class, 'approve']);

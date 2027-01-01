@@ -47,7 +47,7 @@ class OnePermissionAtATimeTest extends TestCase
     public function test_it_opens_what_it_should(int $part): void
     {
         $this->app->instance(ControllerDispatcher::class, new RecordsReachedRoutes);
-        $user = $this->createEmployee($this->createCompany());
+        $user = $this->createEmployee($this->createCentralCompany());
         $this->grant($user, 'test.one.permission');
         $roleId = DB::table('model_has_roles')->where('model_uuid', (string) $user->id)->value('role_id');
         $routes = $this->routesByPermission();
