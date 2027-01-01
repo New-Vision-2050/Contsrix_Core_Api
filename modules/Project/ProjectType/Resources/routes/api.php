@@ -39,7 +39,7 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
     Route::get('/roots', [ProjectTypeController::class, 'getRootProjectTypes'])
         ->permission(
             Permission::PROJECT_TYPE_LIST(),
-            Permission::PROJECT_TYPE_VIEW(),
+            Permission::PROJECT_TYPE_CREATE(),
             Permission::PROJECT_MANAGEMENT_LIST(),
             Permission::PROJECT_MANAGEMENT_VIEW(),
             Permission::PROJECT_MANAGEMENT_CREATE(),

@@ -20,7 +20,7 @@ Route::middleware(['auth:api'])->prefix('attendance/constraints')->group(functio
     Route::get('/', [AttendanceConstraintController::class, 'index'])
         // Temporarily commented out for development
         // // ->middleware('permission:view_attendance_constraints')
-        ->permission(Permission::EMPLOYEE_ATTENDANCE_CONSTRAINTS_VIEW(), Permission::REPORT_CREATE())
+        ->permission(Permission::EMPLOYEE_ATTENDANCE_CONSTRAINTS_VIEW(), Permission::EMPLOYEE_ATTENDANCE_VIEW(), Permission::REPORT_CREATE())
         ->name('attendance.constraints.index');
 
     Route::get('/list', [AttendanceConstraintController::class, 'list'])

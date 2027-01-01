@@ -24,5 +24,5 @@ return [
     'GET folders/child-folders/{id}' => ['FOLDER_LIST', 'project:PROJECT_ARCHIVE.VIEW@folder'],
     'GET folders/contents' => ['FOLDER_LIST', 'project:PROJECT_ARCHIVE.VIEW'],
     'POST folders/file' => ['FOLDER_LIST', 'project:PROJECT_ARCHIVE.VIEW@folder'],
-    'GET folders/get-all-folders' => ['FOLDER_LIST', 'project:PROJECT_ARCHIVE.VIEW'],
+    'GET folders/get-all-folders' => ['FOLDER_LIST', 'FILE_UPDATE', 'project:PROJECT_ARCHIVE.VIEW'],
 ];

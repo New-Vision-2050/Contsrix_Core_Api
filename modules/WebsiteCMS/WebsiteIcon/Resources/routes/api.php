@@ -12,7 +12,7 @@ Route::get('/', [WebsiteIconController::class, 'index'])->middleware([
 
 Route::group(['middleware' => ['auth:api',\Stancl\Tenancy\Middleware\InitializeTenancyByRequestData::class]], function () {
     Route::get('/category-types', [WebsiteIconController::class, 'getCategoryTypes'])
-        ->permission(Permission::WEBSITE_ICON_LIST());
+        ->permission(Permission::WEBSITE_ICON_LIST(), Permission::WEBSITE_ICON_CREATE());
 
     Route::post('/', [WebsiteIconController::class, 'store'])
         ->permission(Permission::WEBSITE_ICON_CREATE());
