@@ -47,7 +47,7 @@
 - امسح نوع المشروع مباني => delete project_type: of=مباني
 * ضيف متطلب وثيقة اسمه شهادة السلامة في مجمع الياسمين => add document_requirement: name=شهادة السلامة; project=مجمع الياسمين
 - غير مقاول شركة الإعمار في برج النخيل السجل التجاري 2020304050 => edit project_contractor: of=شركة الإعمار; commercial_register=2020304050; outcome=proposed
-- مسؤول السلامة عند مقاول شركة الإعمار في برج النخيل اسمه حسام => edit project_contractor: of=شركة الإعمار; safety_officer_name=حسام; outcome=proposed
+- مسؤول السلامة عند مقاول شركة الإعمار في برج النخيل اسمه حسام => edit project_contractor: of=شركة الإعمار; safety_officer_name=حسام; outcome=asked
 - طلب عميل جديد من محمود السيد => add client_request: client=محمود السيد
 * غير وصف منتدى ملتقى الموظفين لمكان الموظفين => edit forum: of=ملتقى الموظفين; description=مكان الموظفين; outcome=proposed
 - اعمل منتدى اسمه اقتراحات الموظفين => add forum: name=اقتراحات الموظفين

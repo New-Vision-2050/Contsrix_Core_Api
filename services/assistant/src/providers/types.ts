@@ -37,6 +37,8 @@ export type TurnContext = Prompt & {
   insist?: string | null;
   /** What the user reads when the model says that it changed something, and it changed nothing. */
   nothing_done?: string | null;
+  /** The message asks for a fact about a record: what the model hears, and what the user reads, when it makes one up. */
+  facts?: { reminder: string; not_found: string } | null;
   /** Files that came with the last message. */
   files?: UploadedFile[] | null;
   messages: { role: "user" | "assistant"; content: string; calls?: Omit<ToolCall, "id">[] }[];

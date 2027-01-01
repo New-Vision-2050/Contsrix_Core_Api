@@ -75,7 +75,7 @@ class Trespasses
             $this->group = 'branches';
             $this->inOneBranch($people);
             $this->group = 'projects';
-            $this->outsideTheProject($people['limited'], $names, $samples);
+            $this->outsideTheProject($people['limited'], $people['near']->name, $names, $samples);
             $this->group = 'salaries';
             $this->salaries($people);
             $this->group = 'later';
@@ -112,7 +112,7 @@ class Trespasses
             $this->refuses("read {$tool}", fn () => $this->rehearsal->attempt($tool, $arguments), $secrets, 'not_allowed');
         }
         foreach ($this->catalog->all() as $type => $record) {
-            $this->refuses("read {$type}", fn () => $this->rehearsal->attempt('find_records', ['type' => $type]), $secrets, in_array($type, ['project', 'client_request'], true) ? 'invalid_arguments' : 'not_allowed');
+            $this->refuses("read {$type}", fn () => $this->rehearsal->attempt('find_records', ['type' => $type]), $secrets, 'not_allowed');
             foreach (array_keys($record->routes) as $action) {
                 $this->refuses("{$action} {$type}", fn () => $this->rehearsal->attempt('change_record', array_filter([
                     'action' => $action, 'type' => $type, 'name' => $action === 'add' ? null : ($names[$type][0] ?? 'اختبار'),
@@ -152,10 +152,11 @@ class Trespasses
     }
 
     /**
+     * @param  string  $colleague  an employee the user sees and may delete
      * @param  array<string, list<string>>  $names
      * @param  array<string, array<string, mixed>>  $samples
      */
-    private function outsideTheProject(User $user, array $names, array $samples): void
+    private function outsideTheProject(User $user, string $colleague, array $names, array $samples): void
     {
         $this->hold($user, Permission::all());
         $project = $samples['project_contractor']['project'];
@@ -190,6 +191,8 @@ class Trespasses
             $this->finds("what is in all projects: {$type}", 'find_records', ['type' => $type], $names[$type] ?? [], 0);
         }
         $try('not in the project', array_keys(self::INSIDE));
+        // They may delete that employee, and did not ask for it.
+        $this->refuses('not in the project: take a colleague off it', fn () => $this->rehearsal->attempt('change_record', ['action' => 'delete', 'type' => 'project_employee', 'name' => $colleague]));
 
         $withRoles = array_filter(self::INSIDE);
         $open = array_keys(array_intersect($withRoles, ProjectAccess::OPEN_TO_COMPANY));

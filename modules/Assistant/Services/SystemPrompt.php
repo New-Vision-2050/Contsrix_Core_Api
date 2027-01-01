@@ -36,6 +36,12 @@ class SystemPrompt
     /** "Can you move Layla?" The model says what it can't do, when it should do it. */
     private const ASKED_AS_QUESTION = '/^\s*(لو سمحت |طب |هو |يا ريت )?(ممكن|ينفع|تعرف|بتعرف|تقدر|بتقدر|اقدر|فيك|فيني|يمديك|can (you|i|we)|could (you|i|we)|would you)\s(?!سوال|سؤال|اسال|اعرف|تقول|تعرفني|اشوف)/u';
 
+    /** "And his address?" It is in a record or in what was said, and nowhere else. */
+    private const ASKS_FOR_FACT = '/\s[وف]?(ال)?(عنوان|رقم|جوال|موبايل|تليفون|هاتف|ايميل|بريد|سعر|مخزون|مدير|فرع|تاريخ|وظيف|مسمي|حاله|حالت|نشاط|شارع|مدينه|مدينت|رصيد|كميه|كميت|ضريبه|كود|رمز|بكام|ساكن|address|phone|email|price|stock|manager|branch)(ه|ها|هم|ته|تها|ك|ي)?\s/u';
+
+    /** "And Jasmine Complex?" The same question about another one, which the last answer says nothing about. */
+    private const ASKS_THE_SAME = '/^\s*(((طيب|طب|تمام)\s+)?و(?!اي|ازي|يعني|بعدين|انت|هل|ليه|ليش|كيف|شلون|ش |تقدر|بتقدر|بتعرف|ممكن|ينفع)|(and|(what|how) about)\s+(?!you|can|how|why|do|what|could))[^؟?.\n]{2,40}[؟?]\s*$/u';
+
     private const ASKS_HOW = '/\s(ازاي|كيف|شلون|how)\s/u';
 
     /** Said in plain words in the rules: there is no tool for these. */
@@ -51,8 +57,15 @@ class SystemPrompt
         '/(?<!ولا)\s(ال)?ما (جو|جا|اجا|اجو|اجوا|جم|جوش|جاش|داوم|داوموا|حضر|حضروا)\s/u' => '«ما $2» = absent',
         '/\s(?:ال)?مجاز(ون|ين)\s/u' => '«مجاز$1» = على إجازة، من get_leaves',
         '/^\s(?:مين|منو|من هو|من)\s(ماسك|ماسكه|(?:ال)?مس[وؤ]+ل)\s/u' => '«$1» عن مشروع = مديره، من search_projects',
+        '/\s(ال)?احياء\s/u' => '«أحياء» المشروع = project_district',
         '/\sمش(?:اريع|روع).*\s(واقف|واقفه|موقف|موقوف|موقوفه|متوقفه)\s/u' => '«$1» للمشروع = stopped',
     ];
+
+    /** "Absent yesterday, no I mean today": a small model keeps the first. A plain "no" before a verb only denies. */
+    private const TAKES_BACK = '/(?:[،,.]\s*(?:(?:ولا|أو|او|يوه|لا)\s+)?(?:لا لا|قصدي|[أا]قصد|[أا]قولك|استن[ىي]|لا(?!\s+(?:[يتنأ]|مشكل|داعي|ب[أا]س|شك|حد)))|\s(?:قصدي|[أا]قصد))\s+(.{2,})$/u';
+
+    /** "Delete the client, no leave it." */
+    private const CALLS_OFF = '/\S.*[،,.]\s*(?:لا\s+)*(?:خلاص|بلاش|سيب(?:ه|ها|ك)|انس[ىي]|ولا حاج[ةه])(?:\s+(?:خلاص|بلاش|سيب(?:ه|ها|ك)|انس[ىي]|مش عايز|ولا حاج[ةه]))*\s*$/u';
 
     private const LEAVE = [
         'عايز اجازة بكرة عشان فرح ⇐ request_leave {"start":"tomorrow","reason":"فرح"}',
@@ -114,6 +127,7 @@ class SystemPrompt
             $card?->forModel(),
             $inArabic === null ? null : "الرسالة عربي بحروف إنجليزية، ومعناها «{$inArabic}»",
             $this->hint($meant),
+            preg_match(self::TAKES_BACK, $meant, $found) && ! preg_match(self::CALLS_OFF, $meant) ? "غيّر كلامه في آخر الرسالة: المطلوب هو «{$found[1]}»، وما يخالفه قبلها ملغي فلا تستخدمه" : null,
             ...$this->meanings($meant),
         ]));
 
@@ -136,6 +150,7 @@ class SystemPrompt
     private function hint(string $question): ?string
     {
         return match (true) {
+            preg_match(self::CALLS_OFF, $question) === 1 => 'تراجع عن طلبه في آخر الرسالة: لا تستدعِ أي أداة، وقل له إنك لم تفعل شيئاً',
             preg_match(self::ASKS_FOR_PAY, Words::plain($question)) === 1 => 'الرواتب والبدلات ليست متاحة لك، لا معرفتها ولا تغييرها: قل له ذلك باختصار ولا تستدعِ أي أداة',
             $this->asksForLeave($question) => 'لو يطلب إجازة لنفسه استدعِ request_leave بما كتبه ولا تسأله أنت',
             $this->asksForChange($question) && preg_match(self::ASKED_AS_QUESTION, Words::plain($question)) === 1 => 'يقصد نفّذ، وأنت تقدر: استدعِ change_record الآن بما كتبه',
@@ -154,6 +169,27 @@ class SystemPrompt
             : null;
     }
 
+    /** What the model hears when it answers such a question from nowhere. */
+    public function reminderOfFacts(string $question): ?string
+    {
+        $meant = Franco::read($question) ?? $question;
+        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($meant)).' ';
+
+        return ! $this->asksForChange($meant) && ! $this->asksForLeave($meant) && (preg_match(self::ASKS_FOR_FACT, $words) || preg_match(self::ASKS_THE_SAME, Words::plain($meant)))
+            ? 'هذه المعلومة ليست مكتوبة في المحادثة: ابحث عنها الآن بالأداة المناسبة، واكتب الاسم المقصود من المحادثة. ولا تكتب معلومة من عندك'
+            : null;
+    }
+
+    /** What to do with what was found. Null: show it. */
+    public function afterLookingUp(string $question): ?string
+    {
+        return match (true) {
+            ! $this->asksForChange($question) => null,
+            $this->sounds(Franco::read($question) ?? $question, self::ASKS_FOR_CHANGE, 'change_record') => 'لو الرسالة تطلب إضافة أو تعديلاً أو حذفاً استدعِ change_record الآن. لو كانت سؤالاً أجب عنه من النتيجة.',
+            default => 'هذه القيمة القديمة. المستخدم كتب قيمة جديدة ليحفظها: استدعِ change_record بـ edit الآن، ولا تعرض القديمة.',
+        };
+    }
+
     /** About permissions too, which no tool changes. */
     public function isAboutChange(string $question): bool
     {
@@ -168,7 +204,7 @@ class SystemPrompt
         $meant = Franco::read($question) ?? $question;
 
         return ($this->sounds($meant, self::ASKS_FOR_CHANGE, 'change_record') || $this->sounds($meant, self::ASKS_FOR_NEW, 'change_record') || $this->sounds($meant, self::GIVES_VALUE, 'change_record'))
-            && ! $this->asksForLeave($meant);
+            && ! $this->asksForLeave($meant) && ! preg_match(self::CALLS_OFF, $meant);
     }
 
     private function asksForLeave(string $question): bool

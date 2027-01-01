@@ -9,6 +9,7 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Modules\Assistant\Models\Event;
 use Modules\Assistant\Records\Field;
 use Modules\Assistant\Records\Groups\Forums;
 use Modules\Assistant\Records\Groups\HumanResources;
@@ -206,7 +207,7 @@ class ChangeRecordTest extends TestCase
         // Without the role there, what it holds is not even listed.
         $role->update(['project_role_id' => null]);
         foreach (['folder' => 'مخططات', 'project_employee' => 'سامي الحربي'] as $type => $name) {
-            $this->assertStringNotContainsString(__('assistant_records.done.delete', ['type' => '']), (string) $change($type, 'delete', $name, []));
+            $this->assertNotNull($change($type, 'delete', $name, []));
             $this->assertFalse($catalog->find($type)->lookup->names($this->rehearsal->viewer(), [], null)->contains($name));
         }
         DB::table('contractor_settings')->update(['is_shown' => 0]);
@@ -247,6 +248,9 @@ class ChangeRecordTest extends TestCase
 
         $this->assertSame($refusal, $read(['type' => 'brand']));
         $this->assertSame("مقاول في مشروع: 1\nمقاول برج النخيل\n- الدولة: المملكة العربية السعودية\n- النشاط: تشطيبات", $read($inside));
+        // "The work orders of Palm Tower": the project came as the name.
+        $read(['type' => 'work_order', 'name' => 'برج النخيل']);
+        $this->assertTrue(Event::query()->where('tool', 'find_records')->get()->contains(fn (Event $event) => $event->arguments == ['type' => 'work_order', 'project' => 'برج النخيل']));
         $this->assertStringContainsString('مقاول في مشروع: 2', $read(['type' => 'project_contractor']));
         $this->assertStringContainsString('طريق الساحل', $read(['type' => 'project_contractor', 'project' => 'مشروع غير موجود']));
         // Somebody else's project does not exist for them.

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Assistant\Services;
 
 use Closure;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\Contracts\WriteTool;
@@ -17,6 +16,8 @@ use Modules\Assistant\Models\Action;
 use Modules\Assistant\Models\Event;
 use Modules\Assistant\Models\Message;
 use Modules\Assistant\Models\Turn;
+use Modules\Assistant\Tools\ChangeRecordTool;
+use Modules\Assistant\Tools\FindRecordsTool;
 use Throwable;
 
 /**
@@ -26,6 +27,12 @@ use Throwable;
 class ToolRegistry
 {
     private const NOT_ALLOWED = 'المستخدم ليس لديه صلاحية لهذا الطلب.';
+
+    private const OWN_SEARCH = [
+        'employee' => ['search_employees', 'name'],
+        'project' => ['search_projects', 'name'],
+        'client_request' => ['search_client_requests', 'client_name'],
+    ];
 
     public function __construct(
         private readonly Toolbox $toolbox,
@@ -42,9 +49,10 @@ class ToolRegistry
     public function call(string $name, array $arguments, Turn $turn, Viewer $viewer): array
     {
         $startedAt = microtime(true);
-        // Employees have a tool of their own. The model looks for them among the other records too.
-        if ($name === 'find_records' && ($arguments['type'] ?? null) === 'employee') {
-            [$name, $arguments] = ['search_employees', Arr::only($arguments, 'name')];
+        // These have a tool of their own. The model looks for them among the other records too.
+        if ($name === 'find_records' && isset(self::OWN_SEARCH[$arguments['type'] ?? null])) {
+            [$name, $param] = self::OWN_SEARCH[$arguments['type']];
+            $arguments = array_filter([$param => $arguments['name'] ?? null]);
         }
         $record = fn (ToolOutcome $outcome, ?string $reason = null, ?int $rows = null, ?array $kept = null) => $this->log
             ->write($turn, $name, $outcome, $kept ?? $arguments, $startedAt, $reason, $rows);
@@ -66,6 +74,10 @@ class ToolRegistry
         }
 
         $arguments = $tool instanceof WriteTool ? $this->actions->inChat($tool, $validator->validated(), $turn) : $validator->validated();
+
+        if ($tool instanceof ChangeRecordTool) {
+            $arguments = $tool->ofItsKind($arguments, $viewer, $this->actions->lastSaid($turn->conversation_id), fn (array $other) => $this->toolbox->allows($tool, $other));
+        }
 
         // Checked again here, at the moment of the call.
         if (! $this->toolbox->allows($tool, $arguments)) {
@@ -105,8 +117,8 @@ class ToolRegistry
         }
 
         // "Move Layla to Jeddah": it looks her up first, and must go on to the change.
-        $isLookingUp = $this->prompt->asksForChange((string) Message::query()->where(['turn_id' => $turn->id, 'role' => 'user'])->value('content'))
-            && Event::query()->where('turn_id', $turn->id)->doesntExist();
+        $next = Event::query()->where('turn_id', $turn->id)->exists() ? null
+            : $this->prompt->afterLookingUp((string) Message::query()->where(['turn_id' => $turn->id, 'role' => 'user'])->value('content'));
         $record(ToolOutcome::ALLOWED, null, $result->total, $arguments);
 
         $fields = array_keys(array_filter($tool->fields(), fn (bool $mayLeave) => $mayLeave || ! $viewer->leavesServer));
@@ -121,8 +133,8 @@ class ToolRegistry
             ...$result->summary,
             ...($result->note === null ? [] : ['note' => __("assistant.note.{$result->note}")]),
             'rows' => $rows,
-            ...($isLookingUp
-                ? ['next' => 'لو الرسالة تطلب إضافة أو تعديلاً أو حذفاً استدعِ change_record الآن. لو كانت سؤالاً أجب عنه من النتيجة.']
+            ...($next !== null
+                ? ['next' => $next]
                 : $this->answer($viewer, $this->write($tool, $arguments, $result))),
         ];
     }

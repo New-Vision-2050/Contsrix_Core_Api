@@ -10,6 +10,7 @@ let tokenIsValid = true;
 let toolResult: object = {};
 let insist: string | null = null;
 let nothing_done: string | null = null;
+let facts: object | null = null;
 let files: { id: string; name: string; kind: string; content: string | Buffer }[] | null = null;
 let asks: object[] = [];
 let answers: { content: string; finish_reason: string }[] = [];
@@ -52,6 +53,7 @@ const fake = createServer(async (request: IncomingMessage, response: ServerRespo
         messages: [{ role: "user", content: "مين غايب؟" }],
         insist,
         nothing_done,
+        facts,
         files: files?.map(({ content: _, ...file }) => file) ?? null,
       }),
     );
@@ -88,6 +90,7 @@ beforeEach(() => {
   tokenIsValid = true;
   insist = null;
   nothing_done = null;
+  facts = null;
   toolResult = { total: 1, rows: [{ name: "ليلى" }] };
 });
 
@@ -154,6 +157,21 @@ test("a model that says it changed something without a tool is not believed", as
   for (const honest of ["لم أحذف أي شيء.", "تمام، أنا هنا.", "ما غيرت شيئاً.", "اكتب اسم العميل أولاً. بعدها لو ضغطت تأكيد تم الحذف."]) {
     modelSteps = [[say(honest), usage]];
     assert.deepEqual((await ask())[0], { type: "text", delta: honest }, honest);
+  }
+});
+
+test("a fact that nobody wrote is looked up, and never shown", async () => {
+  facts = { reminder: "ابحث", not_found: "لم أجد" };
+  const madeUp = [say("العنوان: شارع الملك فهد، حي النرجس."), usage];
+  modelSteps = [madeUp, callTool("c1"), [say("ليلى"), usage]];
+  assert.deepEqual((await ask()).map((event) => event.type), ["tool", "text", "done"]);
+
+  modelSteps = [madeUp, madeUp];
+  assert.deepEqual((await ask())[0], { type: "text", delta: "لم أجد" });
+
+  for (const honest of ["غايب اليوم.", "العنوان غير مسجل عندنا في السجل.", "تقصد عنوان محمود السيد؟"]) {
+    modelSteps = [[say(honest), usage]];
+    assert.deepEqual((await ask())[0], { type: "text", delta: honest });
   }
 });
 

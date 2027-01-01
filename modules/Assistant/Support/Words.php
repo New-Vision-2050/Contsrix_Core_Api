@@ -51,6 +51,32 @@ final class Words
         return preg_replace('/^ال(?=..)/u', '', self::plain($word));
     }
 
+    /** Without the hamza. */
+    private static function loose(string $text): string
+    {
+        return strtr(self::plain($text), ['ئ' => 'ي', 'ؤ' => 'و', 'ء' => '']);
+    }
+
+    /** "وايل سمير" as the user wrote it, "وائل سمير": the model mixes up the seats of the hamza. */
+    public static function asWritten(string $text, string $said): string
+    {
+        $words = preg_split('/[^\p{L}\p{N}]+/u', $said, -1, PREG_SPLIT_NO_EMPTY);
+        $length = count(preg_split('/\s+/u', trim($text)));
+        $wanted = self::loose($text);
+        if (str_contains(self::plain($said), self::plain($text)) || ! preg_match('/\p{Arabic}/u', $text)) {
+            return $text;
+        }
+
+        for ($at = 0; $at + $length <= count($words); $at++) {
+            $written = implode(' ', array_slice($words, $at, $length));
+            if (self::loose($written) === $wanted) {
+                return $written;
+            }
+        }
+
+        return $text;
+    }
+
     /** The language to answer in: the one of the question. */
     public static function languageOf(string $text): string
     {
