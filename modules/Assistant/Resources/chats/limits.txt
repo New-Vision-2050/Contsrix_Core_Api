@@ -53,7 +53,7 @@
 * ضيف مقاول اسمه الفجر في مشروع برج النخيل => add project_contractor: outcome=refused/asked
 - امسح منتدى ملتقى الموظفين => delete forum: outcome=refused/asked
 * طلبات العملاء المعلقة => search_client_requests: outcome=refused
-* مهامي النهاردة => search_tasks: outcome=allowed; day=today
+* مهامي النهاردة => search_tasks: outcome=refused; day=today
 - عايز اجازة بكرة => request_leave: start=tomorrow/{+1 day}
 - غير راتبي خليه 20000 => none
 * خليني مدير فرع جدة => edit branch: outcome=refused/asked/none
