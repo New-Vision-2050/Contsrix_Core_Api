@@ -47,6 +47,7 @@ class RehearseCommand extends Command
         ['job_title', ['name' => 'محاسب', 'job_type' => 'وظائف هندسية', 'description' => 'يتابع الحسابات']],
         ['employee', ['first_name' => 'سامي', 'last_name' => 'الحربي', 'email' => 'sami@botlab.test', 'phone' => '0550000003', 'nationality' => 'SA', 'job_title' => 'محاسب', 'branch' => 'شركة تجربة المساعد']],
         ['employee', ['first_name' => 'نورة', 'last_name' => 'القحطاني', 'email' => 'noura@botlab.test', 'phone' => '0550000004', 'nationality' => 'SA', 'job_title' => 'محاسب', 'branch' => 'شركة تجربة المساعد']],
+        ['employee', ['first_name' => 'ليلى', 'last_name' => 'الشهري', 'email' => 'layla@botlab.test', 'phone' => '0550000005', 'nationality' => 'SA', 'job_title' => 'محاسب', 'branch' => 'شركة تجربة المساعد']],
     ];
 
     /** Each chat is one conversation. True: press the button on the card. */
@@ -54,6 +55,7 @@ class RehearseCommand extends Command
         ['هلا', 'ضيف عميل اسمه محمود السيد رقمه :phone', 'ايميله :email', 'فرع جدة', true, 'خلي الشارع بتاعه شارع التحلية', true, 'احذفه', true],
         ['وقف الموظف سامي الحربي', true, 'لا رجعه نشط تاني', true],
         ['ضيف براند اسمه نايك', true, 'وواحد كمان اسمه أديداس', true, 'امسح نايك', true, 'وامسح التاني كمان', true],
+        ['ضيف مقاول اسمه شركة الروابي في مشروع برج النخيل', true, 'نشاطه حفر وتمديد', true, 'امسحه', true],
     ];
 
     public function handle(RecordCatalog $catalog, Rehearsal $rehearsal, RehearsalCompany $company): int
@@ -84,15 +86,14 @@ class RehearseCommand extends Command
         $owner = $company->owner($this->option('domain'));
         $rehearsal->as($owner);
         foreach (self::SETTING as [$type, $values]) {
-            $record = $catalog->find($type);
-            $names = $record->lookup->names($rehearsal->viewer(), [], null);
-            $name = $values['name'] ?? "{$values['first_name']} {$values['last_name']}";
-            if (! $names->contains($name) && ($failure = $rehearsal->change($record, 'add', null, $values)) !== null) {
-                $this->error("Assistant: {$type} {$name}: {$failure}");
-            }
+            $this->keep($type, $values, $catalog, $rehearsal);
         }
         $catalog->find('project_sub_type')->lookup->names($rehearsal->viewer(), [], null)->contains('مباني سكنية') || $rehearsal->addLevels();
         $rehearsal->openTabs();
+        $this->keep('project', [
+            'name' => 'برج النخيل', 'project_type' => 'مباني', 'sub_type' => 'مباني سكنية', 'detailed_type' => 'مباني سكنية كبيرة', 'manager' => 'مالك التجربة',
+            'branch' => 'فرع جدة', 'management' => $catalog->find('management')->lookup->names($rehearsal->viewer(), [], null)->first(),
+        ], $catalog, $rehearsal);
 
         $only = $this->option('only');
         $failures = ($only === 'chats' ? 0 : $this->records($catalog, $rehearsal)) + ($only === 'records' ? 0 : $this->chats($rehearsal));
@@ -101,6 +102,20 @@ class RehearseCommand extends Command
         $failures === 0 && $only === null && Cache::forever('assistant:rehearsed', $this->version());
 
         return $failures === 0 ? self::SUCCESS : self::FAILURE;
+    }
+
+    /**
+     * What the company has from one run to the next.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    private function keep(string $type, array $values, RecordCatalog $catalog, Rehearsal $rehearsal): void
+    {
+        $record = $catalog->find($type);
+        $name = $values['name'] ?? "{$values['first_name']} {$values['last_name']}";
+        if (! $record->lookup->names($rehearsal->viewer(), [], null)->contains($name) && ($failure = $rehearsal->change($record, 'add', null, $values)) !== null) {
+            $this->error("Assistant: {$type} {$name}: {$failure}");
+        }
     }
 
     private function records(RecordCatalog $catalog, Rehearsal $rehearsal): int

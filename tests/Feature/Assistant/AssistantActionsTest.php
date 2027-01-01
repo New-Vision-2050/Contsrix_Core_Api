@@ -262,6 +262,29 @@ class AssistantActionsTest extends TestCase
         $this->assertStringContainsString('إضافة', $add(['name' => 'إجازة حج', 'paid' => true])->json('card.title'));
     }
 
+    public function test_the_other_one_is_the_one_that_is_left_of_those_in_the_chat(): void
+    {
+        $this->grant($this->actor, Permission::LEAVE_TYPE_DELETE());
+        foreach (['إجازة زواج', 'إجازة حج', 'إجازة وضع'] as $name) {
+            DB::table('leave_types')->insert(['id' => (string) Str::uuid(), 'company_id' => $this->company->id, 'name' => $name, 'is_payed' => 1]);
+        }
+        $conversation = null;
+        $delete = function (string $text, string $name) use (&$conversation): ?array {
+            $turn = $this->dashboard()->postJson('/api/v1/assistant/messages', ['text' => $text, 'conversation_id' => $conversation])->assertOk()->json('payload');
+            $conversation = $turn['conversation_id'];
+            $card = $this->tool($turn['stream_token'], 'change_record', ['action' => 'delete', 'type' => 'leave_type', 'name' => $name])->assertOk()->json('card');
+            $this->finish($turn['stream_token']);
+
+            return $card;
+        };
+        $this->confirm($delete('امسح إجازة زواج، أو لا سيب إجازة حج', 'إجازة زواج')['id'])->assertJsonPath('payload.status', 'done');
+
+        // The model gives the name of the one that is gone. A name that the user wrote is not replaced.
+        $this->assertNull($delete('وامسح الثاني إجازة سفر', 'إجازة سفر'));
+        $this->assertNull($delete('امسح', 'إجازة زواج'));
+        $this->assertStringContainsString('إجازة حج', json_encode($delete('وامسح التاني كمان', 'إجازة زواج')['lines'], JSON_UNESCAPED_UNICODE));
+    }
+
     public function test_a_user_requests_their_own_leave(): void
     {
         $this->travelTo('2027-01-03 12:00:00'); // a Sunday
