@@ -32,6 +32,6 @@ class SystemPrompt
     /** What the model must know about this moment, put before the last question. */
     public function frame(string $question): string
     {
-        return '['.Day::today()->locale('ar')->isoFormat('dddd YYYY-MM-DD')."]\n".$question;
+        return '(للعلم فقط: اليوم '.Day::today()->locale('ar')->isoFormat('dddd YYYY-MM-DD').")\n".$question;
     }
 }

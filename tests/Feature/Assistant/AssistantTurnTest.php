@@ -126,7 +126,7 @@ class AssistantTurnTest extends TestCase
         $turn = $this->service($this->send('مين غايب؟')->json('payload.stream_token'))->getJson('/api/v1/assistant/turn')->json();
 
         $this->assertSame([$shared['system'], $shared['tools']], [$turn['system'], $turn['tools']]);
-        $this->assertSame([['role' => 'user', 'content' => "[الخميس 2026-12-31]\nمين غايب؟"]], $turn['messages']);
+        $this->assertSame([['role' => 'user', 'content' => "(للعلم فقط: اليوم الخميس 2026-12-31)\nمين غايب؟"]], $turn['messages']);
 
         $this->flushHeaders()->getJson('/api/v1/assistant/prompt')->assertUnauthorized();
     }
