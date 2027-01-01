@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\User\Controllers\UserController;
+use Modules\User\Middleware\SupportManagersAccess;
 use Modules\RoleAndPermission\Enums\Permission;
 
 Route::post('/available-tenants-for-user', [UserController::class, 'getAvailableTenantsForUser'])->name('tenants-for-user-by-email');
@@ -16,7 +17,7 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::get('/get-by-email-with-branches', [UserController::class, 'getUserByGlobalId'])->permission(Permission::USER_VIEW());
 
     Route::get('/available-tenants-for-auth-user', [UserController::class, 'getAvailableTenantsForAuthUser'])->name("tenants-for-user");
-    Route::get('/admin-users', [UserController::class, 'getAdminUsers'])->name("users.admin-list")->permission(Permission::USER_LIST());
+    Route::get('/admin-users', [UserController::class, 'getAdminUsers'])->name("users.admin-list")->middleware(SupportManagersAccess::class);
     Route::post('/', [UserController::class, 'store'])->permission(Permission::USER_CREATE());
     Route::get('/me', [UserController::class, 'me']);
     Route::get('/my-permissions', [UserController::class, 'getMyPermissions']);

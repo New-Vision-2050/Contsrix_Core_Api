@@ -52,9 +52,9 @@ return [
 
         // Branch Management
         'ORGANIZATION_BRANCH_VIEW' => 'human-resources.organization-list*branch.view',
-        'ORGANIZATION_BRANCH_CREATE' => 'human-resources.organization-list*branch.create',
         'ORGANIZATION_BRANCH_UPDATE' => 'human-resources.organization-list*branch.update',
         'ORGANIZATION_BRANCH_DELETE' => 'human-resources.organization-list*branch.delete',
+        'ORGANIZATION_BRANCH_EXPORT' => 'human-resources.organization-list*branch.export',
 
         // Management Hierarchy
         'ORGANIZATION_MANAGEMENT_VIEW' => 'human-resources.organization-list*management.view',
@@ -72,6 +72,7 @@ return [
 
         // Organization Users
         'ORGANIZATION_USERS_VIEW' => 'human-resources.organization-list*users.view',
+        'ORGANIZATION_USERS_EXPORT' => 'human-resources.organization-list*users.export',
 
         'HUMAN_RESOURCES_CHARTS_VIEW' => 'human-resources.work-panel*charts.view',
 
