@@ -189,8 +189,7 @@ class ChangeRecordTest extends TestCase
         $role = DB::table('project_employees')->where('project_id', $projects['برج النخيل'])->where('user_id', $this->actor->id);
         $roleId = (clone $role)->value('project_role_id');
         $role->update(['project_role_id' => null]);
-        $refused = fn (string $type) => __('assistant.no_permission_to', ['action' => __('assistant_records.action.add', ['type' => $catalog->find($type)->label()])]);
-        $this->assertSame($refused('project_employee'), $change('project_employee', 'add', null, $join));
+        $this->assertSame(__('assistant_records.not_in_project'), $change('project_employee', 'add', null, $join));
         $folder = ['name' => 'مخططات', 'project' => 'برج النخيل', 'access' => 'public'];
         $this->assertSame(__('assistant_records.not_in_project'), $change('folder', 'add', null, $folder));
         $role->update(['project_role_id' => $roleId]);
@@ -201,7 +200,7 @@ class ChangeRecordTest extends TestCase
         $granted = DB::table('project_role_permissions')->where('project_role_id', $roleId)
             ->whereIn('project_permission_id', DB::table('project_permissions')->where('name', config('projectmanagement.permissions.PROJECT_CONTRACTOR_CREATE'))->select('id'));
         $this->assertSame(1, $granted->delete());
-        $this->assertSame($refused('project_contractor'), $change('project_contractor', 'add', null, ['project' => 'برج النخيل', ...$named]));
+        $this->assertSame(__('assistant_records.not_in_project'), $change('project_contractor', 'add', null, ['project' => 'برج النخيل', ...$named]));
         $this->assertNull($change('project_contractor', 'edit', 'شركة النور', ['project' => 'برج النخيل', 'activity' => 'حفر']));
 
         // Without the role there, what it holds is not even listed.

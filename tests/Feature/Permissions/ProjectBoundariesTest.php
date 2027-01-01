@@ -208,7 +208,7 @@ class ProjectBoundariesTest extends TestCase
     public static function buttonsOfAMember(): array
     {
         return [
-            'delete a work order' => ['DELETE', 'projects/{mine}/order-permits/1', 'PROJECT_WORK_ORDER_DELETE'],
+            'delete a work order' => ['DELETE', 'projects/{mine}/order-permits/999999999', 'PROJECT_WORK_ORDER_DELETE'],
             'add a maintenance notification' => ['POST', 'projects/notifications?project_id={mine}', 'PROJECT_NOTIFICATION_CREATE'],
             'delete a maintenance notification' => ['DELETE', 'projects/notifications/{notification}', 'PROJECT_NOTIFICATION_DELETE'],
         ];
