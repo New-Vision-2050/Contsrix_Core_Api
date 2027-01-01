@@ -53,4 +53,23 @@ class PermissionGapsTest extends TestCase
         $this->assertSame(1, app(PermissionGaps::class)->run(30)['ecommerce.order*order']['people']);
         $this->artisan('permissions:gaps', ['--active' => 30])->assertExitCode(0);
     }
+
+    public function test_it_counts_who_opens_a_screen_and_misses_a_part_of_it(): void
+    {
+        DB::table('model_has_roles')->delete();
+        $company = $this->createCompany();
+        $one = $this->createEmployee($company);
+        $both = $this->createEmployee($company);
+        $this->grant($one, Permission::ECOMMERCE_DASHBOARD_VIEW());
+        $this->grant($both, Permission::ECOMMERCE_DASHBOARD_VIEW());
+        $this->grant($both, Permission::ECOMMERCE_ORDER_LIST());
+
+        $gaps = app(PermissionGaps::class);
+
+        $this->assertSame(
+            ['store' => ['people' => 2, 'missing' => 1]],
+            $gaps->pairs(['store' => [['ECOMMERCE_DASHBOARD_VIEW'], ['ECOMMERCE_ORDER_LIST']]]),
+        );
+        $this->assertSame(2, $gaps->everyone());
+    }
 }
