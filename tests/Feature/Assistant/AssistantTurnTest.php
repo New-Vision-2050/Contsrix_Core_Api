@@ -9,6 +9,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Modules\Assistant\Services\SystemPrompt;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\Company\CompanyCore\Models\Domain;
 use Modules\JobTitle\Models\JobTitle;
@@ -174,6 +175,15 @@ class AssistantTurnTest extends TestCase
         DB::table('users')->where('id', $this->actor->id)->update(['is_owner' => 1]);
         $this->assertSame(2, $this->tool($token, 'search_employees', ['name' => 'سامي'])->json('total'));
         $this->assertSame(5, DB::table('assistant_events')->where('outcome', 'allowed')->where('user_id', $this->actor->id)->count());
+    }
+
+    public function test_it_is_told_that_pay_is_not_for_the_chat(): void
+    {
+        $isTold = fn (string $text) => str_contains(app(SystemPrompt::class)->frame($text), 'الرواتب والبدلات ليست متاحة');
+
+        $this->assertSame([true, true, false, false], array_map($isTold, [
+            'سامي بياخد كام في الشهر؟', 'زود مرتب ليلى', 'اعمل نوع إجازة من غير راتب', 'كمل الرواتب من الملف',
+        ]));
     }
 
     public function test_looking_someone_up_does_not_end_an_order_to_change_them(): void

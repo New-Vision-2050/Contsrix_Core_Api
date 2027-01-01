@@ -28,6 +28,9 @@ class SystemPrompt
     /** Said in plain words in the rules: there is no tool for these. */
     private const NOT_FOR_TOOLS = '/\s(مين|منو|كام|كم|ازاي)\s.*جازه|(احذف|امسح|وقف|delete)\s(كل|جميع|all)\s|غير (ال)?نشط|راتب|رواتب|مرتب|باسورد|كلمه السر|صلاحي|ادمن|كود الت|كود الد|password|salar|permission/u';
 
+    /** Not leave without pay, and a file may fill it in, each part with its own permission. */
+    private const ASKS_FOR_PAY = '/^(?!.*(اجازه|ملف|شيت|اكسل|excel|file|sheet)).*(راتب|رواتب|مرتب|بدلات|بيقبض|(ي|بي|ت|بت)(اخد|قبض) (كام|كم)|salar(y|ies)|allowance)/u';
+
     private const LEAVE = [
         'عايز اجازة بكرة عشان فرح ⇐ request_leave {"start":"tomorrow","reason":"فرح"}',
         'اعملي طلب اجازة يوم الاثنين ⇐ request_leave {"start":"monday"}',
@@ -94,6 +97,7 @@ class SystemPrompt
     private function hint(string $question): ?string
     {
         return match (true) {
+            preg_match(self::ASKS_FOR_PAY, Words::plain($question)) === 1 => 'الرواتب والبدلات ليست متاحة لك، لا معرفتها ولا تغييرها: قل له ذلك باختصار ولا تستدعِ أي أداة',
             $this->asksForLeave($question) => 'لو يطلب إجازة لنفسه استدعِ request_leave بما كتبه ولا تسأله أنت',
             $this->asksForChange($question) => 'لو الرسالة تطلب إضافة أو تعديلاً أو حذفاً استدعِ change_record بما كتبه ولا تسأله أنت',
             default => null,
