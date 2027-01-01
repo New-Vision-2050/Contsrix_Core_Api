@@ -16,6 +16,7 @@ use Modules\Assistant\Models\Action;
 use Modules\Assistant\Models\Event;
 use Modules\Assistant\Models\Message;
 use Modules\Assistant\Models\Turn;
+use Modules\Assistant\Tools\FindRecordsTool;
 use Throwable;
 
 /**

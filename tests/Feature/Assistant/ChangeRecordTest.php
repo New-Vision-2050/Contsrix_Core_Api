@@ -9,6 +9,7 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Modules\Assistant\Models\Event;
 use Modules\Assistant\Records\Field;
 use Modules\Assistant\Records\Groups\Forums;
 use Modules\Assistant\Records\Groups\HumanResources;
@@ -246,6 +247,9 @@ class ChangeRecordTest extends TestCase
 
         $this->assertSame($refusal, $read(['type' => 'brand']));
         $this->assertSame("مقاول في مشروع: 1\nمقاول برج النخيل\n- الدولة: المملكة العربية السعودية\n- النشاط: تشطيبات", $read($inside));
+        // "The managements of Palm Tower": the project came as the name.
+        $read(['type' => 'project_section', 'name' => 'برج النخيل']);
+        $this->assertTrue(Event::query()->whereJsonContains('arguments', ['type' => 'project_section', 'project' => 'برج النخيل'])->exists());
         $this->assertStringContainsString('مقاول في مشروع: 2', $read(['type' => 'project_contractor']));
         $this->assertStringContainsString('طريق الساحل', $read(['type' => 'project_contractor', 'project' => 'مشروع غير موجود']));
         // Somebody else's project does not exist for them.
