@@ -8,6 +8,7 @@ use Illuminate\Support\Arr;
 use Modules\Assistant\Enums\ActionStatus;
 use Modules\Assistant\Support\Day;
 use Modules\Assistant\Support\Franco;
+use Modules\Assistant\Support\Spoken;
 use Modules\Assistant\Support\Words;
 
 class SystemPrompt
@@ -129,6 +130,7 @@ class SystemPrompt
             $this->hint($meant),
             preg_match(self::TAKES_BACK, $meant, $found) && ! preg_match(self::CALLS_OFF, $meant) ? "غيّر كلامه في آخر الرسالة: المطلوب هو «{$found[1]}»، وما يخالفه قبلها ملغي فلا تستخدمه" : null,
             ...$this->meanings($meant),
+            ...Arr::map(array_filter(Spoken::numbers($meant), fn (string $number) => strlen($number) > 1), fn (string $number, string $written) => "«{$written}» = {$number}"),
         ]));
 
         // "امسححح": the model reads the word only without the extra letters.

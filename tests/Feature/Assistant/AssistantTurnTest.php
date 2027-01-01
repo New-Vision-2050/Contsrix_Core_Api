@@ -10,7 +10,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Modules\Assistant\Services\SystemPrompt;
+use Modules\Assistant\Support\Contact;
 use Modules\Assistant\Support\Franco;
+use Modules\Assistant\Support\Spoken;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\Company\CompanyCore\Models\Domain;
 use Modules\JobTitle\Models\JobTitle;
@@ -70,6 +72,22 @@ class AssistantTurnTest extends TestCase
         ] as $typed => $arabic) {
             $this->assertSame($arabic, Franco::read($typed), $typed);
         }
+    }
+
+    public function test_numbers_that_were_said_as_words_are_read(): void
+    {
+        foreach ([
+            'خلي السعر الف ومية' => ['1100'],
+            'تسعمائة وخمسين ريال' => ['950'],
+            'قيمته اتنين مليون ونص' => ['2500000'],
+            'رقمه صفر خمسة خمسة واحد اتنين تلاتة اربعة خمسة ستة سبعة' => ['0551234567'],
+            'من عشرين لتلاتين، ومرة خمسة وعشرين' => ['20', '25'],
+            'وواحد كمان في الفرع يوم الاتنين' => [],
+        ] as $said => $numbers) {
+            $this->assertSame($numbers, array_values(Spoken::numbers($said)), $said);
+        }
+        $this->assertNotNull(Contact::phone('0551234567', 'صفر خمسة خمسة واحد اتنين تلاتة اربعة خمسة ستة سبعة'));
+        $this->assertNull(Contact::phone('0551234567', 'صفر خمسة خمسة'));
     }
 
     public function test_it_is_closed_unless_it_is_switched_on_for_the_company(): void
