@@ -37,6 +37,12 @@ class ChangeRecordTool implements WriteTool
 
     private const POINTS_AT = [...self::POINTS_AT_THE_OTHER, 'التانيه', 'الثانيه', 'الاول', 'الاولي', 'الاخير', 'الاخيره', 'ده', 'دا', 'دي', 'هذا', 'هذه', 'it', 'this', 'that'];
 
+    private const TAKES_AWAY = '/\s[وفب]?[اتن]?(شيل|امسح|احذف|طلع|خرج|remove|delete|take)(ه|ها|هم|وه|وها|ي|يه|يها|لي)?\s/u';
+
+    private const ADDS = '/\s[وف]?([انت]?(ضيف|سجل|زود|عين|عمل|كريت)|اضف|انشئ|اضافه|تسجيل|تعيين|add|create|new|hire|(ال)?جديده?)(ه|ها|ي|لي)?\s/u';
+
+    private const STOPS = '/\s[وف]?([انتي]?وقف|عطل|سكر|stop|pause|disable)(ه|ها|ي|لي)?\s/u';
+
     private const PEOPLE = ['employee', 'client', 'broker'];
 
     private const SAME_FIELD = ['status' => ['active', 'is_active'], 'active' => ['is_active', 'status'], 'title' => ['name'], 'name' => ['title', 'number'], 'mobile' => ['phone'], 'discount' => ['discount_value', 'discount_amount'], 'discount_value' => ['discount_amount'], 'discount_amount' => ['discount_value'], 'quantity' => ['stock']];
@@ -175,6 +181,20 @@ class ChangeRecordTool implements WriteTool
      */
     public function ofItsKind(array $arguments, Viewer $viewer, string $message, Closure $mayBe): array
     {
+        // "He moved to another project, so take him off this one": what can't be edited, only taken away.
+        $routes = $this->catalog->find($arguments['type'])?->routes ?? [];
+        if ($arguments['action'] === 'edit' && ! isset($routes['edit']) && isset($routes['delete']) && preg_match(self::TAKES_AWAY, ' '.Words::plain($message).' ')) {
+            $arguments['action'] = 'delete';
+        }
+
+        // "Send Layla to Jeddah": she works here already, and nobody asked to add anyone.
+        $values = $arguments['values'] ?? [];
+        $name = trim(($values['first_name'] ?? '').' '.($values['last_name'] ?? ''));
+        if ($arguments['action'] === 'add' && $arguments['type'] === 'employee' && filled($values['last_name'] ?? null) && ! preg_match(self::ADDS, ' '.Words::plain($message).' ')
+            && $this->catalog->find('employee')->lookup->names($viewer, [], $name)->contains(fn (string $one) => Words::plain($one) === Words::plain($name))) {
+            return [...$arguments, 'action' => 'edit', 'name' => $name, 'values' => Arr::except($values, ['first_name', 'last_name'])];
+        }
+
         $name = $arguments['name'] ?? null;
         if ($arguments['action'] === 'add' || blank($name) || mb_strlen(Words::plain($name)) < 3 || ProjectAccess::keeps($arguments['type'])) {
             return $arguments;
@@ -193,7 +213,17 @@ class ChangeRecordTool implements WriteTool
             ->reject(fn (string $type) => $type === $arguments['type'] || ! $mayBe([...$arguments, 'type' => $type]))
             ->filter(fn (string $type) => $found($type)->contains(fn (string $title) => $arePeople || Words::plain($title) === Words::plain($name)));
 
-        return $others->count() === 1 ? [...$arguments, 'type' => $others->first()] : $arguments;
+        if ($others->count() !== 1) {
+            return $arguments;
+        }
+        $fields = array_column($this->catalog->find($others->first())->offered($arguments['action']), 'name');
+        $values = Arr::only($arguments['values'] ?? [], $fields);
+        if ($values === [] && in_array('active', $fields, true) && preg_match(self::STOPS, ' '.Words::plain($message).' ')) {
+            // What it meant to turn off has another name there.
+            $values = ['active' => false];
+        }
+
+        return [...$arguments, 'type' => $others->first(), ...($arguments['action'] === 'edit' && $values !== [] ? ['values' => $values] : [])];
     }
 
     /** Most of the letters are the same: one of the two is the other, written wrong. */
@@ -355,11 +385,13 @@ class ChangeRecordTool implements WriteTool
             $params[$within->param] = Picker::pick($within->lookup->names($viewer, [], $wanted), $wanted, $within->label(), $needs)
                 ?? throw NotReady::needs($needs);
         }
-        if (blank($name) || $this->pointsAtIt($name, $said, $record->lookup->names($viewer, $params, $name))) {
-            $text = Words::plain(blank($name) ? Str::afterLast($said, "\n") : $said);
+        // "In Palm Tower the district is written wrong": the model gives the project for the district.
+        $isOther = ! $isDeleted && filled($name) && Picker::matches($record->lookup->names($viewer, $params, $name), $name)->isEmpty();
+        if (blank($name) || $isOther || $this->pointsAtIt($name, $said, $record->lookup->names($viewer, $params, $name))) {
+            $text = Words::plain(blank($name) || $isOther ? Str::afterLast($said, "\n") : $said);
             $mentioned = $record->lookup->names($viewer, $params, null)
                 ->filter(fn (string $title) => $title !== '' && str_contains($text, Words::plain($title)));
-            $name = $mentioned->count() === 1 ? $mentioned->first() : null;
+            $name = $mentioned->count() === 1 ? $mentioned->first() : ($isOther ? $name : null);
         }
         $names = $record->lookup->names($viewer, $params, $name);
         // What gets deleted has to be named, also when there is only one.

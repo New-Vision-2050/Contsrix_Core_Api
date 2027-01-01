@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Assistant\Services;
 
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Modules\Assistant\Enums\ActionStatus;
 use Modules\Assistant\Support\Day;
 use Modules\Assistant\Support\Franco;
@@ -30,7 +31,7 @@ class SystemPrompt
     private const ASKS_FOR_NEW = '/\s(جديد|جديده)\s*$|^\s(?!في |فيه |هل )\S+(\s\S+)?\s(جديد|جديده)\s(من|اسمه|اسمها|باسم)\s/u';
 
     /** "The price of the golden watch 90": no verb, but a value at the end, or "the manager of ... is called ...". A question has neither. */
-    private const GIVES_VALUE = '/^(?!.*\s(كام|كم|مين|منو|ايه|ايش|شو|هات|اعرض|وريني|دور|ابحث|هل|اجازه|راتب|مرتب)\s).*\s(ال)?(سعر|سعره|سعرها|خصم|مخزون|كميه|رصيد|قيمه|قيمته|قيمتها|نشاط|عنوان|ايميل|بريد|جوال|موبايل|تليفون|هاتف|رمز|سجل|رقم (المبني|الجوال|الموبايل|التليفون|الهاتف|السجل|البوليصه)|تاريخ|مده|نسبه|ضريبه)\s.*(\s(صفر|\d[\d\s]*)(\s(ريال|جنيه|درهم|دينار|يوم|شهر|سنه|ساعه))?|\s[\w\s]+ (com|net|org|sa|test|eg))\s$|^\s(ال)?(مس[وؤ]ول|مدير|مهندس|مقاول|استشاري)\s(?!.*\s(كام|كم|مين|منو|ايه|ايش|شو|هل|ازاي)\s).*\s(في|عند|ب\S+)\s.*\s(اسمه|اسمها|بقي|يبقي)\s[^؟?]+$/u';
+    private const GIVES_VALUE = '/^(?!.*\s(كام|كم|مين|منو|ايه|ايش|شو|هات|اعرض|وريني|دور|ابحث|هل|اجازه|راتب|مرتب)\s).*\s(ال)?(سعر|سعره|سعرها|خصم|مخزون|كميه|رصيد|قيمه|قيمته|قيمتها|نشاط|عنوان|ايميل|بريد|جوال|موبايل|تليفون|هاتف|رمز|سجل|رقم (المبني|الجوال|الموبايل|التليفون|الهاتف|السجل|البوليصه)|تاريخ|مده|نسبه|ضريبه)\s.*(\s(صفر|\d[\d\s]*)(\s(ريال|جنيه|درهم|دينار|يوم|شهر|سنه|ساعه))?|\s[\w\s]+ (com|net|org|sa|test|eg))\s$|^\s(ال)?(مس[وؤ]ول|مدير|مهندس|مقاول|استشاري)\s(?!.*\s(كام|كم|مين|منو|ايه|ايش|شو|هل|ازاي)\s).*\s(في|عند|ب\S+)\s.*\s(اسمه|اسمها|بقي|يبقي)\s[^؟?]+$|\s(ال)?(رقم|سعر|عنوان|ايميل|تاريخ)\s(الصح|الصحيح|المظبوط|المضبوط)\s.*\d/u';
 
     private const ASKS_FOR_LEAVE = '/(عايز|عاوز|محتاج|ابغي|ابي|بدي|ودي|اريد|ارغب|اخد|سجلي|اعملي|قدملي|اتقدم|need|want).*\s(ب?طلب )?(ا?جازه|leave|day off)\s|^\sاجازه\s(بكره|يوم|من|الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس)/u';
 
@@ -59,6 +60,7 @@ class SystemPrompt
         '/\s(?:ال)?مجاز(ون|ين)\s/u' => '«مجاز$1» = على إجازة، من get_leaves',
         '/^\s(?:مين|منو|من هو|من)\s(ماسك|ماسكه|(?:ال)?مس[وؤ]+ل)\s/u' => '«$1» عن مشروع = مديره، من search_projects',
         '/\s(ال)?احياء\s/u' => '«أحياء» المشروع = project_district',
+        '/\s(طلع|خرج)\s.+\sمن\s(?:ال)?(?:كادر|مشروع|فريق)\s/u' => '«$1 ... من» المشروع = شيله: change_record بـ delete لنوع project_employee',
         '/^\s(?:ال)?(رقم|عنوان|سعر|ايميل|مدير|اسم|تليفون|جوال) (.+) الجديده?\s\S/u' => '«الجديد» هو $1 وليس السجل: edit للسجل الموجود «$2»',
         '/\sمش(?:اريع|روع).*\s(واقف|واقفه|موقف|موقوف|موقوفه|متوقفه)\s/u' => '«$1» للمشروع = stopped',
     ];
@@ -68,6 +70,9 @@ class SystemPrompt
 
     /** "Delete the client, no leave it." */
     private const CALLS_OFF = '/\S.*[،,.]\s*(?:لا\s+)*(?:خلاص|بلاش|سيب(?:ه|ها|ك)|انس[ىي]|ولا حاج[ةه])(?:\s+(?:خلاص|بلاش|سيب(?:ه|ها|ك)|انس[ىي]|مش عايز|ولا حاج[ةه]))*\s*$/u';
+
+    /** "Contractor: Amal, project: Palm Tower, ..." */
+    private const FILLS_A_FORM = '/^\s*\p{L}[\p{L} ]{1,25}:\s*[^:،,\n]+([،,\n]\s*\p{L}[\p{L} ]{1,25}:\s*[^:،,\n]+){2,}\s*$/u';
 
     private const LEAVE = [
         'عايز اجازة بكرة عشان فرح ⇐ request_leave {"start":"tomorrow","reason":"فرح"}',
@@ -129,7 +134,7 @@ class SystemPrompt
             $card?->forModel(),
             $inArabic === null ? null : "الرسالة عربي بحروف إنجليزية، ومعناها «{$inArabic}»",
             $this->hint($meant),
-            preg_match(self::TAKES_BACK, $meant, $found) && ! preg_match(self::CALLS_OFF, $meant) ? "غيّر كلامه في آخر الرسالة: المطلوب هو «{$found[1]}»، وما يخالفه قبلها ملغي فلا تستخدمه" : null,
+            preg_match(self::FILLS_A_FORM, $meant) ? 'كتب بيانات سجل بنداً بنداً ليسجله: change_record بـ add' : null,
             ...$this->meanings($meant),
             ...Arr::map(array_filter(Spoken::numbers($meant), fn (string $number) => strlen($number) > 1), fn (string $number, string $written) => "«{$written}» = {$number}"),
         ]));
@@ -137,7 +142,11 @@ class SystemPrompt
         // "امسححح": the model reads the word only without the extra letters.
         $question = preg_replace('/(\p{Arabic})\1{2,}/u', '$1', $question);
 
-        return "(للعلم فقط: {$facts})\n{$question}";
+        // After the question, as the last thing it reads: before it, the model still goes by what was said first.
+        $instead = preg_match(self::TAKES_BACK, $meant, $found) && ! preg_match(self::CALLS_OFF, $meant)
+            ? "\n(غيّر كلامه في آخر الرسالة. المطلوب الآن: «{$found[1]}» بدل ما يقابله قبلها)" : '';
+
+        return "(للعلم فقط: {$facts})\n{$question}{$instead}";
     }
 
     /** @return list<string> */
@@ -145,8 +154,26 @@ class SystemPrompt
     {
         $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
 
-        return array_values(array_filter(Arr::map(self::MEANINGS, fn (string $meaning, string $like) => preg_match($like, $words, $found)
-            ? strtr($meaning, ['$1' => $found[1] ?? '', '$2' => $found[2] ?? '']) : null)));
+        return [...array_values(array_filter(Arr::map(self::MEANINGS, fn (string $meaning, string $like) => preg_match($like, $words, $found)
+            ? strtr($meaning, ['$1' => $found[1] ?? '', '$2' => $found[2] ?? '']) : null))), ...$this->kinds($words)];
+    }
+
+    /**
+     * "A new client request" is no client: kinds of more than one word, called by their own name.
+     *
+     * @return list<string>
+     */
+    private function kinds(string $words): array
+    {
+        $words = ' '.implode(' ', array_map(Words::bare(...), explode(' ', trim($words)))).' ';
+        $named = collect(__('assistant_records.type', locale: 'ar'))
+            ->map(fn (string $label) => Str::before($label, ' في '))
+            ->filter(fn (string $label) => str_contains($label, ' ')
+                && str_contains($words, ' '.implode(' ', array_map(Words::bare(...), explode(' ', $label))).' '));
+        // "نوع مشروع فرعي" is not "نوع مشروع".
+        $named = $named->reject(fn (string $label) => $named->contains(fn (string $longer) => $longer !== $label && str_contains($longer, $label)));
+
+        return $named->map(fn (string $label, string $type) => "«{$label}» = {$type}")->values()->all();
     }
 
     /** Next to the question a small model follows it better than in the rules, which are far above. */
@@ -183,13 +210,19 @@ class SystemPrompt
             : null;
     }
 
+    /** "The postal code of Ofoq 12345": what is there now is not what they want to see. */
+    public function givesValue(string $question): bool
+    {
+        return $this->asksForChange($question) && $this->sounds(Franco::read($question) ?? $question, self::GIVES_VALUE, 'change_record');
+    }
+
     /** What to do with what was found. Null: show it. */
     public function afterLookingUp(string $question): ?string
     {
         return match (true) {
             ! $this->asksForChange($question) => null,
-            $this->sounds(Franco::read($question) ?? $question, self::ASKS_FOR_CHANGE, 'change_record') => 'لو الرسالة تطلب إضافة أو تعديلاً أو حذفاً استدعِ change_record الآن. لو كانت سؤالاً أجب عنه من النتيجة.',
-            default => 'هذه القيمة القديمة. المستخدم كتب قيمة جديدة ليحفظها: استدعِ change_record بـ edit الآن، ولا تعرض القديمة.',
+            ! $this->givesValue($question) => 'لو الرسالة تطلب إضافة أو تعديلاً أو حذفاً استدعِ change_record الآن. لو كانت سؤالاً أجب عنه من النتيجة.',
+            default => 'السجل موجود، والمستخدم كتب قيمة جديدة ليحفظها فيه: استدعِ change_record بـ edit الآن، بالاسم والقيمة كما كتبهما.',
         };
     }
 

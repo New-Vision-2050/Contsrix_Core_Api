@@ -117,9 +117,14 @@ class ToolRegistry
         }
 
         // "Move Layla to Jeddah": it looks her up first, and must go on to the change.
-        $next = Event::query()->where('turn_id', $turn->id)->exists() ? null
-            : $this->prompt->afterLookingUp((string) Message::query()->where(['turn_id' => $turn->id, 'role' => 'user'])->value('content'));
+        $question = (string) Message::query()->where(['turn_id' => $turn->id, 'role' => 'user'])->value('content');
+        $next = Event::query()->where('turn_id', $turn->id)->exists() ? null : $this->prompt->afterLookingUp($question);
         $record(ToolOutcome::ALLOWED, null, $result->total, $arguments);
+
+        if ($next !== null && $result->total > 0 && $this->prompt->givesValue($question)) {
+            // With the rows it answers with the old value, or that there is none.
+            return ['total' => $result->total, 'next' => $next];
+        }
 
         $fields = array_keys(array_filter($tool->fields(), fn (bool $mayLeave) => $mayLeave || ! $viewer->leavesServer));
         $rows = array_map(

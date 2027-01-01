@@ -63,7 +63,8 @@ final readonly class Expectation
     {
         if ($this->and !== null) {
             $alone = new self($this->tool, $this->action, $this->values, $this->isPressed);
-            $missed = fn (self $one) => Arr::first($calls, fn (array $call) => $one->missedIn([$call], $hasCard, $said) === null) === null;
+            // A third one is the "and" of the second, and looks at all of the calls again.
+            $missed = fn (self $one) => $one->and !== null ? $one->missedIn($calls, $hasCard, $said) !== null : Arr::first($calls, fn (array $call) => $one->missedIn([$call], $hasCard, $said) === null) === null;
 
             return match (true) {
                 $missed($alone) => 'not done: '.trim("{$this->action} {$this->tool}"),
@@ -101,7 +102,7 @@ final readonly class Expectation
             $isRight = $wanted === null ? $text === '' : Arr::first($wanted, fn (string $one) => self::isSame($one, $text)) !== null;
             // The server found it in the message itself.
             if (! $isRight && $wanted !== null && $text === '' && $key !== 'outcome') {
-                $isRight = Arr::first($wanted, fn (string $one) => self::isSame($one, $call['shown'] ?? '')) !== null;
+                $isRight = Arr::first($wanted, fn (string $one) => self::isSame($one, $call['shown'] ?? '') || (is_numeric($one) && in_array($one, explode(' ', $call['shown'] ?? ''), true))) !== null;
             }
             // "inactive" for a project that is to be stopped, or for a brand: the card says what it became.
             if (! $isRight && $wanted !== null && in_array($key, ['status', 'active'], true) && isset($call['shown'])) {
