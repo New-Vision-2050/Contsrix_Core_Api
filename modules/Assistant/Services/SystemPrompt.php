@@ -54,6 +54,9 @@ class SystemPrompt
         '/\sمش(?:اريع|روع).*\s(واقف|واقفه|موقف|موقوف|موقوفه|متوقفه)\s/u' => '«$1» للمشروع = stopped',
     ];
 
+    /** "Absent yesterday, no I mean today": a small model keeps the first. A plain "no" before a verb only denies. */
+    private const TAKES_BACK = '/(?:[،,.]\s*(?:(?:ولا|أو|او|يوه|لا)\s+)?(?:لا لا|قصدي|[أا]قصد|[أا]قولك|استن[ىي]|لا(?!\s+(?:[يتنأ]|مشكل|داعي|ب[أا]س|شك|حد)))|\s(?:قصدي|[أا]قصد))\s+(.{2,})$/u';
+
     private const LEAVE = [
         'عايز اجازة بكرة عشان فرح ⇐ request_leave {"start":"tomorrow","reason":"فرح"}',
         'اعملي طلب اجازة يوم الاثنين ⇐ request_leave {"start":"monday"}',
@@ -114,6 +117,7 @@ class SystemPrompt
             $card?->forModel(),
             $inArabic === null ? null : "الرسالة عربي بحروف إنجليزية، ومعناها «{$inArabic}»",
             $this->hint($meant),
+            preg_match(self::TAKES_BACK, $meant, $found) ? "غيّر كلامه في آخر الرسالة: المطلوب هو «{$found[1]}»، وما يخالفه قبلها ملغي فلا تستخدمه" : null,
             ...$this->meanings($meant),
         ]));
 
