@@ -43,7 +43,7 @@ class SendsWithOnePermission extends ScreenRequest
         // The save itself works, so whatever stopped a try was its permission.
         foreach ($tries as $shape => [$permission, $error]) {
             self::$tried[$shape] = true;
-            if ($permission === null ? $error === null && ! $this->isOpen($endpoint) : $error !== null) {
+            if ($permission === null ? $error === null && ! $this->needsNoPermission($endpoint) : $error !== null) {
                 self::$failures[$shape] = $error ?? 'went through';
             }
         }
@@ -90,7 +90,7 @@ class SendsWithOnePermission extends ScreenRequest
     }
 
     /** Open to whoever is signed in, or to this person for what they are to the record: ApiAccessWordsTest has those. */
-    private function isOpen(string $endpoint): bool
+    private function needsNoPermission(string $endpoint): bool
     {
         return $this->permissions($this->pattern($endpoint)) === []
             && preg_grep('/^(self|checked|names|public|own:.+|project:.+|people@.+|approver@.+)$/', $this->rule($endpoint)) !== [];

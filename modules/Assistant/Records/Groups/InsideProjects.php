@@ -170,7 +170,11 @@ class InsideProjects
                 ],
                 title: 'notification_number',
                 detail: fn (ProjectNotification $notification) => [$notification->notification_type, ...$this->nameOfProject($notification)],
-                permissions: ['edit' => [Permission::PROJECT_NOTIFICATION_UPDATE()]],
+                permissions: [
+                    'add' => [Permission::PROJECT_NOTIFICATION_CREATE(), Permission::PROJECT_MANAGEMENT_VIEW()],
+                    'edit' => [Permission::PROJECT_NOTIFICATION_UPDATE()],
+                    'delete' => [Permission::PROJECT_NOTIFICATION_DELETE(), Permission::PROJECT_MANAGEMENT_VIEW()],
+                ],
                 guard: $this->guardNotification(...), within: 'project'),
         ];
     }

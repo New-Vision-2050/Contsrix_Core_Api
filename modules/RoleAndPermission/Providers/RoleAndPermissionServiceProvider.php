@@ -64,7 +64,7 @@ class RoleAndPermissionServiceProvider extends ModuleServiceProvider
         }
 
         foreach ($this->app['router']->getRoutes()->getRoutes() as $route) {
-            if (str_starts_with($route->uri(), ApiAccessRules::PREFIX)) {
+            if ($this->app->make(ApiAccessRules::class)->covers($route)) {
                 $route->middleware(EnforceApiAccess::class);
             }
         }

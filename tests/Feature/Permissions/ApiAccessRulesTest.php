@@ -9,6 +9,7 @@ use Illuminate\Routing\Contracts\ControllerDispatcher;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Modules\Company\CompanyCore\Models\Company;
 use Modules\RoleAndPermission\Access\ApiAccess;
 use Modules\RoleAndPermission\Access\ApiAccessRules;
 use Modules\User\Models\User;
@@ -133,6 +134,19 @@ class ApiAccessRulesTest extends TestCase
         config(['api_access.enforced' => false]);
 
         $this->assertNotRefused($this->send($user, 'GET', 'companies/widget'));
+    }
+
+    public function test_the_switch_does_not_open_what_had_a_permission_before_the_rules(): void
+    {
+        $user = $this->createEmployee($this->createCompany());
+        $other = $this->createEmployee(Company::query()->findOrFail($user->company_id));
+        config(['api_access.enforced' => false]);
+
+        $this->assertRefused($this->send($user, 'GET', 'users/'.$other->id));
+        $this->assertRefused($this->send($user, 'POST', 'company-users/identity-data/'.$other->id));
+
+        $labels = array_map(app(ApiAccessRules::class)->label(...), $this->audit()->apiRoutes());
+        $this->assertSame([], array_diff(config('api_access.always_enforced'), $labels));
     }
 
     public function test_nobody_gets_through_without_signing_in(): void

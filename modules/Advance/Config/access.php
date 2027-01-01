@@ -8,6 +8,7 @@ return [
     'PATCH admin/advance-requests/{id}/reject' => 'checked',
     'POST advance-requests' => 'self',
     'GET advance-requests/my' => 'self',
+    'GET advance-requests/{id}' => ['people@advance', 'ADVANCE_REQUEST_VIEW'],
     'POST advance-requests/{id}/approve' => 'checked',
     'POST advance-requests/{id}/cancel' => 'self',
     'POST advance-requests/{id}/reject' => 'checked',

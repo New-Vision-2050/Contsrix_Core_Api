@@ -59,7 +59,7 @@ Broadcast::channel('forum.announcements.{id}', function ($user, $id) {
     return $access->canSeeForum($user, $forum) || $access->isForumManager($user, (string) $forum->id);
 }, ['guards' => ['api']]);
 
-//// Allow users to listen to their company's channel
-//Broadcast::channel('company.{companyId}', function ($user, $companyId) {
-//    return (string) $user->company_id === (string) $companyId;
-//});
+// What is shared with a company, and the requests it gets
+Broadcast::channel('company.{companyId}', function ($user, $companyId) {
+    return (string) $user->company_id === (string) $companyId;
+});

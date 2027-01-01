@@ -2,6 +2,9 @@
 
 return [
 
+    // Also send live updates on channels that need no sign-in, see App\Support\Broadcasting\LiveChannel
+    'open_copies' => (bool) env('BROADCAST_OPEN_COPIES', true),
+
     /*
     |--------------------------------------------------------------------------
     | Default Broadcaster

@@ -1,5 +1,16 @@
 <?php
 
+use Modules\Company\CompanyCore\Models\Company;
+use Modules\Company\CompanyCore\Models\CompanyLegalData;
+use Modules\Company\CompanyCore\Models\CompanyOfficialDocument;
+use Modules\CompanyUser\Models\CompanyUser;
+use Modules\User\Models\User;
+use Modules\UserInfo\EmploymentContract\Models\EmploymentContract;
+use Modules\UserInfo\JobOffer\Models\JobOffer;
+use Modules\UserInfo\ProfessionalCertificate\Models\ProfessionalCertificate;
+use Modules\UserInfo\Qualification\Models\Qualification;
+use Modules\UserInfo\UserEducationalCourse\Models\UserEducationalCourse;
+
 /**
  * Who may call an API that has no `->permission()` of its own. Full guide: docs/PERMISSIONS.md.
  *
@@ -18,17 +29,39 @@
  *   section:form.LIST       the same, of the table whose registration form the request names
  *   section:role.CREATE     of the role (employee, client, broker) that the request names, in the caller's own company
  *   section:user.VIEW       of the tables that the person in the address is in
- *   project:PROJECT_SAFETY.UPDATE      the user's role in the project, see ProjectRoleAccess
+ *   project:PROJECT_SAFETY.UPDATE      the user's role in the project that the request names, see ProjectRoleAccess. None: no
  *   project:PROJECT_SAFETY.VIEW@task   the same, in the project of a record, see AccessRecords
- *   project:PROJECT_ROLE.VIEW@project  the project that the request names; without one, no
+ *   project:PROJECT_ARCHIVE.VIEW@archive  in the project that is named and the one of the folder
+ *   project:PROJECT_ROLE.VIEW@any      in one project at least, for lists that are the same in all of them
+ *   contract:VIEW           the screens of a contract, which name it instead of a project
  *   people@task             takes part in the record: created it, is assigned to it, or approves a step of it
  *   people@any-project      is in the team of a project, whichever it is
+ *   client-company:client   the request makes the company of a new client (or broker), and the user may create clients
  *   approver@notification   is asked to approve a step of the record
- *   files                   deleting a file: a permission on the screen that its record is edited in
+ *   files                   deleting a file: the permission of the section that it is uploaded in, see `files` below
  */
 return [
-    // False lets everyone who is signed in through, as before the rules. For an emergency.
+    // False lets everyone who is signed in through, as before the rules, except on the routes below. For an emergency.
     'enforced' => (bool) env('API_ACCESS_ENFORCED', true),
+
+    // These asked for a permission of their own before they got a rule, so the switch does not open them
+    'always_enforced' => [
+        'GET advance-requests/{id}',
+        'GET companies/company-profile/company-branches',
+        'GET company-users/show-identity-data/{id?}',
+        'GET leave-requests/{id}',
+        'GET users/admin-users',
+        'GET users/{id}',
+        'DELETE projects/notifications/{id}',
+        'POST company-users/identity-data/{id?}',
+        'POST projects/notifications',
+    ],
+
+    // Programs that are about all the companies. Their permissions count in the central company only, whoever holds them
+    'central_only' => [
+        'companies.companies-list.*',
+        'permissions.program-and-packages.*',
+    ],
 
     /*
      * Lists that fill the pickers of many screens. Anyone with a permission in a program that has such a picker needs
@@ -157,5 +190,34 @@ return [
             'SUPER_ENTITY_LIST',
             'SUPER_ENTITY_VIEW',
         ],
+    ],
+
+    /*
+     * Who may delete a file, besides the person whose own paper it is: a permission to edit the section that it is uploaded
+     * in, by the model it hangs on and its media collection ("*" for the rest). A file of any other model is refused.
+     */
+    'files' => [
+        CompanyUser::class => [
+            'upload_user' => ['PROFILE_PERSONAL_INFO_UPDATE'],
+            'upload_biography' => ['PROFILE_CV_UPDATE'],
+            'file_passport' => ['PROFILE_PASSPORT_INFO_UPDATE', 'USER_PROFILE_IDENTITY_UPDATE'],
+            'file_identity' => ['USER_PROFILE_IDENTITY_UPDATE'],
+            'file_border_number' => ['PROFILE_BORDER_NUMBER_UPDATE', 'USER_PROFILE_IDENTITY_UPDATE'],
+            'file_entry_number' => ['PROFILE_RESIDENCE_INFO_UPDATE', 'USER_PROFILE_IDENTITY_UPDATE'],
+            'file_work_permit' => ['PROFILE_WORK_LICENSE_UPDATE', 'USER_PROFILE_IDENTITY_UPDATE'],
+            'file_industrial_safety' => ['USER_PROFILE_IDENTITY_UPDATE'],
+        ],
+        User::class => [
+            'upload_user' => ['PROFILE_PERSONAL_INFO_UPDATE'],
+            'upload_biography' => ['PROFILE_CV_UPDATE'],
+        ],
+        EmploymentContract::class => ['*' => ['PROFILE_CONTRACT_WORK_UPDATE']],
+        JobOffer::class => ['*' => ['PROFILE_JOB_OFFER_UPDATE']],
+        Qualification::class => ['*' => ['PROFILE_QUALIFICATION_UPDATE', 'PROFILE_QUALIFICATION_DELETE']],
+        ProfessionalCertificate::class => ['*' => ['PROFILE_CERTIFICATES_UPDATE', 'PROFILE_CERTIFICATES_DELETE']],
+        UserEducationalCourse::class => ['*' => ['PROFILE_COURSES_UPDATE', 'PROFILE_COURSES_DELETE']],
+        Company::class => ['*' => ['COMPANY_PROFILE_OFFICIAL_DATA_UPDATE', 'COMPANY_UPDATE']],
+        CompanyLegalData::class => ['*' => ['COMPANY_PROFILE_LEGAL_DATA_UPDATE', 'COMPANY_PROFILE_LEGAL_DATA_DELETE']],
+        CompanyOfficialDocument::class => ['*' => ['COMPANY_PROFILE_OFFICIAL_DOCUMENT_UPDATE', 'COMPANY_PROFILE_OFFICIAL_DOCUMENT_DELETE']],
     ],
 ];

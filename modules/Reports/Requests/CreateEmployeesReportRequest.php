@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Modules\Reports\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 use Modules\Reports\Enums\ReportEnums;
+use Modules\RoleAndPermission\Access\ApiAccess;
 
 class CreateEmployeesReportRequest extends FormRequest
 {
@@ -18,7 +21,7 @@ class CreateEmployeesReportRequest extends FormRequest
     {
         return [
             'user_ids'         => 'required|array|min:1|max:500',
-            'user_ids.*'       => 'required|string|distinct|exists:users,id',
+            'user_ids.*'       => ['required', 'string', 'distinct', 'exists:users,id', ...$this->inTheProject()],
             'branch_id'        => 'nullable|string',
             'management_id'    => 'nullable|string',
             'date_from'        => 'required|date|before_or_equal:date_to',
@@ -30,6 +33,18 @@ class CreateEmployeesReportRequest extends FormRequest
             'paper_size'       => ['nullable', 'string', 'in:' . implode(',', ReportEnums::paperSizes())],
             'print_orientation'=> ['nullable', 'string', 'in:' . implode(',', ReportEnums::printOrientations())],
         ];
+    }
+
+    /**
+     * Somebody who may make the report of a project only, makes it of the people in that project.
+     *
+     * @return list<Exists>
+     */
+    private function inTheProject(): array
+    {
+        $projectIds = ApiAccess::projectsOfAnswer();
+
+        return $projectIds === null ? [] : [Rule::exists('project_employees', 'user_id')->whereIn('project_id', $projectIds)];
     }
 
     /** @return string[] */

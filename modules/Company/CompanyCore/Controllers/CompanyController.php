@@ -65,14 +65,7 @@ class CompanyController extends Controller
             (int) $request->get('per_page', 10)
         );
 
-        if (BriefUnless::isBrief($request)) {
-            return Json::items(
-                collect($list['data'])->map(fn ($company) => ['id' => $company->id, 'name' => $company->name])->all(),
-                paginationSettings: $list['pagination'],
-            );
-        }
-
-        return Json::items(CompanyPresenter::collection($list['data']), paginationSettings: $list['pagination']);
+        return $this->companies($request, $list);
     }
 
     public function getClientCompanies(GetClientCompaniesRequest $request): JsonResponse
@@ -83,7 +76,7 @@ class CompanyController extends Controller
             $request->get('name')
         );
 
-        return Json::items(CompanyPresenter::collection($list['data']), paginationSettings: $list['pagination']);
+        return $this->companies($request, $list);
     }
 
     public function getBrokerCompanies(GetBrokerCompaniesRequest $request): JsonResponse
@@ -93,7 +86,21 @@ class CompanyController extends Controller
             (int) $request->get('per_page', 10)
         );
 
-        return Json::items(CompanyPresenter::collection($list['data']), paginationSettings: $list['pagination']);
+        return $this->companies($request, $list);
+    }
+
+    /**
+     * Names for the forms of other screens, and the whole record for the companies screen.
+     *
+     * @param  array{data: iterable<Company>, pagination: array<string, mixed>}  $list
+     */
+    private function companies(Request $request, array $list): JsonResponse
+    {
+        $companies = BriefUnless::isBrief($request)
+            ? collect($list['data'])->map(fn (Company $company) => ['id' => $company->id, 'name' => $company->name])->all()
+            : CompanyPresenter::collection($list['data']);
+
+        return Json::items($companies, paginationSettings: $list['pagination']);
     }
 
     public function show(GetCompanyRequest $request): JsonResponse

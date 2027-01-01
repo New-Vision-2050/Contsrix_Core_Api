@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\CompanyUser\Controllers;
 
+use Modules\RoleAndPermission\Middleware\BriefUnless;
 use BasePackage\Shared\Presenters\Json;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
@@ -30,6 +31,9 @@ use Ramsey\Uuid\Uuid;
 
 class EmployeeController extends Controller
 {
+    /** What the forms of other screens get, see BriefUnless. */
+    private const BRIEF = ['id', 'name', 'job_title', 'status', 'branch', 'type_privilege'];
+
     use PreDeclareComapnyAndBranchDependOnReqeuest;
     public function __construct(
         private EmployeeCRUDService $employeeCRUDService,
@@ -46,7 +50,10 @@ class EmployeeController extends Controller
         );
 
 
-        return Json::items(EmployeePresenter::collection($list['data'],CompanyUserRole::EMPLOYEE->value),paginationSettings: $list['pagination']);
+        return Json::items(array_map(
+            fn (array $one) => BriefUnless::of($request, $one, self::BRIEF),
+            EmployeePresenter::collection($list['data'], CompanyUserRole::EMPLOYEE->value),
+        ), paginationSettings: $list['pagination']);
     }
 
 

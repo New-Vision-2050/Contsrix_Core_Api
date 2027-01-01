@@ -7,6 +7,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Spatie\Permission\Exceptions\UnauthorizedException;
 use Spatie\Permission\PermissionRegistrar;
 use Spatie\Permission\Middleware\PermissionMiddleware as SpatiePermissionMiddleware;
+use Modules\RoleAndPermission\Access\HeldPermissions;
 use Modules\RoleAndPermission\Access\SeesWhatItChanges;
 use Modules\RoleAndPermission\Models\Permission;
 use Modules\Subscription\Package\Models\CompanyPermissionLimit;
@@ -65,7 +66,11 @@ class PermissionMiddleware extends SpatiePermissionMiddleware
         // Check if user has any of the permissions (OR logic)
 
         if (!$isSuperAdmin) {
-            $wanted = array_flip(SeesWhatItChanges::names($permissions));
+            $outside = HeldPermissions::namesOutsideCentral($user);
+            $wanted = array_flip(array_filter(
+                SeesWhatItChanges::names($permissions),
+                fn (string $name) => ! $outside($name),
+            ));
             $activePermissions = app(PermissionRegistrar::class)->getPermissions()
                 ->filter(fn (Permission $one) => $one->status && isset($wanted[$one->name]))
                 ->pluck('name')

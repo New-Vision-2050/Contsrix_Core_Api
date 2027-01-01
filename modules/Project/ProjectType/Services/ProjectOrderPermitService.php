@@ -17,6 +17,7 @@ use Modules\Project\ProjectType\Models\OrderPermitDepartment;
 use Modules\Project\ProjectType\Models\ProjectOrderPermitNoteLog;
 use Modules\Project\ProjectType\Models\OrderPermit;
 use Modules\Project\ProjectType\Models\ProjectOrderPermitUds;
+use Modules\RoleAndPermission\Access\ApiAccess;
 
 class ProjectOrderPermitService
 {
@@ -646,7 +647,7 @@ class ProjectOrderPermitService
 
     public function listAll(array $filters = []): Collection
     {
-        $projectIds = ProjectManagement::query()->pluck('id');
+        $projectIds = ApiAccess::limit(ProjectManagement::query(), 'id')->pluck('id');
 
         return ProjectOrderPermit::query()
             ->whereIn('project_id', $projectIds)

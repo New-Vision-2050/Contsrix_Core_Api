@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\User\Controllers;
 
+use Modules\RoleAndPermission\Middleware\BriefUnless;
 use BasePackage\Shared\Presenters\Json;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
@@ -78,7 +79,12 @@ class UserController extends Controller
             (int)$request->get('per_page', 10000)
         );
 
-        return Json::items(UserPresenter::collection($list['data']),paginationSettings: $list['pagination']);
+        return Json::items(array_map(
+            fn (array $one) => BriefUnless::of($request, $one, [
+                'id', 'name', 'job_title_id', 'management_hierarchy_id', 'branch_id', 'branches', 'user_types', 'status', 'is_central_company',
+            ]),
+            UserPresenter::collection($list['data']),
+        ), paginationSettings: $list['pagination']);
     }
     public function names(GetUserListRequest $request): JsonResponse
     {

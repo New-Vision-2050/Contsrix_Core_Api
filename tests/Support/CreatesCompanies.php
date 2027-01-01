@@ -74,6 +74,15 @@ trait CreatesCompanies
         return $company;
     }
 
+    /** The company that runs the system. Some permissions count only there. */
+    protected function createCentralCompany(): Company
+    {
+        $company = $this->createCompany();
+        DB::table('companies')->where('id', $company->id)->update(['is_central_company' => 1]);
+
+        return $company->refresh();
+    }
+
     protected function createEmployee(Company $company): User
     {
         tenancy()->initialize($company);

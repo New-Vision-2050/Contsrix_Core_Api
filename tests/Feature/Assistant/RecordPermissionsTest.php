@@ -69,8 +69,9 @@ class RecordPermissionsTest extends TestCase
                 $this->assertFalse($mayWith([]), "{$action} {$type} with none");
                 foreach ($needed as $group) {
                     // Whoever may change a thing may see it, so for seeing it the whole feature is taken away.
-                    $without = Str::endsWith($group[0], ['.list', '.view']) ? array_filter(Permission::all(), fn (string $name) => ! Str::startsWith($name, array_map(fn (string $one) => Str::beforeLast($one, '.').'.', $group)))
-                        : array_diff(Permission::all(), $group);
+                    $taken = fn (string $name): bool => collect($group)->contains(fn (string $one) => Str::endsWith($one, ['.list', '.view'])
+                        ? Str::startsWith($name, Str::beforeLast($one, '.').'.') : $name === $one);
+                    $without = array_filter(Permission::all(), fn (string $name) => ! $taken($name));
                     $this->assertFalse($mayWith($without), "{$action} {$type} with all but {$group[0]}");
                 }
                 $checked++;

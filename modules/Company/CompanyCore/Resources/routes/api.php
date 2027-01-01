@@ -19,22 +19,14 @@ Route::middleware(['auth:api', InitializeTenancyByRequestData::class])->group(fu
     Route::get('/', [CompanyController::class, 'index'])->name('companies.index')
         ->permission(Permission::COMPANY_LIST(), Permission::USER_LIST(), Permission::USER_CREATE())
         ->middleware(BriefUnless::holds(Permission::COMPANY_LIST()));
-    Route::get('/clients', [CompanyController::class, 'getClientCompanies'])->name('companies.clients')->permission(
-        Permission::COMPANY_LIST(),
-        Permission::PROJECT_MANAGEMENT_LIST(),
-        Permission::PROJECT_MANAGEMENT_VIEW(),
-        Permission::PROJECT_MANAGEMENT_CREATE(),
-        Permission::PROJECT_MANAGEMENT_UPDATE(),
-        Permission::CLIENT_REQUEST_LIST(),
-        Permission::CLIENT_REQUEST_VIEW(),
-        Permission::CLIENT_REQUEST_CREATE(),
-        Permission::CLIENT_REQUEST_UPDATE(),
-    );
-    Route::get('/brokers', [CompanyController::class, 'getBrokerCompanies'])->name('companies.brokers')->permission(Permission::COMPANY_LIST(), Permission::CLIENT_REQUEST_LIST(), Permission::CLIENT_REQUEST_VIEW(), Permission::CLIENT_REQUEST_CREATE(), Permission::CLIENT_REQUEST_UPDATE());
+    Route::get('/clients', [CompanyController::class, 'getClientCompanies'])->name('companies.clients')
+        ->middleware(BriefUnless::holds(Permission::COMPANY_LIST()));
+    Route::get('/brokers', [CompanyController::class, 'getBrokerCompanies'])->name('companies.brokers')
+        ->middleware(BriefUnless::holds(Permission::COMPANY_LIST()));
     Route::get('/current-auth-company', [CompanyController::class, 'getCurrentCompanyLoggedIn'])->name('companies.current-auth-company');
     Route::post('/export', [CompanyController::class, 'export'])->name('companies.export')->permission(Permission::COMPANY_EXPORT());
     Route::get('/widget', [CompanyController::class, 'widget']);
-    Route::post('/', [CompanyController::class, 'store'])->name('companies.store'); // TODO ->permission(Permission::COMPANY_CREATE(),Permission::CLIENT_CREATE());
+    Route::post('/', [CompanyController::class, 'store'])->name('companies.store');
     Route::post('/validated', [CompanyController::class, 'validated']);
     Route::post('/test', [CompanyController::class, 'test']);
 
