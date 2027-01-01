@@ -18,7 +18,7 @@ Route::middleware(['auth:api',\Stancl\Tenancy\Middleware\InitializeTenancyByRequ
 
     // Bulk operations
     Route::patch('/bulk-status', [OrderController::class, 'bulkUpdateStatus'])
-        ->permission(Permission::ECOMMERCE_ORDER_UPDATE_STATUS());
+        ->permission(Permission::ECOMMERCE_ORDER_UPDATE_STATUS(), Permission::ECOMMERCE_ORDER_UPDATE());
 
     Route::get('/{id}', [OrderController::class, 'show'])
         ->permission(Permission::ECOMMERCE_ORDER_VIEW(), Permission::ECOMMERCE_ORDER_UPDATE());
@@ -29,7 +29,7 @@ Route::middleware(['auth:api',\Stancl\Tenancy\Middleware\InitializeTenancyByRequ
     
     // Status management routes
     Route::patch('/{id}/status', [OrderController::class, 'updateStatus'])
-        ->permission(Permission::ECOMMERCE_ORDER_UPDATE_STATUS());
+        ->permission(Permission::ECOMMERCE_ORDER_UPDATE_STATUS(), Permission::ECOMMERCE_ORDER_UPDATE());
     Route::get('/{id}/status-history', [OrderController::class, 'getStatusHistory'])
         ->permission(Permission::ECOMMERCE_ORDER_VIEW());
     Route::get('/{id}/available-statuses', [OrderController::class, 'getAvailableStatuses'])

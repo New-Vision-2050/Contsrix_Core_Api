@@ -60,6 +60,14 @@ class ListedPermissionsOnRealRoutesTest extends TestCase
             'store: edit a product' => ['GET', 'ecommerce/dashboard/products/1', 'ECOMMERCE_PRODUCT_UPDATE'],
             'store: edit a warehouse' => ['GET', 'ecommerce/warehouses/1', 'ECOMMERCE_WAREHOUSE_UPDATE'],
             'client requests: price offers screen' => ['GET', 'client-requests', 'PRICE_OFFER_LIST'],
+            'store: change the status of orders' => ['PATCH', 'ecommerce/dashboard/orders/bulk-status', 'ECOMMERCE_ORDER_UPDATE'],
+            'company profile: make a branch the main one' => ['POST', 'management_hierarchies/make-branch-main/1', 'COMPANY_PROFILE_BRANCH_UPDATE'],
+            'reports: pick a template for a new report' => ['GET', 'reports/templates', 'REPORT_CREATE'],
+            'reports: download a report from its page' => ['GET', 'reports/1/download', 'REPORT_VIEW'],
+            'roles: switch a role on or off' => ['PATCH', 'role_and_permissions/roles/1/status', 'ROLE_ACTIVATE'],
+            'permissions: switch a permission on or off' => ['PATCH', 'role_and_permissions/permissions/1/status', 'PERMISSION_ACTIVATE'],
+            'notifications: site status types' => ['GET', 'projects/notifications/site-status-types', 'PROJECT_NOTIFICATION_SITE_STATUS_TYPE_LIST'],
+            'notifications: add a site status type' => ['POST', 'projects/notifications/site-status-types', 'PROJECT_NOTIFICATION_SITE_STATUS_TYPE_CREATE'],
         ];
     }
 
@@ -79,6 +87,8 @@ class ListedPermissionsOnRealRoutesTest extends TestCase
             'profile: contact data with an address section permission' => ['GET', 'company-users/show-contact-information', 'PROFILE_ADDRESS_INFO_VIEW'],
             'profile: identity documents with a residence section permission' => ['GET', 'company-users/show-identity-data', 'PROFILE_RESIDENCE_INFO_VIEW'],
             'profile: update contact data with an address section permission' => ['PUT', 'company-users/contact-info', 'PROFILE_ADDRESS_INFO_UPDATE'],
+            'notifications: add a site status type with its list permission' => ['POST', 'projects/notifications/site-status-types', 'PROJECT_NOTIFICATION_SITE_STATUS_TYPE_LIST'],
+            'roles: edit a role with the permission to switch it' => ['PUT', 'role_and_permissions/roles/1', 'ROLE_ACTIVATE'],
             'profile: update identity data with a passport section permission' => ['POST', 'company-users/identity-data', 'PROFILE_PASSPORT_INFO_UPDATE'],
         ];
     }

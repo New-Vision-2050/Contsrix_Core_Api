@@ -18,7 +18,7 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
     // Report Templates ("save these settings as a template")
     // ----------------------------------------------------------------------
     Route::get('/templates', [ReportTemplateController::class, 'list'])
-        ->permission(Permission::REPORT_TEMPLATE_LIST());
+        ->permission(Permission::REPORT_TEMPLATE_LIST(), Permission::REPORT_CREATE());
     Route::get('/templates/{id}', [ReportTemplateController::class, 'show'])
         ->permission(Permission::REPORT_TEMPLATE_VIEW());
     Route::post('/templates', [ReportTemplateController::class, 'store'])
@@ -45,10 +45,10 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
     Route::get('/{id}', [ReportController::class, 'show'])
         ->permission(Permission::REPORT_VIEW());
     Route::get('/{id}/download', [ReportController::class, 'download'])
-        ->permission(Permission::REPORT_DOWNLOAD())
+        ->permission(Permission::REPORT_DOWNLOAD(), Permission::REPORT_VIEW())
         ->name('reports.download');
     Route::post('/{id}/regenerate', [ReportController::class, 'regenerate'])
-        ->permission(Permission::REPORT_REGENERATE());
+        ->permission(Permission::REPORT_REGENERATE(), Permission::REPORT_CREATE());
     Route::delete('/{id}', [ReportController::class, 'delete'])
         ->permission(Permission::REPORT_DELETE());
 });

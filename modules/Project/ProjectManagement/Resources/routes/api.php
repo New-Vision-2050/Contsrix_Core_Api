@@ -280,26 +280,26 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
         // Site status types (dynamic schema for maintenance & emergency)
         Route::prefix('site-status-types')->group(function () {
             Route::get('/', [ProjectNotificationSiteStatusTypeController::class, 'index'])
-                ->permission(Permission::PROJECT_NOTIFICATION_LIST());
+                ->permission(Permission::PROJECT_NOTIFICATION_LIST(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_LIST());
             Route::get('/with-keys', [ProjectNotificationSiteStatusTypeController::class, 'indexWithKeys'])
-                ->permission(Permission::PROJECT_NOTIFICATION_LIST());
+                ->permission(Permission::PROJECT_NOTIFICATION_LIST(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_LIST());
             Route::post('/', [ProjectNotificationSiteStatusTypeController::class, 'store'])
-                ->permission(Permission::PROJECT_NOTIFICATION_CREATE());
+                ->permission(Permission::PROJECT_NOTIFICATION_CREATE(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_CREATE());
             Route::get('/{id}', [ProjectNotificationSiteStatusTypeController::class, 'show'])
-                ->permission(Permission::PROJECT_NOTIFICATION_VIEW());
+                ->permission(Permission::PROJECT_NOTIFICATION_VIEW(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_VIEW());
             Route::put('/{id}', [ProjectNotificationSiteStatusTypeController::class, 'update'])
-                ->permission(Permission::PROJECT_NOTIFICATION_UPDATE());
+                ->permission(Permission::PROJECT_NOTIFICATION_UPDATE(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_UPDATE());
             Route::delete('/{id}', [ProjectNotificationSiteStatusTypeController::class, 'destroy'])
-                ->permission(Permission::PROJECT_NOTIFICATION_DELETE());
+                ->permission(Permission::PROJECT_NOTIFICATION_DELETE(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_DELETE());
 
             Route::get('/{id}/keys', [ProjectNotificationSiteStatusTypeController::class, 'keys'])
-                ->permission(Permission::PROJECT_NOTIFICATION_LIST());
+                ->permission(Permission::PROJECT_NOTIFICATION_LIST(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_LIST());
             Route::post('/{id}/keys', [ProjectNotificationSiteStatusTypeController::class, 'storeKey'])
-                ->permission(Permission::PROJECT_NOTIFICATION_CREATE());
+                ->permission(Permission::PROJECT_NOTIFICATION_CREATE(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_CREATE());
             Route::put('/{id}/keys/{key_id}', [ProjectNotificationSiteStatusTypeController::class, 'updateKey'])
-                ->permission(Permission::PROJECT_NOTIFICATION_UPDATE());
+                ->permission(Permission::PROJECT_NOTIFICATION_UPDATE(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_UPDATE());
             Route::delete('/{id}/keys/{key_id}', [ProjectNotificationSiteStatusTypeController::class, 'destroyKey'])
-                ->permission(Permission::PROJECT_NOTIFICATION_DELETE());
+                ->permission(Permission::PROJECT_NOTIFICATION_DELETE(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_DELETE());
         });
         Route::get('/charts', [ProjectNotificationController::class, 'charts'])
             ;
@@ -380,7 +380,7 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
     });
 
     Route::post('/{id}/stamp', [ProjectManagementController::class, 'storeStamp'])
-        ->permission(Permission::PROJECT_MANAGEMENT_CREATE());
+        ->permission(Permission::PROJECT_MANAGEMENT_CREATE(), Permission::PROJECT_MANAGEMENT_UPDATE());
     Route::get('/{id}/stamp', [ProjectManagementController::class, 'showStamp'])
         ->permission(Permission::PROJECT_MANAGEMENT_VIEW());
     Route::get('/{id}', [ProjectManagementController::class, 'show'])

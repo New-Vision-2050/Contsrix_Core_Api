@@ -77,6 +77,9 @@ return [
         'PROJECT_NOTIFICATION_CREATE' => 'project-management.project-management*notifications.create',
         'PROJECT_NOTIFICATION_UPDATE' => 'project-management.project-management*notifications.update',
         'PROJECT_NOTIFICATION_DELETE' => 'project-management.project-management*notifications.delete',
+        'PROJECT_NOTIFICATION_EXPORT' => 'project-management.project-management*notifications.export',
+        'PROJECT_NOTIFICATION_APPROVE' => 'project-management.project-management*notifications.approve',
+        'PROJECT_NOTIFICATION_REJECT' => 'project-management.project-management*notifications.reject',
 
         // Project Notification Site Status Types Permissions
         // ============================================================
@@ -85,5 +88,28 @@ return [
         'PROJECT_NOTIFICATION_SITE_STATUS_TYPE_CREATE' => 'project-management.project-management*site-status-type.create',
         'PROJECT_NOTIFICATION_SITE_STATUS_TYPE_UPDATE' => 'project-management.project-management*site-status-type.update',
         'PROJECT_NOTIFICATION_SITE_STATUS_TYPE_DELETE' => 'project-management.project-management*site-status-type.delete',
+
+        // Contractors
+        'PROJECT_CONTRACTOR_VIEW' => 'project-management.project-management*contractor.view',
+        'PROJECT_CONTRACTOR_LIST' => 'project-management.project-management*contractor.list',
+        'PROJECT_CONTRACTOR_CREATE' => 'project-management.project-management*contractor.create',
+        'PROJECT_CONTRACTOR_UPDATE' => 'project-management.project-management*contractor.update',
+        'PROJECT_CONTRACTOR_DELETE' => 'project-management.project-management*contractor.delete',
+
+        // Work orders
+        'PROJECT_WORK_ORDER_VIEW' => 'project-management.project-management*work-order.view',
+        'PROJECT_WORK_ORDER_LIST' => 'project-management.project-management*work-order.list',
+        'PROJECT_WORK_ORDER_CREATE' => 'project-management.project-management*work-order.create',
+        'PROJECT_WORK_ORDER_UPDATE' => 'project-management.project-management*work-order.update',
+        'PROJECT_WORK_ORDER_DELETE' => 'project-management.project-management*work-order.delete',
+        'PROJECT_WORK_ORDER_EXPORT' => 'project-management.project-management*work-order.export',
+
+        // Safety
+        'PROJECT_SAFETY_VIEW' => 'project-management.project-management*safety.view',
+        'PROJECT_SAFETY_LIST' => 'project-management.project-management*safety.list',
+        'PROJECT_SAFETY_CREATE' => 'project-management.project-management*safety.create',
+        'PROJECT_SAFETY_UPDATE' => 'project-management.project-management*safety.update',
+        'PROJECT_SAFETY_DELETE' => 'project-management.project-management*safety.delete',
+        'PROJECT_SAFETY_EXPORT' => 'project-management.project-management*safety.export',
     ]
 ];

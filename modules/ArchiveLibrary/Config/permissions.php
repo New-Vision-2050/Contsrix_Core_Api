@@ -15,11 +15,11 @@ return [
         'FILE_DELETE' => 'archive-library.archive-library*file.delete',
         'FILE_EXPORT' => 'archive-library.archive-library*file.export',
         'FILE_ACTIVATE' => 'archive-library.archive-library*file.activate',
+        'FILE_SHARE' => 'archive-library.archive-library*file.share',
 
         // File Operations
 //        'FILE_COPY' => 'archive-library.file.copy',
 //        'FILE_CUT' => 'archive-library.file.cut',
-//        'FILE_SHARE' => 'archive-library.file.share',
 //        'FILE_CHANGE_STATUS' => 'archive-library.file.change-status',
 
         // ============================================================

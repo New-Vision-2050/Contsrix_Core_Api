@@ -14,7 +14,7 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::get('permissions/{id}', [PermissionController::class, 'show'])->permission(Permission::PERMISSION_VIEW());
     Route::put('permissions/{id}', [PermissionController::class, 'update'])->permission(Permission::PERMISSION_UPDATE());
     Route::delete('permissions/{id}', [PermissionController::class, 'delete'])->permission(Permission::PERMISSION_DELETE());
-    Route::patch('permissions/{id}/status', [PermissionController::class, 'setStatus'])->permission(Permission::PERMISSION_UPDATE());
+    Route::patch('permissions/{id}/status', [PermissionController::class, 'setStatus'])->permission(Permission::PERMISSION_UPDATE(), Permission::PERMISSION_ACTIVATE());
 
     // Permission Hierarchy Routes
     Route::group(['prefix' => 'permissions/hierarchy'], function () {
@@ -31,6 +31,6 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
         Route::post('/{id}/assign-permissions', [RoleController::class, 'assignPermissionToRole']);
         Route::put('/{id}', [RoleController::class, 'update'])->permission(Permission::ROLE_UPDATE());
         Route::delete('/{id}', [RoleController::class, 'delete'])->permission(Permission::ROLE_DELETE());
-        Route::patch('/{id}/status', [RoleController::class, 'setStatus'])->permission(Permission::ROLE_UPDATE());
+        Route::patch('/{id}/status', [RoleController::class, 'setStatus'])->permission(Permission::ROLE_UPDATE(), Permission::ROLE_ACTIVATE());
     });
 });

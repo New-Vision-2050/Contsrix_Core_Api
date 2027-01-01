@@ -76,7 +76,7 @@ class PermissionHierarchyService
             // Create program structure from permission name
             $programData = [
                 'id' => $programSlug,
-                'name' => $this->getTranslatedName($programSlug),
+                'name' => (new PermissionLabel($programSlug))->program(),
                 'slug' => $programSlug,
                 'is_active' => 1,
                 'sub_entities' => [],
@@ -87,7 +87,7 @@ class PermissionHierarchyService
                 // Create sub-entity structure from permission name
                 $subEntityData = [
                     'id' => $subEntitySlug,
-                    'name' => $this->getTranslatedName($subEntitySlug),
+                    'name' => (new PermissionLabel("{$programSlug}.{$subEntitySlug}"))->subProgram(),
                     'slug' => $subEntitySlug,
                     'main_program_id' => $programSlug,
                     'super_entity' => $programSlug,
@@ -147,46 +147,6 @@ class PermissionHierarchyService
     }
 
     /**
-     * Get translated name using Laravel translation system
-     *
-     * @param string $name
-     * @return string
-     */
-    private function getTranslatedName(string $name): string
-    {
-        $translatedName = '';
-        $nameParts = explode('.', $name);
-
-        if (count($nameParts) >= 2) {
-            // Skip the first part (module name) and translate the rest
-            for ($i = count($nameParts) - 1; $i >= 1; $i--) {
-                if ($i == 1 && str_contains($nameParts[$i], "*")) {
-                    $resources = explode('*', $nameParts[$i]);
-                    $translatedName .= $resources[0];
-                    continue;
-                }
-                $translatedName .= ($translatedName ? ' ' : '') . __('names.' . $nameParts[$i]);
-            }
-        } elseif (count($nameParts) == 1) {
-            $translatedName = __('names.' . $name);
-
-            if (str_contains($name, "*")) {
-                $translatedName =explode("*",$nameParts[0])[0];
-
-            }
-        } else {
-            $translatedName = __('names.' . $name);
-
-            if (str_contains($name, "*")) {
-                $resources = explode('*', $name);
-                $translatedName = $resources[0];
-            }
-        }
-
-        return $translatedName;
-    }
-
-    /**
      * Get permissions with detailed action information
      *
      * @return array
@@ -206,7 +166,7 @@ class PermissionHierarchyService
 
             $programData = [
                 'id' => $programSlug,
-                'name' => $this->getTranslatedName($programSlug),
+                'name' => (new PermissionLabel($programSlug))->program(),
                 'slug' => $programSlug,
                 'is_active' => 1,
                 'sub_entities' => [],
@@ -216,7 +176,7 @@ class PermissionHierarchyService
             foreach ($subEntityGroups as $subEntitySlug => $actions) {
                 $subEntityData = [
                     'id' => $subEntitySlug,
-                    'name' => $this->getTranslatedName($subEntitySlug),
+                    'name' => (new PermissionLabel("{$programSlug}.{$subEntitySlug}"))->subProgram(),
                     'slug' => $subEntitySlug,
                     'main_program_id' => $programSlug,
                     'super_entity' => $programSlug,
