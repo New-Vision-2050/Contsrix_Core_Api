@@ -111,7 +111,7 @@
 * احذف خدمة تصميم داخلي من الموقع => delete website_service: of=تصميم داخلي; outcome=proposed
 * غير وصف خدمة تصميم داخلي الى تصميم كامل للمنازل => edit website_service: of=تصميم داخلي; description=تصميم كامل للمنازل; outcome=proposed
 - اعمل منتدى اسمه أخبار الشركة => add forum: name=أخبار الشركة
-- امسح منتدى ملتقى الموظفين => delete forum: of=ملتقى الموظفين; outcome=proposed
+- امسح منتدى ملتقى الموظفين => delete forum: of=ملتقى الموظفين; outcome=asked
 - انشر اعلان في ملتقى الموظفين عنوانه اجتماع الأحد ونصه الاجتماع الساعة 10 => add forum_announcement: title=اجتماع الأحد; body=الاجتماع الساعة 10; forum=ملتقى الموظفين; outcome=proposed
 * اعمل جروب في ملتقى الموظفين اسمه الرياضة => add forum_group: name=الرياضة; forum=ملتقى الموظفين
 * ضيف رابط تويتر للموقع https://x.com/example => add website_social_link: link=https://x.com/example

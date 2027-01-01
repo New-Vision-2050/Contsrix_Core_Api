@@ -68,7 +68,8 @@ class ActionService
     }
 
     /**
-     * Small models add a record again when the user goes on talking about the one they have just added.
+     * Small models add a record again when the user goes on talking about the one they have just added,
+     * and edit one that is still on its card.
      *
      * @param  array<string, mixed>  $arguments  validated
      * @return array<string, mixed>
@@ -80,9 +81,15 @@ class ActionService
         }
         $last = Action::query()->where('conversation_id', $turn->conversation_id)->latest()->first();
 
-        return $tool instanceof ChangeRecordTool && $last?->tool === $tool->name() && $last->status === ActionStatus::DONE
-            ? $tool->goingOn($arguments, $last->arguments)
-            : $arguments;
+        if (! $tool instanceof ChangeRecordTool || $last?->tool !== $tool->name()) {
+            return $arguments;
+        }
+
+        return match ($last->status) {
+            ActionStatus::DONE => $tool->goingOn($arguments, $last->arguments),
+            ActionStatus::PENDING => $tool->correcting($arguments, $last->arguments),
+            default => $arguments,
+        };
     }
 
     public function confirm(User $user, string $id): Action

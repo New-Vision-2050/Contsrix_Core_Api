@@ -252,6 +252,8 @@ class RecordForm
 
     private function choice(Field $field, string $text): ?string
     {
+        // "publishing": true
+        $text = $text === '1' && in_array('published', $field->options, true) ? 'published' : $text;
         foreach ($field->options as $value => $label) {
             $names = [(string) $value, $label, ...array_map(fn (string $locale) => __("assistant_records.option.{$label}", locale: $locale), ['ar', 'en'])];
             if (in_array(Words::plain($text), array_map(Words::plain(...), $names), true)) {

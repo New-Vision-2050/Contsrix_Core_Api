@@ -93,18 +93,41 @@ class ChangeRecordTool implements WriteTool
     {
         $values = $arguments['values'] ?? [];
         $added = $done['values'] ?? [];
-        $nameIn = fn (array $values) => (string) ($values['name'] ?? $values['title'] ?? $values['number']
-            ?? trim(($values['first_name'] ?? '').' '.($values['last_name'] ?? '')));
         $same = fn (mixed $one, mixed $other) => json_encode($one) === json_encode($other);
         $within = $this->record($arguments)->within ?? '';
         $changes = array_filter($values, fn (mixed $value, string $field) => ! $same($value, $added[$field] ?? null), ARRAY_FILTER_USE_BOTH);
 
         if ($arguments['action'] !== 'add' || $done['action'] !== 'add' || $arguments['type'] !== $done['type'] || $changes === []
-            || $nameIn($values) === '' || $nameIn($values) !== $nameIn($added) || ! $same($values[$within] ?? null, $added[$within] ?? null)) {
+            || $this->nameIn($values) === '' || $this->nameIn($values) !== $this->nameIn($added) || ! $same($values[$within] ?? null, $added[$within] ?? null)) {
             return $arguments;
         }
 
-        return ['action' => 'edit', 'type' => $arguments['type'], 'name' => $nameIn($values), 'values' => $changes + Arr::only($values, $within)];
+        return ['action' => 'edit', 'type' => $arguments['type'], 'name' => $this->nameIn($values), 'values' => $changes + Arr::only($values, $within)];
+    }
+
+    /**
+     * "No, call it ..." before the button was pressed: there is no such record yet, so the card changes.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @param  array<string, mixed>  $open  of the card nobody has pressed
+     * @return array<string, mixed>
+     */
+    public function correcting(array $arguments, array $open): array
+    {
+        $name = Words::plain($arguments['name'] ?? null);
+        $isSame = $name === '' || $name === Words::plain($this->nameIn($open['values'] ?? []));
+        if ($arguments['action'] !== 'edit' || $open['action'] !== 'add' || $arguments['type'] !== $open['type'] || ! $isSame) {
+            return $arguments;
+        }
+
+        return [...$open, 'values' => [...$open['values'], ...$arguments['values'] ?? []]];
+    }
+
+    /** @param  array<string, mixed>  $values */
+    private function nameIn(array $values): string
+    {
+        return (string) ($values['name'] ?? $values['title'] ?? $values['number']
+            ?? trim(($values['first_name'] ?? '').' '.($values['last_name'] ?? '')));
     }
 
     public function title(array $arguments): string

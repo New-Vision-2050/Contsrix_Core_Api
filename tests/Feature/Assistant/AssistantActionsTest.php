@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Modules\Assistant\Support\Picker;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\Company\CompanyCore\Models\Domain;
 use Modules\JobTitle\Models\JobTitle;
@@ -263,6 +264,41 @@ class AssistantActionsTest extends TestCase
         $this->assertSame([0], DB::table('leave_types')->where(['company_id' => $this->company->id, 'name' => 'إجازة زواج'])->pluck('is_payed')->all());
 
         $this->assertStringContainsString('إضافة', $add(['name' => 'إجازة حج', 'paid' => true])->json('card.title'));
+    }
+
+    public function test_correcting_a_record_that_is_still_on_its_card_changes_the_card(): void
+    {
+        $this->grant($this->actor, Permission::LEAVE_TYPE_CREATE());
+        $conversation = null;
+        $change = function (array $arguments) use (&$conversation): TestResponse {
+            $turn = $this->dashboard()->postJson('/api/v1/assistant/messages', ['text' => 'كمل', 'conversation_id' => $conversation])->assertOk()->json('payload');
+            $conversation = $turn['conversation_id'];
+            $response = $this->tool($turn['stream_token'], 'change_record', ['type' => 'leave_type', ...$arguments])->assertOk();
+            $this->finish($turn['stream_token']);
+
+            return $response;
+        };
+        $change(['action' => 'add', 'values' => ['name' => 'إجازة زواج', 'paid' => true]])->assertJsonStructure(['card' => ['id']]);
+
+        // Another name is another record, which needs the permission to edit.
+        $change(['action' => 'edit', 'name' => 'إجازة حج', 'values' => ['paid' => false]])->assertJsonPath('error', 'not_allowed');
+
+        $card = $change(['action' => 'edit', 'name' => 'اجازة زواج', 'values' => ['name' => 'إجازة عرس']])->json('card');
+        $this->assertStringContainsString('إضافة', $card['title']);
+        $this->confirm($card['id'])->assertJsonPath('payload.status', 'done');
+        $this->assertSame(['إجازة عرس' => 1], DB::table('leave_types')->where('company_id', $this->company->id)->where('name', 'like', '%إجازة%')->pluck('is_payed', 'name')->all());
+    }
+
+    public function test_the_word_for_what_it_is_may_come_before_the_name(): void
+    {
+        $names = collect([1 => 'خصم الصيف', 2 => 'خصم الشتاء', 3 => 'كوبون العيد']);
+        $pick = function (string $wanted) use ($names) {
+            $needs = [];
+
+            return Picker::pick($names, $wanted, 'كوبون', $needs);
+        };
+
+        $this->assertSame([1, 1, 3, null, null], array_map($pick, ['كوبون خصم الصيف', 'الكوبون الصيف', 'كوبون العيد', 'عرض خصم الصيف', 'كوبون خصم']));
     }
 
     public function test_the_other_one_is_the_one_that_is_left_of_those_in_the_chat(): void

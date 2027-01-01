@@ -8,6 +8,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Modules\Assistant\Profiles\Values;
+use Modules\Assistant\Support\Day;
 
 /**
  * What one message of a written chat has to lead to:
@@ -94,6 +95,9 @@ final readonly class Expectation
     {
         if ($wanted === '!') {
             return $given === '';
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $wanted)) {
+            return Day::resolve(Values::flat($given)) === $wanted;
         }
         if (preg_match('/^0?5\d{8}$/', $wanted)) {
             return substr(preg_replace('/\D/', '', Values::tidy($given)), -9) === substr($wanted, -9);

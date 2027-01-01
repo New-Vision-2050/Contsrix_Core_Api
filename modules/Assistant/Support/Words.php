@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Support;
 
+use Illuminate\Support\Str;
+
 /** Names as the model writes them. */
 final class Words
 {
@@ -25,6 +27,15 @@ final class Words
         $text = strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي', 'ـ' => '']);
 
         return strtr($text, array_combine(mb_str_split('٠١٢٣٤٥٦٧٨٩'), range(0, 9)));
+    }
+
+    /** "كوبون خصم الصيف" without the word for what it is. Null when it doesn't start with that. */
+    public static function withoutKind(?string $name, string $kind): ?string
+    {
+        [$first, $rest] = [...preg_split('/\s+/u', trim((string) $name), 2), ''];
+        $bare = fn (string $word) => preg_replace('/^ال/u', '', self::plain($word));
+
+        return $rest !== '' && $bare($first) === $bare(Str::before($kind, ' ')) ? $rest : null;
     }
 
     /** The language to answer in: the one of the question. */
