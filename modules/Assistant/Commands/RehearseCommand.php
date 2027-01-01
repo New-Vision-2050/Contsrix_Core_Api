@@ -1,0 +1,175 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Assistant\Commands;
+
+use Illuminate\Console\Command;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Routing\Middleware\ThrottleRequestsWithRedis;
+use Illuminate\Support\Facades\Cache;
+use Modules\Assistant\Models\Turn;
+use Modules\Assistant\Records\Groups\Forums;
+use Modules\Assistant\Records\Groups\HumanResources;
+use Modules\Assistant\Records\Groups\People;
+use Modules\Assistant\Records\Groups\Projects;
+use Modules\Assistant\Records\Groups\Store;
+use Modules\Assistant\Records\Groups\Website;
+use Modules\Assistant\Records\Record;
+use Modules\Assistant\Services\RecordCatalog;
+use Modules\Assistant\Services\Rehearsal;
+use Modules\Assistant\Services\RehearsalCompany;
+use Symfony\Component\Finder\Finder;
+use Throwable;
+
+/**
+ * Tries every add, edit and delete of the assistant in a company of made-up data, then talks to the
+ * model there. Its output goes to the deploy log, which is public: it prints only what it made up.
+ */
+class RehearseCommand extends Command
+{
+    protected $signature = 'assistant:rehearse
+        {--domain=core-dev.constrix-nv.com : the dashboard that the test company belongs to}
+        {--service=http://127.0.0.1/assistant-stream : where the model answers}
+        {--only= : records or chats}
+        {--force : again, although nothing changed since it last passed}';
+
+    protected $description = 'Tries the assistant in a test company. Never on production';
+
+    /** What one group needs from another comes first. */
+    private const GROUPS = [HumanResources::class, People::class, Projects::class, Store::class, Website::class, Forums::class];
+
+    private const SETTING = [
+        ['branch', ['name' => 'فرع جدة', 'phone' => '0550000002', 'email' => 'jeddah@botlab.test', 'country' => 'المملكة العربية السعودية', 'city' => 'Jeddah', 'manager' => 'مالك التجربة']],
+        ['job_type', ['name' => 'وظائف هندسية']],
+        ['job_title', ['name' => 'مهندس موقع', 'job_type' => 'وظائف هندسية', 'description' => 'يتابع الموقع']],
+        ['job_title', ['name' => 'محاسب', 'job_type' => 'وظائف هندسية', 'description' => 'يتابع الحسابات']],
+        ['employee', ['first_name' => 'سامي', 'last_name' => 'الحربي', 'email' => 'sami@botlab.test', 'phone' => '0550000003', 'nationality' => 'SA', 'job_title' => 'محاسب', 'branch' => 'شركة تجربة المساعد']],
+    ];
+
+    /** Each chat is one conversation. True: press the button on the card. */
+    private const CHATS = [
+        ['هلا', 'ضيف عميل اسمه محمود السيد رقمه :phone', 'ايميله :email', 'فرع جدة', true, 'خلي الشارع بتاعه شارع التحلية', true, 'احذفه', true],
+        ['وقف الموظف سامي الحربي', true, 'لا رجعه نشط تاني', true],
+        ['ضيف براند اسمه نايك', true, 'وواحد كمان اسمه أديداس', true, 'امسح نايك', true, 'وامسح التاني كمان', true],
+    ];
+
+    public function handle(RecordCatalog $catalog, Rehearsal $rehearsal, RehearsalCompany $company): int
+    {
+        if ($this->laravel->isProduction() || ! in_array('*', config('assistant.writes'), true)) {
+            $this->error('Assistant: no rehearsal here');
+
+            return self::FAILURE;
+        }
+        if (! $this->option('force') && Cache::get('assistant:rehearsed') === $this->version()) {
+            $this->line('Assistant: rehearsed already, nothing changed');
+
+            return self::SUCCESS;
+        }
+
+        $this->laravel->setLocale('ar');
+        config(['assistant.daily_turns_per_user' => PHP_INT_MAX]);
+        foreach ([ThrottleRequests::class, ThrottleRequestsWithRedis::class] as $throttle) {
+            $this->laravel->bind($throttle, fn () => new class
+            {
+                public function handle($request, $next)
+                {
+                    return $next($request);
+                }
+            });
+        }
+
+        $owner = $company->owner($this->option('domain'));
+        $rehearsal->as($owner);
+        foreach (self::SETTING as [$type, $values]) {
+            $record = $catalog->find($type);
+            $names = $record->lookup->names($rehearsal->viewer(), [], null);
+            $name = $values['name'] ?? "{$values['first_name']} {$values['last_name']}";
+            if (! $names->contains($name) && ($failure = $rehearsal->change($record, 'add', null, $values)) !== null) {
+                $this->error("Assistant: {$type} {$name}: {$failure}");
+            }
+        }
+        $catalog->find('project_sub_type')->lookup->names($rehearsal->viewer(), [], null)->contains('مباني سكنية') || $rehearsal->addLevels();
+
+        $only = $this->option('only');
+        $failures = ($only === 'chats' ? 0 : $this->records($catalog, $rehearsal)) + ($only === 'records' ? 0 : $this->chats($rehearsal));
+        // They would count as today's questions of the account.
+        Turn::query()->withoutTenancy()->where('user_id', $owner->id)->update(['created_at' => now()->subDays(2)]);
+        $failures === 0 && $only === null && Cache::forever('assistant:rehearsed', $this->version());
+
+        return $failures === 0 ? self::SUCCESS : self::FAILURE;
+    }
+
+    private function records(RecordCatalog $catalog, Rehearsal $rehearsal): int
+    {
+        $sweep = fn () => array_map($rehearsal->sweep(...), array_reverse($catalog->all()));
+        $sweep();
+        $failures = [];
+        $passed = 0;
+        foreach (self::GROUPS as $group) {
+            foreach ($this->laravel->make($group)->records() as $record) {
+                $found = $this->failures($record, $rehearsal);
+                $found === [] && $passed++;
+                $failures = [...$failures, ...$found];
+            }
+        }
+        $failures = [...$failures, ...$rehearsal->clearUp()];
+        $sweep();
+
+        $this->line("Assistant: {$passed} kinds of records were added, edited and deleted without a problem");
+        array_map(fn (string $failure) => $this->line('Assistant: FAILED '.str_replace("\n", ' ', mb_substr($failure, 0, 500))), $failures);
+
+        return count($failures);
+    }
+
+    /** @return list<string> */
+    private function failures(Record $record, Rehearsal $rehearsal): array
+    {
+        try {
+            return $rehearsal->failures($record);
+        } catch (Throwable $exception) {
+            return ["{$record->type}: ".$exception::class.' '.basename($exception->getFile()).":{$exception->getLine()}"];
+        }
+    }
+
+    private function chats(Rehearsal $rehearsal): int
+    {
+        $failures = 0;
+        $new = [':phone' => '055'.random_int(1000000, 9999999), ':email' => 'mahmoud'.now()->timestamp.'@botlab.test'];
+        foreach (self::CHATS as $chat) {
+            $answer = ['conversation' => null, 'card' => null];
+            foreach ($chat as $said) {
+                if ($said === true) {
+                    $failure = $answer['card'] === null ? 'there is no card' : $rehearsal->confirm($answer['card']['id']);
+                    $failures += $failure === null ? 0 : 1;
+                    $this->line('  ['.($failure === null ? 'تم التنفيذ' : "FAILED {$failure}").']');
+
+                    continue;
+                }
+                $said = strtr($said, $new);
+                try {
+                    $answer = $rehearsal->say($said, $answer['conversation'], $this->option('service'));
+                } catch (Throwable $exception) {
+                    $this->line('Assistant: FAILED the model did not answer: '.$exception::class);
+
+                    return $failures + 1;
+                }
+                $this->line("> {$said} ({$answer['seconds']}s)");
+                $card = $answer['card'];
+                $this->line('  '.($card === null
+                    ? str_replace("\n", ' ', mb_substr($answer['text'], 0, 300))
+                    : "{$card['title']}: ".implode('، ', array_map(fn (array $line) => "{$line['label']} {$line['value']}", $card['lines']))));
+            }
+        }
+
+        return $failures;
+    }
+
+    /** Of the code that decides what a rehearsal finds. */
+    private function version(): string
+    {
+        $files = collect(Finder::create()->files()->in(dirname(__DIR__))->name('*.php')->sortByName());
+
+        return md5($files->map(fn ($file) => md5_file($file->getPathname()))->implode(''));
+    }
+}
