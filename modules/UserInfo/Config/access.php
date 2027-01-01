@@ -15,7 +15,7 @@ return [
     'GET professional_certificates/professional-degrees' => 'names',
     'POST user_professional_data' => 'PROFILE_EMPLOYMENT_INFO_UPDATE',
     'GET user_professional_data/user/{id}' => ['own:id', 'group:profiles'],
-    'POST user_statuses/activation/{id}' => ['USER_UPDATE', 'section:employee.UPDATE'],
-    'POST user_statuses/password/{id}' => ['USER_UPDATE', 'section:employee.UPDATE'],
+    'POST user_statuses/activation/{id}' => ['USER_UPDATE', 'section:user.ACTIVATE'],
+    'POST user_statuses/password/{id}' => 'closed',
     'GET user_statuses/user/{id}' => ['own:id', 'group:profiles'],
 ];
