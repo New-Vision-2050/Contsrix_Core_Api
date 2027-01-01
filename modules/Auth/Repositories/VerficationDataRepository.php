@@ -29,10 +29,16 @@ class VerficationDataRepository extends BaseRepository
         return $this->updateOrCreate(["user_id"=>$userId], ["user_id"=>$userId,"token"=> hash('sha256', time() . str()->random(8) .$user->email ),"data"=>$data,"expires_at"=>Carbon::now()->addMinutes(5)]);
     }
 
-    public function validateToken($token)
+    /**
+     * One table holds the tokens of every flow (login steps, reset password, change email, login as
+     * admin), so a caller must name the purpose it accepts. The token is used once.
+     */
+    public function validateToken($token, string $purpose)
     {
-       $verfication =  $this->findOneBy(["token"=>$token]);
-       if(!$verfication ||($verfication && $verfication->expires_at < Carbon::now()))
+       $verfication = filled($token) ? $this->findOneBy(["token"=>$token]) : null;
+       if(!$verfication
+           || $verfication->expires_at < Carbon::now()
+           || (int) ($verfication->data[$purpose] ?? 0) !== 1)
        {
            throw new \ErrorException(__("validation.invalid-token"), 403);
        }
