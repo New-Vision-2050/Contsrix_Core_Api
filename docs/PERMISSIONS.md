@@ -32,7 +32,10 @@ when the record belongs to another company. You write nothing for it in a route,
   `company_id`, a `project_id` or a `user_id` goes there**, and `CompanyRecordsTest` fails until it does. A table with
   numbers for ids also needs the names of its fields or its routes.
 - It checks what a request *names*. A list names nothing, so its query has to stay in the company by itself: the model
-  needs its tenant scope, and `withoutTenancy()` needs `CompanyRecords::ofCaller($query)` in its place.
+  needs its tenant scope, and `withoutTenancy()` needs `CompanyRecords::ofCaller($query)` in its place. A table with both
+  common rows and rows of one company needs `CompanyRecords::commonOrOwn($query, 'company_id')`, and a list of things
+  that are in projects needs `whereIn('project_id', $projectRoleAccess->readable($user, $sections, $keys))`.
+  `ListsStayInCompanyTest` asks every list with two companies, and fails when a row of the other one comes back.
 - A record with no owner at all counts as shared by every company.
 - The central company works with all of them. Programs that are about all the companies (the companies list, packages)
   are in `central_only` of `config/api_access.php`: their permissions do nothing in any other company.
@@ -81,7 +84,8 @@ An address outside `api/` has no guard, so an API never goes there. `OpenRoutesT
 
 `API_ACCESS_ENFORCED=false` in the environment switches the `access.php` rules off for an emergency. `->permission()`
 keeps working. **When you move a route from `->permission()` to a rule, add it to `always_enforced`** in
-`config/api_access.php`, or the switch opens what was closed before.
+`config/api_access.php`, or the switch opens what was closed before. The company check stays on: it has its own switch,
+`COMPANY_RECORDS_ENFORCED`.
 
 ## Which way to use
 
@@ -193,8 +197,9 @@ may listen. Never send people's names or work on a plain `Channel`.
 
 1. Add the key to the module's `Config/permissions.php`, and the name to `lang/ar` and `lang/en`.
 2. Write a migration with `PermissionRollout::add(['NEW_KEY' => ['KEY_THAT_COVERED_IT']])`. It gives the new permission
-   to every role, package and user that could do this before. Without it nobody has the permission, and people lose a
-   button they used yesterday. See `2027_01_01_170100_add_missing_permissions.php`.
+   to every role and package that could do this before, and never to a person: people get permissions from their role.
+   Without it nobody has the permission, and people lose a button they used yesterday. See
+   `2027_01_01_170100_add_missing_permissions.php`. Somebody who lacks a permission that already existed does not get it.
 3. Use it on the route **and** on the button.
 
 To remove one, use `PermissionRollout::remove()`. It writes down who held it, and `permissions:restore` puts it back.

@@ -20,6 +20,7 @@ use Modules\Project\ProjectType\Models\Violation;
 use Modules\Project\ProjectType\Notifications\SafetyTaskAssigned as SafetyTaskAssignedNotification;
 use Illuminate\Http\UploadedFile;
 use Modules\Project\ProjectType\Repositories\SafetyRecordRepository;
+use Modules\RoleAndPermission\Access\ProjectRoleAccess;
 use Modules\Shared\Media\Services\FileUploadService;
 use Modules\User\Models\User;
 use Throwable;
@@ -30,6 +31,7 @@ class SafetyService
         private SafetyRecordRepository $repository,
         private FileUploadService $fileUploadService,
         private SafetyViolationEmailService $safetyViolationEmailService,
+        private ProjectRoleAccess $projects,
     ) {}
 
     public function list(
@@ -107,10 +109,16 @@ class SafetyService
      *
      * @return array{type: string, item: ProjectNotification|ProjectOrderPermit}
      */
+    /** In the projects that the caller may see, and in their own work. */
     public function search(string $query): array
     {
+        $user = auth('api')->user();
+
         $notification = ProjectNotification::query()
             ->where('notification_number', $query)
+            ->where(fn ($mine) => $mine
+                ->whereIn('project_id', $this->projects->readable($user, ['PROJECT_NOTIFICATION', 'PROJECT_SAFETY'], ['PROJECT_NOTIFICATION_LIST', 'PROJECT_NOTIFICATION_VIEW']))
+                ->orWhereJsonContains('assigned_user_ids', (string) $user->id))
             ->with([
                 'contractor' => fn ($q) => $q->withoutGlobalScopes(),
                 'project' => fn ($q) => $q->withoutGlobalScopes(),
@@ -126,6 +134,9 @@ class SafetyService
 
         $orderPermit = ProjectOrderPermit::query()
             ->where('name', $query)
+            ->where(fn ($mine) => $mine
+                ->whereIn('project_id', $this->projects->readable($user, ['PROJECT_WORK_ORDER', 'PROJECT_SAFETY']))
+                ->orWhere('employee_id', (string) $user->id))
             ->with([
                 'contractor' => fn ($q) => $q->withoutGlobalScopes(),
                 'department',

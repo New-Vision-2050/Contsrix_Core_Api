@@ -38,7 +38,7 @@ class PermissionRolloutTest extends TestCase
         DB::table('permissions')->where('name', self::NEW)->delete();
     }
 
-    public function test_a_new_permission_goes_to_the_roles_packages_and_users_of_the_old_one(): void
+    public function test_a_new_permission_goes_to_the_roles_and_packages_of_the_old_one_and_never_to_a_person(): void
     {
         $this->grant($this->user, self::OLD);
         $other = $this->createEmployee($this->createCompany());
@@ -51,7 +51,8 @@ class PermissionRolloutTest extends TestCase
 
         $given = $this->rollout->add(['ORGANIZATION_USERS_EXPORT' => ['ORGANIZATION_USERS_VIEW']]);
 
-        $this->assertSame($this->holders(self::OLD), $this->holders(self::NEW));
+        $this->assertContains((string) $other->id, $this->holders(self::OLD)['users']);
+        $this->assertSame([...$this->holders(self::OLD), 'users' => []], $this->holders(self::NEW));
         $this->assertContains($packageId, $this->holders(self::NEW)['packages']);
         $this->assertGreaterThan(0, $given['ORGANIZATION_USERS_EXPORT']['role_has_permissions']);
         $this->assertSame('ORGANIZATION_USERS_EXPORT', DB::table('permissions')->where('name', self::NEW)->value('key'));
@@ -68,7 +69,7 @@ class PermissionRolloutTest extends TestCase
 
         $again = $this->rollout->add(['ORGANIZATION_USERS_EXPORT' => ['ORGANIZATION_USERS_VIEW']]);
 
-        $this->assertSame([0, 0, 0], array_values($again['ORGANIZATION_USERS_EXPORT']));
+        $this->assertSame([0, 0], array_values($again['ORGANIZATION_USERS_EXPORT']));
         $this->assertSame($before, $this->holders(self::NEW));
     }
 
@@ -152,6 +153,33 @@ class PermissionRolloutTest extends TestCase
         $exportId = DB::table('project_permissions')->where('name', config('projectmanagement.permissions.PROJECT_NOTIFICATION_EXPORT'))->value('id');
         $holders = DB::table('project_role_permissions')->where('project_permission_id', $exportId)->whereIn('project_role_id', [$sees, $doesNot])->pluck('project_role_id')->all();
         $this->assertSame([$sees], $holders);
+    }
+
+    public function test_only_project_roles_that_edit_notifications_receive_their_approval(): void
+    {
+        $name = config('projectmanagement.permissions.PROJECT_NOTIFICATION_UPDATE');
+        DB::table('project_permissions')->insertOrIgnore([
+            'id' => (string) Str::uuid(), 'name' => $name, 'submodule' => 'notifications', 'action' => 'update',
+        ]);
+        [$edits, $doesNot] = [(string) Str::uuid(), (string) Str::uuid()];
+        DB::statement('SET FOREIGN_KEY_CHECKS=0');
+        DB::table('project_roles')->insert([$this->projectRole($edits), $this->projectRole($doesNot)]);
+        DB::table('project_role_permissions')->insert([
+            'project_role_id' => $edits, 'project_permission_id' => DB::table('project_permissions')->where('name', $name)->value('id'),
+        ]);
+
+        $migration = require base_path('modules/Project/ProjectManagement/Database/Migrations/2027_01_02_020000_give_notification_approval_to_editors.php');
+        $migration->up();
+        $migration->up();
+        DB::statement('SET FOREIGN_KEY_CHECKS=1');
+
+        foreach (['PROJECT_NOTIFICATION_APPROVE', 'PROJECT_NOTIFICATION_REJECT'] as $key) {
+            $holders = DB::table('project_role_permissions')
+                ->join('project_permissions', 'project_permissions.id', '=', 'project_permission_id')
+                ->where('project_permissions.name', config("projectmanagement.permissions.{$key}"))
+                ->whereIn('project_role_id', [$edits, $doesNot])->pluck('project_role_id')->all();
+            $this->assertSame([$edits], $holders, $key);
+        }
     }
 
     private function package(string $permission, ?int $limit = null): string

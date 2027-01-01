@@ -70,7 +70,7 @@ class FormListsTest extends TestCase
             'the terms of a service' => [['TERM_SERVICE_SETTING_CREATE'], ['term-settings/tree']],
             'add a project' => [['PROJECT_MANAGEMENT_CREATE'], $project],
             'edit a project' => [['PROJECT_MANAGEMENT_UPDATE'], $project],
-            'add a maintenance notification' => [['PROJECT_NOTIFICATION_CREATE'], ['projects/notifications/notification-types', 'projects/notifications/contractors']],
+            'add a maintenance notification' => [['PROJECT_NOTIFICATION_CREATE'], ['projects/notifications/notification-types', 'projects/notifications/contractors', 'projects/notifications/site-status-types/with-keys']],
             'add a project type' => [['PROJECT_TYPE_CREATE'], ['project-types/roots']],
             'add a branch' => [['COMPANY_PROFILE_BRANCH_CREATE'], [...$places, 'users']],
             'add a management' => [['ORGANIZATION_MANAGEMENT_CREATE'], [...$copy, 'job_types/list']],

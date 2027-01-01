@@ -76,24 +76,18 @@ class UserCRUDService
     }
     public function getAvailableTenantForUser(UuidInterface $id)
     {
-        $user = $this->repository->find($id);
-         $company_ids =  $this->repository->getWithoutTenancy()->getWherePluck(["global_company_user_id"=>$user->global_company_user_id],"company_id");
-         return $this->companyRepository->whereIn("id", $company_ids)->get();
-    }
+        $person = $this->repository->find($id)?->global_company_user_id;
 
+        return $person === null ? collect() : $this->companyRepository->getCompanies(
+            $this->repository->getCompanyIdsOf(['global_company_user_id' => (string) $person]),
+        );
+    }
 
     public function getAvailableTenantsForUserByEmail(string $email)
     {
-        $companyIds = $this->repository->getWithoutTenancy()->getWherePluck(
-            ['email' => $email],
-            'company_id'
-        );
-        $companyIds = array_unique(array_values($companyIds));
-        if (empty($companyIds)) {
-            return collect([]);
-        }
-        return $this->companyRepository->whereIn('id', $companyIds)->get();
+        return $this->companyRepository->getCompanies($this->repository->getCompanyIdsOf(['email' => $email]));
     }
+
     public function getAdminUsersFromCentralCompanies(int $page = 1, int $perPage = 10): array
     {
        return $this->repository->getAdminUsersFromCentralCompanies($page,$perPage);

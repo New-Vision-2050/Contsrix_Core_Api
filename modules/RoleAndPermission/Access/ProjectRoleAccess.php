@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\RoleAndPermission\Access;
 
+use App\Http\Middleware\PermissionMiddleware;
+use Illuminate\Database\Eloquent\Builder;
 use Modules\Project\ProjectManagement\Models\ContractualEngagement;
 use Modules\Project\ProjectManagement\Models\ProjectEmployee;
 use Modules\Project\ProjectManagement\Models\ProjectManagement;
@@ -64,6 +66,35 @@ class ProjectRoleAccess
             ->whereHas('projectRole.permissions', fn ($permission) => $permission->whereIn('name', $this->names($section, $action)))
             ->exists()
             || (in_array($section, self::OPEN_TO_COMPANY, true) && $this->byCompany($user, $action));
+    }
+
+    /**
+     * Ids of the projects that `allows()` says yes to for reading one record, for a list or a search that names no project.
+     *
+     * @param  list<string>  $sections  one of them is enough
+     * @param  list<string>  $keys  permissions of the company that are enough in its own projects, besides the ones on projects
+     */
+    public function readable(User $user, array $sections = [self::ANY_SECTION], array $keys = []): Builder
+    {
+        $projects = ProjectManagement::query()->withoutGlobalScopes()->select('id');
+        if (PermissionMiddleware::isSuperAdmin($user)) {
+            return $projects;
+        }
+
+        $places = fn () => ProjectEmployee::query()->withoutGlobalScopes()->select('project_id')->where('user_id', (string) $user->id);
+        $any = in_array(self::ANY_SECTION, $sections, true);
+        $names = array_merge(...array_map(fn (string $section) => $this->names($section, 'VIEW'), $sections));
+        $byCompany = $this->byCompany($user, 'VIEW');
+        $byKeys = $keys !== [] && $this->held->any($user, $keys);
+
+        return $projects->where(fn (Builder $one) => $one
+            ->whereIn('id', $any ? $places() : $places()->whereHas('projectRole.permissions', fn ($permission) => $permission->whereIn('name', $names)))
+            ->when($byCompany || $byKeys, fn (Builder $query) => $query->orWhere(fn (Builder $ours) => $ours
+                ->where(fn (Builder $either) => $either->where('company_id', (string) $user->company_id)
+                    ->orWhereIn('id', ResourceShare::query()->select('shareable_id')
+                        ->where('shared_with_company_id', (string) $user->company_id)->where('status', 'accepted')))
+                // Whoever has a role in a project goes by it
+                ->when(! $byKeys, fn (Builder $query) => $query->whereNotIn('id', $places()->whereHas('projectRole'))))));
     }
 
     private function allowsIn(User $user, string $section, string $action, string $projectId, bool $ofRecord): bool
