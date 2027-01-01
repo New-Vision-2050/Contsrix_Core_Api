@@ -54,7 +54,7 @@ class SearchTasksTool implements Tool
         ];
     }
 
-    public function permissions(): array
+    public function permissions(array $arguments): array
     {
         return [Permission::EMPLOYEE_TASK_LIST(), Permission::EMPLOYEE_TASK_ADMIN_LIST()];
     }

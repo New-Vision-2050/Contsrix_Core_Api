@@ -22,6 +22,8 @@ use Throwable;
  */
 class ToolRegistry
 {
+    private const NOT_ALLOWED = 'المستخدم ليس لديه صلاحية لهذا الطلب.';
+
     public function __construct(
         private readonly Toolbox $toolbox,
         private readonly ActionService $actions,
@@ -41,16 +43,11 @@ class ToolRegistry
 
         $tool = $this->toolbox->find($name);
 
-        // Checked again here, at the moment of the call. An unknown tool answers the same, so the
-        // model can't be used to find out what exists.
-        if ($tool === null || ! $this->toolbox->allows($tool)) {
-            $record(ToolOutcome::REFUSED, $tool === null ? 'unknown tool' : 'missing permission');
+        // Answers the same as a missing permission, so the model can't find out what exists.
+        if ($tool === null) {
+            $record(ToolOutcome::REFUSED, 'unknown tool');
 
-            return [
-                'error' => 'not_allowed',
-                'message' => 'المستخدم ليس لديه صلاحية لهذا الطلب.',
-                ...($tool === null ? [] : $this->answer($viewer, $this->toolbox->refusal($tool))),
-            ];
+            return ['error' => 'not_allowed', 'message' => self::NOT_ALLOWED];
         }
 
         $validator = Validator::make($arguments, $tool->rules());
@@ -58,6 +55,17 @@ class ToolRegistry
             $record(ToolOutcome::INVALID, $validator->errors()->first());
 
             return ['error' => 'invalid_arguments', 'message' => implode(' ', $validator->errors()->all())];
+        }
+
+        // Checked again here, at the moment of the call.
+        if (! $this->toolbox->allows($tool, $validator->validated())) {
+            $record(ToolOutcome::REFUSED, 'missing permission');
+
+            return [
+                'error' => 'not_allowed',
+                'message' => self::NOT_ALLOWED,
+                ...$this->answer($viewer, $this->toolbox->refusal($tool, $validator->validated())),
+            ];
         }
 
         try {

@@ -50,7 +50,7 @@ class SearchClientRequestsTool implements Tool
         ];
     }
 
-    public function permissions(): array
+    public function permissions(array $arguments): array
     {
         return [Permission::CLIENT_REQUEST_LIST()];
     }

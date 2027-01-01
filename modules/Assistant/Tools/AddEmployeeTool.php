@@ -5,16 +5,14 @@ declare(strict_types=1);
 namespace Modules\Assistant\Tools;
 
 use Illuminate\Support\Facades\Validator;
-use libphonenumber\NumberParseException;
-use libphonenumber\PhoneNumberUtil;
 use Locale;
 use Modules\Assistant\Contracts\WriteTool;
 use Modules\Assistant\DTO\Proposal;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Exceptions\NotReady;
 use Modules\Assistant\Services\EmployeeScope;
+use Modules\Assistant\Support\Contact;
 use Modules\Assistant\Support\Picker;
-use Modules\Assistant\Support\Words;
 use Modules\CompanyUser\Models\CompanyUser;
 use Modules\CompanyUser\Requests\Employee\CreateEmployeeRequest;
 use Modules\CompanyUser\Services\Employee\EmployeeCRUDService;
@@ -26,9 +24,6 @@ use Throwable;
 
 class AddEmployeeTool implements WriteTool
 {
-    /** Countries tried for a phone number that was written without its country code. */
-    private const PHONE_REGIONS = ['SA', 'EG'];
-
     public function __construct(
         private readonly EmployeeScope $employees,
         private readonly EmployeeCRUDService $service,
@@ -37,6 +32,11 @@ class AddEmployeeTool implements WriteTool
     public function name(): string
     {
         return 'add_employee';
+    }
+
+    public function title(array $arguments): string
+    {
+        return __('assistant.action.add_employee');
     }
 
     public function description(): string
@@ -69,7 +69,7 @@ class AddEmployeeTool implements WriteTool
         );
     }
 
-    public function permissions(): ?array
+    public function permissions(array $arguments): ?array
     {
         return $this->employees->permissions('CREATE', Permission::USER_CREATE());
     }
@@ -79,8 +79,11 @@ class AddEmployeeTool implements WriteTool
         $needs = [];
         $firstName = $this->arabicName($arguments['first_name'] ?? null, 'first_name', $needs);
         $lastName = $this->arabicName($arguments['last_name'] ?? null, 'last_name', $needs);
-        $email = $this->email($arguments['email'] ?? null, $said, $needs);
-        $phone = $this->phone($arguments['phone'] ?? null, $said, $needs);
+        $email = Contact::email($arguments['email'] ?? null, $said);
+        $phone = Contact::phone($arguments['phone'] ?? null, $said);
+        foreach (array_keys(['email' => $email, 'phone' => $phone], null, true) as $missing) {
+            $needs[] = __("assistant.field.{$missing}");
+        }
 
         $country = Country::query()->where('iso2', mb_strtoupper(trim($arguments['nationality'] ?? '')))->first();
         if ($country === null) {
@@ -153,43 +156,5 @@ class AddEmployeeTool implements WriteTool
         }
 
         return $name;
-    }
-
-    /** @param  list<string>  $needs */
-    private function email(?string $email, string $said, array &$needs): ?string
-    {
-        $email = mb_strtolower(trim((string) $email));
-        if (! filter_var($email, FILTER_VALIDATE_EMAIL) || ! str_contains(mb_strtolower($said), $email)) {
-            $needs[] = __('assistant.field.email');
-        }
-
-        return $email;
-    }
-
-    /**
-     * The users table wants "+966 501234567".
-     *
-     * @param  list<string>  $needs
-     */
-    private function phone(?string $phone, string $said, array &$needs): ?string
-    {
-        $phone = preg_replace('/[^\d+]/', '', Words::plain($phone));
-        $digitsSaid = preg_replace('/\D/', '', Words::plain($said));
-        $regions = array_unique(array_filter([tenant()?->country?->iso2, ...self::PHONE_REGIONS]));
-
-        foreach ($phone === '' ? [] : $regions as $region) {
-            try {
-                $number = PhoneNumberUtil::getInstance()->parse(preg_replace('/^00/', '+', $phone), $region);
-            } catch (NumberParseException) {
-                continue;
-            }
-            $national = (string) $number->getNationalNumber();
-            if (PhoneNumberUtil::getInstance()->isValidNumber($number) && str_contains($digitsSaid, $national)) {
-                return "+{$number->getCountryCode()} {$national}";
-            }
-        }
-        $needs[] = __('assistant.field.phone');
-
-        return null;
     }
 }

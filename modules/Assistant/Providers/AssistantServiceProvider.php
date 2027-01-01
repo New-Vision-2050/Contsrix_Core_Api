@@ -6,9 +6,10 @@ namespace Modules\Assistant\Providers;
 
 use BasePackage\Shared\Module\ModuleServiceProvider;
 use Illuminate\Support\Facades\Route;
+use Modules\Assistant\Commands\RehearseCommand;
 use Modules\Assistant\Commands\ReportCommand;
 use Modules\Assistant\Services\Toolbox;
-use Modules\Assistant\Tools\AddEmployeeTool;
+use Modules\Assistant\Tools\ChangeRecordTool;
 use Modules\Assistant\Tools\GetAttendanceTool;
 use Modules\Assistant\Tools\GetLeavesTool;
 use Modules\Assistant\Tools\RequestLeaveTool;
@@ -16,7 +17,6 @@ use Modules\Assistant\Tools\SearchClientRequestsTool;
 use Modules\Assistant\Tools\SearchEmployeesTool;
 use Modules\Assistant\Tools\SearchProjectsTool;
 use Modules\Assistant\Tools\SearchTasksTool;
-use Modules\Assistant\Tools\UpdateEmployeeTool;
 
 class AssistantServiceProvider extends ModuleServiceProvider
 {
@@ -29,8 +29,7 @@ class AssistantServiceProvider extends ModuleServiceProvider
         SearchTasksTool::class,
         SearchClientRequestsTool::class,
         RequestLeaveTool::class,
-        AddEmployeeTool::class,
-        UpdateEmployeeTool::class,
+        ChangeRecordTool::class,
     ];
 
     public static function getModuleName(): string
@@ -41,7 +40,7 @@ class AssistantServiceProvider extends ModuleServiceProvider
     public function boot(): void
     {
         $this->registerMigrations();
-        $this->commands([ReportCommand::class]);
+        $this->commands([ReportCommand::class, RehearseCommand::class]);
     }
 
     public function register(): void

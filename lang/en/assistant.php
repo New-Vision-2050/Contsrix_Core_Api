@@ -11,13 +11,14 @@ return [
     'changed' => 'The data changed after the card appeared, so nothing was done. Please ask again.',
     'needs' => 'To finish this I need:',
     'need' => [
+        'none_yet' => ':label. There is none yet',
         'choose' => ':label, one of: :choices',
         'unknown' => ':label: ":wanted" was not found. Available: :choices',
+        'several' => ':label: more than one matches ":wanted". Write the full name: :choices',
     ],
     'action' => [
         'request_leave' => 'Request leave',
         'add_employee' => 'Add an employee',
-        'update_employee' => 'Change an employee',
     ],
     'field' => [
         'name' => 'Name',
@@ -58,11 +59,6 @@ return [
         'no_owner' => 'The company has no registered owner yet. Add its first user from the employees screen.',
         'added' => 'The employee was added and the invitation was sent.',
         'added_without_mail' => 'The employee was added, but the invitation was not sent.',
-        'updated' => 'The employee was changed.',
-        'not_found' => 'I found no employee named ":name" in your branches.',
-        'which' => 'More than one employee has this name. Write the full name:',
-        'what_to_change' => 'What should change: the branch or the status? Everything else is changed on the employee screen.',
-        'already_so' => 'The employee already has these details, so there is nothing to change.',
         'not_from_chat' => 'Your own account and the company owner can\'t be changed from here.',
         'branch_not_ready' => 'The branch :branch has no main management, so it can\'t take an employee. Add one in the organization structure.',
         'leaves_department' => 'Moving puts the employee in the main management of the new branch and out of the current department.',
