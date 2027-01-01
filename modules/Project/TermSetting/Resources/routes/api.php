@@ -3,8 +3,9 @@
 use Illuminate\Support\Facades\Route;
 use Modules\Project\TermSetting\Controllers\TermSettingController;
 use Modules\RoleAndPermission\Enums\Permission;
+use Stancl\Tenancy\Middleware\InitializeTenancyByRequestData;
 
-Route::group(['middleware' => ['auth:api',\Stancl\Tenancy\Middleware\InitializeTenancyByRequestData::class]], function () {
+Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class]], function () {
     Route::get('/', [TermSettingController::class, 'index'])
         ->permission(Permission::TERM_SETTING_LIST());
     Route::post('/', [TermSettingController::class, 'store'])
@@ -12,7 +13,11 @@ Route::group(['middleware' => ['auth:api',\Stancl\Tenancy\Middleware\InitializeT
     Route::post('/export', [TermSettingController::class, 'export'])
         ->permission(Permission::TERM_SETTING_EXPORT());
     Route::get('/tree', [TermSettingController::class, 'getTree'])
-        ->permission(Permission::TERM_SETTING_LIST());
+        ->permission(
+            Permission::TERM_SETTING_LIST(),
+            Permission::TERM_SERVICE_SETTING_CREATE(),
+            Permission::TERM_SERVICE_SETTING_UPDATE(),
+        );
 
     Route::get('/{id}/children', [TermSettingController::class, 'getChildren'])
         ->permission(Permission::TERM_SETTING_VIEW());
