@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\RoleAndPermission\Access;
 
-use Modules\CompanyUser\Enum\CompanyUserRole;
 use Modules\RoleAndPermission\Enums\Permission as PermissionName;
 use Modules\RoleAndPermission\Models\Permission;
-use Modules\SubEntity\Models\SubEntity;
 use Modules\User\Models\User;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -16,12 +14,6 @@ use Spatie\Permission\PermissionRegistrar;
  */
 class HeldPermissions
 {
-    private const SECTION_ROLES = [
-        'client' => CompanyUserRole::CLIENT,
-        'broker' => CompanyUserRole::BROKER,
-        'employee' => CompanyUserRole::EMPLOYEE,
-    ];
-
     public function __construct(private readonly PermissionRegistrar $registrar) {}
 
     /** @param  list<string>  $wanted  permission keys, names, or programs such as "work-panel.*" */
@@ -43,17 +35,14 @@ class HeldPermissions
             || array_filter($programs, fn (string $program) => self::covers($program, $permission->name)) !== []);
     }
 
-    /** The tables made in the program settings have permissions in the database: DYNAMIC.{slug}_CREATE. */
-    public function anyOfSection(User $user, string $section, string $action): bool
+    /**
+     * The tables made in the program settings have permissions in the database: DYNAMIC.{slug}_CREATE.
+     *
+     * @param  list<string>|null  $slugs  null: any table
+     */
+    public function onTable(User $user, ?array $slugs, string $action): bool
     {
         $endings = array_map(fn (string $one) => '_'.strtoupper($one), [$action, ...SeesWhatItChanges::actions($action)]);
-        $slugs = null;
-        if ($section !== 'any') {
-            $slugs = SubEntity::query()
-                ->whereHas('registrationForm', fn ($form) => $form->where('company_user_role_map', self::SECTION_ROLES[$section]->value))
-                ->pluck('slug')
-                ->all();
-        }
 
         return $this->holds($user, function (Permission $permission) use ($slugs, $endings) {
             $key = (string) $permission->key;

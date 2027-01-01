@@ -82,6 +82,9 @@ The key is the method and the address, without `api/v1/`. With a list, the first
 | `PERMISSION_KEY` | whoever holds it |
 | `group:employees` | whoever holds any permission of the programs listed under that group in `config/api_access.php` |
 | `section:client.CREATE` | the permission of the clients table; `section:any.LIST` for all such tables |
+| `section:form.LIST` | the permission of the table whose `registration_form_id` the request names |
+| `section:role.CREATE` | the permission of the table of the role that the request names (`role_id` or `role`), in the caller's own company |
+| `section:user.VIEW` | the permission of a table that the person in the address is in |
 | `own:id` | the person whose id is in that route parameter or field |
 | `project:PROJECT_SAFETY.UPDATE` | the person's role in the project. `@task` looks in the project of that record |
 | `people@task` | whoever created it, is assigned to it, or approves a step of it |

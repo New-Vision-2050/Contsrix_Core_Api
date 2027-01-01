@@ -72,6 +72,60 @@ class ApiAccessWordsTest extends TestCase
         );
     }
 
+    public function test_a_permission_on_one_table_does_not_open_another_through_a_shared_api(): void
+    {
+        $clients = $this->table(CompanyUserRole::CLIENT);
+        $employees = $this->table(CompanyUserRole::EMPLOYEE);
+        $form = fn (string $table) => (string) DB::table('sub_entities')->where('slug', $table)->value('registration_form_id');
+        foreach (['LIST', 'DELETE', 'CREATE'] as $action) {
+            $this->grant($this->user, "client-relations.{$clients}.{$action}", "DYNAMIC.{$clients}_{$action}");
+        }
+
+        $this->assertTrue($this->allows(['section:form.LIST'], input: ['registration_form_id' => $form($clients)]));
+        $this->assertFalse($this->allows(['section:form.LIST'], input: ['registration_form_id' => $form($employees)]));
+        $this->assertFalse($this->allows(['section:form.LIST'], input: ['registration_form_id' => [$form($clients)]]));
+        $this->assertFalse($this->allows(['section:form.LIST']));
+
+        $client = (string) CompanyUserRole::CLIENT->value;
+        $employee = (string) CompanyUserRole::EMPLOYEE->value;
+        $this->assertTrue($this->allows(['section:role.DELETE'], input: ['role_id' => $client]));
+        $this->assertFalse($this->allows(['section:role.DELETE'], input: ['role_id' => $employee]));
+        $this->assertFalse($this->allows(['section:role.DELETE'], input: ['role_id' => $client, 'role' => $employee]));
+        $this->assertFalse($this->allows(['section:role.CREATE']), 'Without a role it is an employee');
+        $this->assertFalse($this->allows(['section:role.CREATE'], input: ['role' => $client, 'company_id' => (string) Str::uuid()]));
+    }
+
+    public function test_a_request_that_names_two_tables_is_refused(): void
+    {
+        $clients = $this->table(CompanyUserRole::CLIENT);
+        $this->grant($this->user, "client-relations.{$clients}.activate", "DYNAMIC.{$clients}_ACTIVATE");
+        auth('api')->setUser($this->user);
+
+        $ask = fn (array $query, array $body) => app(ApiAccess::class)->allows(
+            Request::create('/x?'.http_build_query($query), 'POST', $body),
+            ['section:role.ACTIVATE'],
+        );
+
+        $this->assertTrue($ask(['role_id' => 2], ['role_id' => '2']));
+        $this->assertFalse($ask(['role_id' => 2], ['role_id' => 1]));
+        $this->assertFalse($ask(['role_id' => 1], ['role_id' => 2]));
+    }
+
+    public function test_a_permission_on_a_table_opens_the_people_in_it(): void
+    {
+        $clients = $this->table(CompanyUserRole::CLIENT);
+        $this->grant($this->user, "client-relations.{$clients}.view", "DYNAMIC.{$clients}_VIEW");
+        $employee = $this->createEmployee($this->company);
+        $client = $this->createEmployee($this->company);
+        DB::table('company_users_companies')->where('global_company_user_id', $client->global_company_user_id)
+            ->update(['role' => (string) CompanyUserRole::CLIENT->value]);
+
+        $this->assertTrue($this->allows(['section:user.VIEW'], ['id' => $client->id]));
+        $this->assertTrue($this->allows(['section:user.VIEW'], ['id' => $client->global_company_user_id]));
+        $this->assertFalse($this->allows(['section:user.VIEW'], ['id' => $employee->id]));
+        $this->assertFalse($this->allows(['section:user.VIEW'], ['id' => (string) Str::uuid()]));
+    }
+
     public function test_own_is_the_one_who_is_signed_in(): void
     {
         $other = $this->createEmployee($this->company);

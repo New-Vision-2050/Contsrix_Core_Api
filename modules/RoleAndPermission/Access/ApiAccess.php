@@ -30,6 +30,7 @@ class ApiAccess
         private readonly HeldPermissions $held,
         private readonly ProjectRoleAccess $projects,
         private readonly AccessRecords $records,
+        private readonly SectionAccess $sections,
     ) {}
 
     /** @param  list<string>  $rule */
@@ -79,7 +80,7 @@ class ApiAccess
             $value === null => $this->held->any($user, [$part]),
             $kind === 'own' => $this->isOwn($value, $request, $user),
             $kind === 'group' => $this->held->any($user, self::group($value)),
-            $kind === 'section' => $this->held->anyOfSection($user, ...explode('.', $value, 2)),
+            $kind === 'section' => $this->sections->allows($user, ...[...explode('.', $value, 2), $request]),
             $kind === 'project' => $this->fitsProject($value, $request, $user),
             default => throw new InvalidArgumentException("Unknown access rule [{$part}]."),
         };
@@ -105,7 +106,7 @@ class ApiAccess
                 (array) config("api_access.groups.{$value}", ['?']),
                 fn (string $one) => ! HeldPermissions::isProgram($one) && ! isset($keys[$one]),
             ) === [],
-            'section' => preg_match('/^(any|client|broker|employee)\.('.implode('|', SubEntity::PERMISSION_ACTIONS).')$/', $value) === 1,
+            'section' => preg_match('/^('.implode('|', SectionAccess::words()).')\.('.implode('|', SubEntity::PERMISSION_ACTIONS).')$/', $value) === 1,
             'project' => preg_match('/^(\*|[A-Z_]+)\.([A-Z]+)(?:@(.+))?$/', $value, $found) === 1
                 && ($found[1] === ProjectRoleAccess::ANY_SECTION || config("projectmanagement.permissions.{$found[1]}_{$found[2]}") !== null)
                 && in_array($found[3] ?? 'project', [...AccessRecords::KINDS, 'project'], true),

@@ -5,7 +5,7 @@ return [
     'GET users' => ['group:employees', 'group:structure'],
     'GET users/available-tenants-for-auth-user' => 'self',
     'POST users/available-tenants-for-user' => 'public',
-    'POST users/change-role-status' => ['USER_UPDATE', 'section:any.ACTIVATE'],
+    'POST users/change-role-status' => ['USER_UPDATE', 'section:role.ACTIVATE'],
     'POST users/companies-by-email' => 'public',
     'GET users/info-alert' => ['own:user_id', 'HUMAN_RESOURCES_PROCEDURES_VIEW', 'group:profiles'],
     'GET users/me' => 'self',

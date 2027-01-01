@@ -15,6 +15,9 @@
  *   PERMISSION_KEY          a key of Config/permissions.php
  *   group:employees         any permission of the programs listed under `groups`
  *   section:client.CREATE   the permissions of the tables made in the program settings; `section:any.LIST` for all of them
+ *   section:form.LIST       the same, of the table whose registration form the request names
+ *   section:role.CREATE     of the role (employee, client, broker) that the request names, in the caller's own company
+ *   section:user.VIEW       of the tables that the person in the address is in
  *   project:PROJECT_SAFETY.UPDATE      the user's role in the project, see ProjectRoleAccess
  *   project:PROJECT_SAFETY.VIEW@task   the same, in the project of a record, see AccessRecords
  *   project:PROJECT_ROLE.VIEW@project  the project that the request names; without one, no
