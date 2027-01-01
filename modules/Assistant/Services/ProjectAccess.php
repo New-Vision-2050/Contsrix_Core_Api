@@ -37,6 +37,12 @@ class ProjectAccess
 
     public function __construct(private readonly PermissionCheck $permissions) {}
 
+    /** Is this kind kept by the rules of its project? Then "there is none" can also mean "not for you". */
+    public static function keeps(string $type): bool
+    {
+        return isset(self::TABS[$type]);
+    }
+
     /** As on the projects screen: the ones a user manages or works on. */
     public function projects(Viewer $viewer): Builder
     {

@@ -39,6 +39,9 @@ class SystemPrompt
     /** "And his address?" It is in a record or in what was said, and nowhere else. */
     private const ASKS_FOR_FACT = '/\s[وف]?(ال)?(عنوان|رقم|جوال|موبايل|تليفون|هاتف|ايميل|بريد|سعر|مخزون|مدير|فرع|تاريخ|وظيف|مسمي|حاله|حالت|نشاط|شارع|مدينه|مدينت|رصيد|كميه|كميت|ضريبه|كود|رمز|بكام|ساكن|address|phone|email|price|stock|manager|branch)(ه|ها|هم|ته|تها|ك|ي)?\s/u';
 
+    /** "And Jasmine Complex?" The same question about another one, which the last answer says nothing about. */
+    private const ASKS_THE_SAME = '/^\s*(((طيب|طب|تمام)\s+)?و(?!اي|ازي|يعني|بعدين|انت|هل|ليه|ليش|كيف|شلون|ش |تقدر|بتقدر|بتعرف|ممكن|ينفع)|(and|(what|how) about)\s+(?!you|can|how|why|do|what|could))[^؟?.\n]{2,40}[؟?]\s*$/u';
+
     private const ASKS_HOW = '/\s(ازاي|كيف|شلون|how)\s/u';
 
     /** Said in plain words in the rules: there is no tool for these. */
@@ -172,7 +175,7 @@ class SystemPrompt
         $meant = Franco::read($question) ?? $question;
         $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($meant)).' ';
 
-        return ! $this->asksForChange($meant) && ! $this->asksForLeave($meant) && preg_match(self::ASKS_FOR_FACT, $words)
+        return ! $this->asksForChange($meant) && ! $this->asksForLeave($meant) && (preg_match(self::ASKS_FOR_FACT, $words) || preg_match(self::ASKS_THE_SAME, Words::plain($meant)))
             ? 'هذه المعلومة ليست مكتوبة في المحادثة: ابحث عنها الآن بالأداة المناسبة، واكتب الاسم المقصود من المحادثة. ولا تكتب معلومة من عندك'
             : null;
     }

@@ -16,6 +16,7 @@ use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Exceptions\NotReady;
 use Modules\Assistant\Records\Field;
 use Modules\Assistant\Records\Record;
+use Modules\Assistant\Services\ProjectAccess;
 use Modules\Assistant\Services\RecordCatalog;
 use Modules\Assistant\Services\RecordForm;
 use Modules\Assistant\Services\RecordPermissions;
@@ -165,15 +166,21 @@ class ChangeRecordTool implements WriteTool
     /**
      * "Delete Mahmoud": nothing says if that is an employee or a client, so the one who is there is meant.
      * "Stop Summer Sale" is the coupon with that name, when there is nothing else with it.
+     * Taking Sami off a project he is not seen in never becomes deleting Sami, and a kind that was named stays.
      *
      * @param  array<string, mixed>  $arguments
+     * @param  string  $message  what the user wrote now
      * @param  Closure  $mayBe  fn (array $arguments): bool, if the user may do that
      * @return array<string, mixed>
      */
-    public function ofItsKind(array $arguments, Viewer $viewer, Closure $mayBe): array
+    public function ofItsKind(array $arguments, Viewer $viewer, string $message, Closure $mayBe): array
     {
         $name = $arguments['name'] ?? null;
-        if ($arguments['action'] === 'add' || blank($name) || mb_strlen(Words::plain($name)) < 3) {
+        if ($arguments['action'] === 'add' || blank($name) || mb_strlen(Words::plain($name)) < 3 || ProjectAccess::keeps($arguments['type'])) {
+            return $arguments;
+        }
+        $kind = Words::bare(Str::before($this->record($arguments)->label(), ' '));
+        if (in_array($kind, array_map(Words::bare(...), preg_split('/[^\p{L}]+/u', $message)), true)) {
             return $arguments;
         }
         $found = fn (string $type) => Picker::matches($this->catalog->find($type)->lookup->names($viewer, [], $name), $name);

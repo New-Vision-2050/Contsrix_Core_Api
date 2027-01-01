@@ -191,6 +191,11 @@ class ActionService
         return Action::query()->where('user_id', $user->id)->where('company_id', $user->company_id)->findOrFail($id);
     }
 
+    public function lastSaid(string $conversationId): string
+    {
+        return (string) Message::query()->where('conversation_id', $conversationId)->where('role', 'user')->orderByDesc('position')->value('content');
+    }
+
     private function said(string $conversationId): string
     {
         return Message::query()->where('conversation_id', $conversationId)->where('role', 'user')
