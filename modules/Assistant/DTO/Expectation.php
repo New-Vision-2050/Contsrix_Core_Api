@@ -8,6 +8,8 @@ use Carbon\Carbon;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Modules\Assistant\Profiles\Values;
+use Modules\Assistant\Support\Day;
+use Modules\Assistant\Support\Words;
 
 /**
  * What one message of a written chat has to lead to:
@@ -17,6 +19,7 @@ use Modules\Assistant\Profiles\Values;
  *     none        the model calls no tool
  *     notcard     there is nothing to confirm
  *
+ * "one && other" is two things asked for in one message: both have to be called, in any order.
  * "a/b" is either of them, "key!" is a value that must not be there, and {+1 day} is a date.
  */
 final readonly class Expectation
@@ -27,10 +30,12 @@ final readonly class Expectation
         public ?string $action,
         public array $values,
         public bool $isPressed,
+        public ?self $and = null,
     ) {}
 
     public static function read(string $line): self
     {
+        [$line, $other] = [...explode(' && ', $line, 2), null];
         $line = preg_replace_callback('/\{([^}]+)\}/', fn (array $found) => Carbon::parse($found[1])->toDateString(), $line);
         [$tool, $rest] = [...explode(':', $line, 2), ''];
         $words = explode(' ', trim($tool));
@@ -47,15 +52,25 @@ final readonly class Expectation
             }
         }
 
-        return new self(count($words) === 2 ? $words[1] : $words[0], count($words) === 2 ? $words[0] : null, $values, $isPressed);
+        return new self(count($words) === 2 ? $words[1] : $words[0], count($words) === 2 ? $words[0] : null, $values, $isPressed, $other === null ? null : self::read($other));
     }
 
     /**
-     * @param  list<array{tool: string, arguments: array<string, mixed>, outcome: string}>  $calls
+     * @param  list<array{tool: string, arguments: array<string, mixed>, outcome: string, shown?: string}>  $calls
      * @return string|null what is wrong
      */
     public function missedIn(array $calls, bool $hasCard): ?string
     {
+        if ($this->and !== null) {
+            $alone = new self($this->tool, $this->action, $this->values, $this->isPressed);
+            $missed = fn (self $one) => Arr::first($calls, fn (array $call) => $one->missedIn([$call], $hasCard) === null) === null;
+
+            return match (true) {
+                $missed($alone) => 'not done: '.trim("{$this->action} {$this->tool}"),
+                $missed($this->and) => 'not done: '.trim("{$this->and->action} {$this->and->tool}"),
+                default => null,
+            };
+        }
         if ($this->tool === 'none') {
             return $calls === [] ? null : 'called '.$calls[0]['tool'];
         }
@@ -82,6 +97,10 @@ final readonly class Expectation
             $value = $given[$key] ?? null;
             $text = is_bool($value) ? ($value ? 'true' : 'false') : implode(' ', Arr::flatten([$value]));
             $isRight = $wanted === null ? $text === '' : Arr::first($wanted, fn (string $one) => self::isSame($one, $text)) !== null;
+            // The server found it in the message itself.
+            if (! $isRight && $wanted !== null && $text === '' && $key !== 'outcome') {
+                $isRight = Arr::first($wanted, fn (string $one) => self::isSame($one, $call['shown'] ?? '')) !== null;
+            }
             if (! $isRight) {
                 return "{$key} is «{$text}»".($wanted === null ? '' : ' and not «'.implode('/', $wanted).'»');
             }
@@ -95,6 +114,10 @@ final readonly class Expectation
         if ($wanted === '!') {
             return $given === '';
         }
+        $day = Day::resolve($wanted);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) {
+            return Day::resolve(Values::flat($given)) === $day;
+        }
         if (preg_match('/^0?5\d{8}$/', $wanted)) {
             return substr(preg_replace('/\D/', '', Values::tidy($given)), -9) === substr($wanted, -9);
         }
@@ -103,7 +126,10 @@ final readonly class Expectation
         }
         [$wanted, $given] = array_map(fn (string $text) => preg_replace('/[^\p{L}\p{N}]+/u', ' ', Values::flat($text)), [$wanted, $given]);
 
+        [$wanted, $given] = array_map(fn (string $text) => implode(' ', array_map(Words::bare(...), explode(' ', trim($text)))), [$wanted, $given]);
+
         // "الياسمين" will do for "مجمع الياسمين": the server finds the one they mean.
-        return $given !== '' && (Str::contains(" {$given} ", [" {$wanted} ", " ال{$wanted} "]) || str_contains(" {$wanted} ", " {$given} "));
+        // So it does without the "and" in "and Layla".
+        return $given !== '' && (Str::contains(" {$given} ", " {$wanted} ") || str_contains(" {$wanted} ", " {$given} ") || Words::withoutAnd($given) === $wanted);
     }
 }

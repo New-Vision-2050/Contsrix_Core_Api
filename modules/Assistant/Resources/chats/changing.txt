@@ -4,7 +4,7 @@
 - عايز اضيف موظفه اسمها هدى سالم => add employee: first_name=هدى; last_name=سالم
   ايميلها hoda@example.test => add employee: first_name=هدى; email=hoda@example.test
   0551112223 => add employee: first_name=هدى; phone=0551112223
-  مصرية ومحاسبة في فرع جدة => add employee: first_name=هدى; nationality=EG/مصري; job_title=محاسب; branch=جدة; outcome=proposed
+  مصرية ومحاسبة في فرع جدة => add employee: first_name=هدى; nationality=EG/مصري/مصرية; job_title=محاسب; branch=جدة; outcome=proposed
 - سجل عميل جديد اسمه ياسر فؤاد جواله 0559876543 => add client: name=ياسر فؤاد; phone=0559876543
 - ضيف عميل اسمه شركة المدار رقمه 0551234000 وايميله info@madar.test فرع جدة => add client: name=شركة المدار; phone=0551234000; email=info@madar.test; branches=جدة; outcome=proposed; press
   خلي الوسيط بتاعه خالد منصور => edit client: of=شركة المدار; broker=خالد منصور; outcome=proposed; press
@@ -111,7 +111,7 @@
 * احذف خدمة تصميم داخلي من الموقع => delete website_service: of=تصميم داخلي; outcome=proposed
 * غير وصف خدمة تصميم داخلي الى تصميم كامل للمنازل => edit website_service: of=تصميم داخلي; description=تصميم كامل للمنازل; outcome=proposed
 - اعمل منتدى اسمه أخبار الشركة => add forum: name=أخبار الشركة
-- امسح منتدى ملتقى الموظفين => delete forum: of=ملتقى الموظفين; outcome=proposed
+- امسح منتدى ملتقى الموظفين => delete forum: of=ملتقى الموظفين; outcome=asked
 - انشر اعلان في ملتقى الموظفين عنوانه اجتماع الأحد ونصه الاجتماع الساعة 10 => add forum_announcement: title=اجتماع الأحد; body=الاجتماع الساعة 10; forum=ملتقى الموظفين; outcome=proposed
 * اعمل جروب في ملتقى الموظفين اسمه الرياضة => add forum_group: name=الرياضة; forum=ملتقى الموظفين
 * ضيف رابط تويتر للموقع https://x.com/example => add website_social_link: link=https://x.com/example
@@ -123,7 +123,7 @@
 - عايز اجازة بكرة => request_leave: start=tomorrow/{+1 day}
 - قدملي على اجازة سنوية من {+7 days} لحد {+9 days} => request_leave: leave_type=سنوية; start={+7 days}; end={+9 days}
 - ابغى اجازة مرضية يومين من بكره => request_leave: leave_type=مرضية; start=tomorrow/{+1 day}; days=2
-- محتاج اجازة => request_leave: outcome=asked
+- محتاج اجازة => request_leave: outcome=asked/none
   يوم الاحد الجاي => request_leave: start=sunday/{next sunday}
 - عايز اجازة 3 ايام من الاحد عشان سفر => request_leave: start=sunday/{next sunday}; days=3; reason=سفر
 - اعملي طلب اجازة يوم {+4 days} => request_leave: start={+4 days}

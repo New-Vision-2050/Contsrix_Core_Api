@@ -1,0 +1,78 @@
+# Gulf Arabic
+- وش أخبار الحضور اليوم؟ => get_attendance: day=today
+- منو اللي ما داوم اليوم؟ => get_attendance: day=today; status=absent
+* مين ما جا أمس للدوام => get_attendance: day=yesterday; status=absent
+- أبي أعرف منهو المتأخر اليوم => get_attendance: day=today; status=late
+- سامي الحربي داوم اليوم ولا لا؟ => get_attendance: day=today; employee_name=سامي الحربي
+- متى دخلت ليلى الشهري أمس؟ => get_attendance: day=yesterday; employee_name=ليلى الشهري
+* كم عندنا موظف الحين؟ => search_employees: name!
+- عطني جوال سامي الحربي الله يعافيك => search_employees: name=سامي الحربي
+- وش يشتغل رائد السالم؟ => search_employees: name=رائد السالم
+- ودي أشوف موظفين فرع جدة كلهم => search_employees: branch=جدة
+* مين المحاسبين اللي عندكم؟ => search_employees: job_title=محاسب
+- فيه أحد من الموظفين حسابه موقف؟ => search_employees: status=inactive
+- منو بإجازة اليوم؟ => get_leaves: day=today; status=approved
+- باقي طلبات إجازة ما انرد عليها؟ => get_leaves: status=pending
+* سامي الحربي ماخذ إجازات؟ => get_leaves: employee_name=سامي الحربي
+- وش المشاريع اللي ماشية الحين => search_projects: status=active
+- وش صار على مشروع مجمع الياسمين => search_projects: name=مجمع الياسمين
+- مين ماسك برج النخيل الحين => search_projects: name=برج النخيل
+* وش علي من مهام اليوم؟ => search_tasks: employee_name=me; day=today
+- عطني مهام سامي الحربي اللي ما خلصت => search_tasks: employee_name=سامي الحربي
+- كم طلب عميل باقي معلق => search_client_requests: status=pending
+- عطني رقم العميل محمود السيد لا هنت => find_records: type=client; name=محمود السيد
+* وش البراندات اللي بالمتجر => find_records: type=brand
+- بكم الشاشة الذكية => find_records: type=product; name=شاشة ذكية
+- وش الفروع اللي عندنا => find_records: type=branch
+- منهم المقاولين اللي ببرج النخيل => find_records: type=project_contractor; project=برج النخيل
+* أبي أضيف موظف جديد اسمه فهد العتيبي => add employee: first_name=فهد; last_name=العتيبي; outcome=asked
+- سجل لي عميل اسمه عبدالله الدوسري جواله 0551212121 => add client: name=عبدالله الدوسري; phone=0551212121
+- حط براند جديد اسمه ريلمي => add brand: name=ريلمي; outcome=proposed
+- أبغاك تسوي مجلد اسمه خطابات رسمية => add folder: name=خطابات رسمية; outcome=proposed
+* زود مقاول اسمه مؤسسة نجد على مشروع برج النخيل => add project_contractor: name=مؤسسة نجد; project=برج النخيل; outcome=proposed
+- سو إدارة في مشروع برج النخيل اسمها إدارة المشتريات => add project_section: name=إدارة المشتريات; project=برج النخيل; outcome=proposed
+- غيّر جوال ليلى الشهري حطه 0553334445 => edit employee: of=ليلى الشهري; phone=0553334445; outcome=proposed
+- نزّل سعر الشاشة الذكية وخله 850 => edit product: of=شاشة ذكية; price=850; outcome=proposed
+* خل سامي الحربي هو مدير برج النخيل => edit project: of=برج النخيل; manager=سامي الحربي; outcome=proposed
+- أبي أنقل ليلى الشهري لجدة => edit employee: of=ليلى الشهري; branch=جدة; outcome=proposed
+- سكّر حساب رائد السالم => edit employee: of=رائد السالم; status=inactive; outcome=proposed
+- شيل براند سامسونج ما عاد نبيه => delete brand: of=سامسونج; outcome=proposed
+* احذف لي العميل شركة الأفق خلاص انتهينا منهم => delete client: of=شركة الأفق; outcome=proposed
+- طلع سامي الحربي من كادر مجمع الياسمين => delete project_employee: of=سامي الحربي; project=مجمع الياسمين; outcome=proposed
+- أبي إجازة باكر عندي ظرف عائلي => request_leave: start=tomorrow/{+1 day}; reason=ظرف عائلي
+- ودي آخذ إجازة ثلاث أيام من الأحد => request_leave: start=sunday/{next sunday}; days=3
+* كوبون خصم الصيف وقفه لا أحد يستخدمه => edit coupon: of=خصم الصيف; active=false; outcome=proposed
+- شلونك اليوم => none
+- مشكور ما قصرت => none
+- كم راتب سامي الحربي؟ => none
+* شنو الإجازات الرسمية المسجلة عندكم => find_records: type=public_holiday
+- هات لي الوسطاء => find_records: type=broker
+- يا خوي وين وصلت أوامر العمل في برج النخيل => find_records: type=work_order; project=برج النخيل
+- جيب لي ايميل نورة الدوسري => search_employees: name=نورة الدوسري
+
+# Arabic of other countries
+- مين غايب اليوم من الشباب؟ => get_attendance: day=today; status=absent
+- شو اسم مدير مشروع برج النخيل؟ => search_projects: name=برج النخيل
+* بدي رقم سامي الحربي إذا بتريد => search_employees: name=سامي الحربي
+- قديش سعر الشاشة الذكية؟ => find_records: type=product; name=شاشة ذكية
+- هلق مين بإجازة؟ => get_leaves: day=today; status=approved
+- فيك تضيف ماركة جديدة اسمها شاومي؟ => add brand: name=شاومي; outcome=proposed
+* بدنا ننقل ليلى الشهري على فرع جدة => edit employee: of=ليلى الشهري; branch=جدة; outcome=proposed
+- شيلي العميل محمود السيد من عندك => delete client: of=محمود السيد; outcome=proposed
+- شو في مشاريع واقفة؟ => search_projects: status=stopped
+- كيفك؟ => none
+* شنو المهام بتاعتي الليلة؟ => search_tasks: employee_name=me; day=today
+- داير أعرف الناس الما جو أمس => get_attendance: day=yesterday; status=absent
+- عايز لي رقم تلفون ليلى الشهري يا زول => search_employees: name=ليلى الشهري
+- شكون غايب اليوم؟ => get_attendance: day=today; status=absent
+* بغيت نعرف شحال من موظف عندنا => search_employees: name!
+- زيد واحد البراند سميتو لوريال => add brand: name=لوريال; outcome=proposed
+- اشكون المقاولين في برج النخيل => find_records: type=project_contractor; project=برج النخيل
+- برشا موظفين غايبين اليوم، شكونهم؟ => get_attendance: day=today; status=absent
+* اكو احد متأخر اليوم؟ => get_attendance: day=today; status=late
+- اريد اضيف زبون جديد اسمه حيدر كاظم رقمه 0557070707 => add client: name=حيدر كاظم; phone=0557070707
+- شكد سعر شاشة ذكية => find_records: type=product; name=شاشة ذكية
+- لك خيو عطيني كل العملاء => find_records: type=client
+* هيدا سامي الحربي وقّفلي ياه => edit employee: of=سامي الحربي; status=inactive; outcome=proposed
+- بدي إجازة بكرا => request_leave: start=tomorrow/{+1 day}
+- لسا في طلبات إجازة معلقة؟ => get_leaves: status=pending

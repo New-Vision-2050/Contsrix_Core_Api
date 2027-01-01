@@ -6,6 +6,7 @@ namespace Modules\Assistant\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Modules\Assistant\Models\Turn;
 use Modules\Assistant\Records\Groups\Forums;
 use Modules\Assistant\Records\Groups\HumanResources;
@@ -109,7 +110,10 @@ class RehearseCommand extends Command
     {
         $record = $catalog->find($type);
         $name = $values['name'] ?? "{$values['first_name']} {$values['last_name']}";
-        if (! $record->lookup->names($rehearsal->viewer(), [], null)->contains($name) && ($failure = $rehearsal->change($record, 'add', null, $values)) !== null) {
+        // A filled profile gives an employee the names in between too.
+        $isThere = $record->lookup->names($rehearsal->viewer(), [], null)->contains(fn (string $one) => $one === $name
+            || (isset($values['first_name']) && Str::is("{$values['first_name']} *{$values['last_name']}*", $one)));
+        if (! $isThere && ($failure = $rehearsal->change($record, 'add', null, $values)) !== null) {
             $this->error("Assistant: {$type} {$name}: {$failure}");
         }
     }

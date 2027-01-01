@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Modules\Assistant\Support\Picker;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\Company\CompanyCore\Models\Domain;
 use Modules\JobTitle\Models\JobTitle;
@@ -265,6 +266,66 @@ class AssistantActionsTest extends TestCase
         $this->assertStringContainsString('إضافة', $add(['name' => 'إجازة حج', 'paid' => true])->json('card.title'));
     }
 
+    public function test_correcting_a_record_that_is_still_on_its_card_changes_the_card(): void
+    {
+        $this->grant($this->actor, Permission::LEAVE_TYPE_CREATE());
+        $conversation = null;
+        $change = function (array $arguments) use (&$conversation): TestResponse {
+            $turn = $this->dashboard()->postJson('/api/v1/assistant/messages', ['text' => 'كمل', 'conversation_id' => $conversation])->assertOk()->json('payload');
+            $conversation = $turn['conversation_id'];
+            $response = $this->tool($turn['stream_token'], 'change_record', ['type' => 'leave_type', ...$arguments])->assertOk();
+            $this->finish($turn['stream_token']);
+
+            return $response;
+        };
+        $change(['action' => 'add', 'values' => ['name' => 'إجازة زواج', 'paid' => true]])->assertJsonStructure(['card' => ['id']]);
+
+        // Another name is another record, which needs the permission to edit.
+        $change(['action' => 'edit', 'name' => 'إجازة حج', 'values' => ['paid' => false]])->assertJsonPath('error', 'not_allowed');
+
+        $card = $change(['action' => 'edit', 'name' => 'اجازة زواج', 'values' => ['name' => 'إجازة عرس']])->json('card');
+        $this->assertStringContainsString('إضافة', $card['title']);
+        $this->confirm($card['id'])->assertJsonPath('payload.status', 'done');
+        $this->assertSame(['إجازة عرس' => 1], DB::table('leave_types')->where('company_id', $this->company->id)->where('name', 'like', '%إجازة%')->pluck('is_payed', 'name')->all());
+    }
+
+    public function test_what_was_said_of_an_unfinished_record_is_kept(): void
+    {
+        $this->grant($this->actor, Permission::ECOMMERCE_COUPON_CREATE());
+        $conversation = null;
+        $change = function (array $arguments) use (&$conversation): array {
+            $turn = $this->dashboard()->postJson('/api/v1/assistant/messages', ['text' => 'كمل', 'conversation_id' => $conversation])->assertOk()->json('payload');
+            $conversation = $turn['conversation_id'];
+            $this->tool($turn['stream_token'], 'change_record', ['type' => 'coupon', ...$arguments])->assertOk()->assertJsonPath('error', 'not_ready');
+            $this->finish($turn['stream_token']);
+
+            $asked = DB::table('assistant_messages')->where(['conversation_id' => $conversation, 'role' => 'user'])->orderByDesc('position')->value('turn_id');
+
+            return json_decode(DB::table('assistant_events')->where('turn_id', $asked)->value('arguments'), true);
+        };
+
+        // The name beside the values is theirs.
+        $this->assertSame(['title' => 'خصم الشتاء'], $change(['action' => 'add', 'name' => 'خصم الشتاء'])['values']);
+        $change(['action' => 'edit', 'name' => 'خصم الشتاء', 'values' => ['code' => 'WINTER']]);
+        $this->assertEquals(
+            ['action' => 'add', 'type' => 'coupon', 'values' => ['title' => 'خصم الشتاء', 'code' => 'WINTER', 'discount_amount' => 5]],
+            $change(['action' => 'add', 'values' => ['discount_amount' => 5]]),
+        );
+        $this->assertEquals(['title' => 'خصم العيد'], $change(['action' => 'add', 'values' => ['title' => 'خصم العيد']])['values']);
+    }
+
+    public function test_the_word_for_what_it_is_may_come_before_the_name(): void
+    {
+        $names = collect([1 => 'خصم الصيف', 2 => 'خصم الشتاء', 3 => 'كوبون العيد', 4 => 'شاشة ذكية', 5 => 'الماس']);
+        $pick = function (string $wanted) use ($names) {
+            $needs = [];
+
+            return Picker::pick($names, $wanted, 'كوبون', $needs);
+        };
+
+        $this->assertSame([1, 1, 3, 4, 5, null, null], array_map($pick, ['كوبون خصم الصيف', 'الكوبون الصيف', 'كوبون العيد', 'الشاشة الذكية', 'الماس', 'عرض خصم الصيف', 'كوبون خصم']));
+    }
+
     public function test_the_other_one_is_the_one_that_is_left_of_those_in_the_chat(): void
     {
         $this->grant($this->actor, Permission::LEAVE_TYPE_DELETE());
@@ -288,6 +349,20 @@ class AssistantActionsTest extends TestCase
         $this->assertStringContainsString('إجازة حج', json_encode($delete('وامسح التاني كمان', 'إجازة زواج')['lines'], JSON_UNESCAPED_UNICODE));
     }
 
+    public function test_leave_is_not_requested_for_someone_else_or_without_a_reason(): void
+    {
+        $this->travelTo('2027-01-03 12:00:00'); // a Sunday
+        $this->assignPolicy('سنوية', days: 21);
+
+        foreach (['قدم اجازة لسامي الحربي بكرة', 'اجازة سامي بكرة', 'request leave for سامي tomorrow'] as $text) {
+            $this->assertSame('أقدم طلب إجازة لصاحب هذا الحساب فقط. الموظف يقدم طلبه من حسابه.', $this->propose($text, 'request_leave', ['start' => 'tuesday'])->json('answer'));
+        }
+        $this->assertStringContainsString('السبب', $this->propose('عايز إجازة سنوية لمدير الفرع بكرة', 'request_leave', [
+            'leave_type' => 'سنوية', 'start' => 'tuesday', 'reason' => 'غير محدد',
+        ])->json('answer'));
+        $this->assertNotNull($this->propose('عايز إجازة سنوية بكرة عشان فرح سامي', 'request_leave', ['leave_type' => 'سنوية', 'start' => 'tuesday', 'reason' => 'فرح سامي'])->json('card'));
+    }
+
     public function test_a_user_requests_their_own_leave(): void
     {
         $this->travelTo('2027-01-03 12:00:00'); // a Sunday
@@ -298,6 +373,11 @@ class AssistantActionsTest extends TestCase
             'نوع الإجازة، من: ',
             $this->propose('عايز إجازة من الثلاثاء', 'request_leave', ['start' => 'tuesday'])->json('answer'),
         );
+
+        // Nothing else is missing: the trip is the reason.
+        $this->assertMatchesRegularExpression('/^لأكمل الطلب أحتاج:\n- نوع الإجازة، من: [^\n]+$/u', $this->propose('عايز إجازة الثلاثاء عشان سفر', 'request_leave', [
+            'leave_type' => 'سفر', 'start' => 'tuesday',
+        ])->json('answer'));
 
         $card = $this->propose('عايز إجازة سنوية 3 أيام من الثلاثاء عشان السفر', 'request_leave', [
             'leave_type' => 'سنوية', 'start' => 'tuesday', 'days' => 3, 'reason' => 'السفر',

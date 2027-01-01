@@ -147,6 +147,14 @@ class ChangeRecordTest extends TestCase
         $this->assertNull($change('project_contractor', 'delete', 'التاني', ['said' => 'شركة الفجر']));
         $this->assertSame([['شركة النور'], []], [$left('برج النخيل'), $left('طريق الساحل')]);
 
+        // The model left out what the message names.
+        $named = ['name' => 'شركة السلام', 'country' => 'المملكة العربية السعودية'];
+        $this->assertStringContainsString('طريق الساحل', $change('project_contractor', 'add', null, $named));
+        $this->assertNull($change('project_contractor', 'add', null, [...$named, 'said' => 'ضيف المقاول شركة السلام لبرج النخيل']));
+        $this->assertContains('شركة السلام', $left('برج النخيل'));
+        $this->assertNull($change('project_contractor', 'delete', null, ['said' => 'امسح شركة السلام']));
+        $this->assertSame(['شركة النور'], $left('برج النخيل'));
+
         $join = ['project' => 'برج النخيل', 'employees' => 'سامي الحربي'];
         $role = DB::table('project_employees')->where('project_id', $projects['برج النخيل'])->where('user_id', $this->actor->id);
         $roleId = (clone $role)->value('project_role_id');

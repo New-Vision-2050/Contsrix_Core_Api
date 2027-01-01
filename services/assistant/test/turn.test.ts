@@ -137,6 +137,16 @@ test("a confirmation card goes to the dashboard and not to the model", async () 
   assert.ok(!JSON.stringify(requests.filter((request) => request.url === "/v1/chat/completions")).includes("card-1"));
 });
 
+test("a call that the model closed too early keeps its values", async () => {
+  const broken = { action: 'add\n</function>\n</tool_call>\n<parameter=forum_group>\n{"name": "الرياضة"}', type: "forum_group" };
+  modelSteps = [[{ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: "c1", function: { name: "get_attendance", arguments: JSON.stringify(broken) } }] } }] }], [say("تم"), usage]];
+
+  await ask();
+
+  const tool = requests.find((request) => request.url.endsWith("/tools/get_attendance"))!;
+  assert.deepEqual(tool.body, { arguments: { action: "add", values: { name: "الرياضة" }, type: "forum_group" } });
+});
+
 test("files are read and asked about, and end in a card", async () => {
   files = [
     { id: "f1", name: "سيرة.txt", kind: "text", content: "الاسم\u200f: ليلى  حسن" },
