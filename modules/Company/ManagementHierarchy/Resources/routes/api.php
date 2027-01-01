@@ -30,7 +30,7 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
 //            ->permission(Permission::ORGANIZATION_BRANCH_VIEW(), Permission::ORGANIZATION_MANAGEMENT_VIEW());
 
         Route::post('/assign-users', [UserCanAccessManagementHierarchyController::class, 'assignUsers'])
-            ->permission(Permission::ORGANIZATION_BRANCH_UPDATE(), Permission::ORGANIZATION_MANAGEMENT_UPDATE());
+            ->permission(Permission::ORGANIZATION_BRANCH_UPDATE());
 
         Route::get('/branch/{managementHierarchyId}/users', [UserCanAccessManagementHierarchyController::class, 'getUsersByBranch']);
 //            ->permission(Permission::ORGANIZATION_BRANCH_VIEW(), Permission::ORGANIZATION_MANAGEMENT_VIEW());
@@ -39,7 +39,7 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
 //            ->permission(Permission::ORGANIZATION_BRANCH_VIEW(), Permission::ORGANIZATION_MANAGEMENT_VIEW())
 
         Route::delete('/user/{userId}/branch/{managementHierarchyId}', [UserCanAccessManagementHierarchyController::class, 'removeUserFromBranch'])
-            ->permission(Permission::ORGANIZATION_BRANCH_UPDATE(), Permission::ORGANIZATION_MANAGEMENT_UPDATE());
+            ->permission(Permission::ORGANIZATION_BRANCH_UPDATE());
 
         Route::get('/check/{userId}/{managementHierarchyId}', [UserCanAccessManagementHierarchyController::class, 'checkUserAccess']);
 //            ->permission(Permission::ORGANIZATION_BRANCH_VIEW(), Permission::ORGANIZATION_MANAGEMENT_VIEW());
@@ -69,8 +69,8 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::post('/make-branch-main/{id}', [ManagementHierarchyController::class, 'makeBranchMain'])->permission(Permission::ORGANIZATION_BRANCH_UPDATE());
     Route::post('/', [ManagementHierarchyController::class, 'store']);
     Route::get('/{id}', [ManagementHierarchyController::class, 'show'])->permission(Permission::ORGANIZATION_BRANCH_VIEW() , Permission::ORGANIZATION_MANAGEMENT_VIEW());
-    Route::put('/{id}', [ManagementHierarchyController::class, 'update'])->permission(Permission::ORGANIZATION_BRANCH_UPDATE() ,Permission::ORGANIZATION_MANAGEMENT_UPDATE());
-    Route::delete('/{id}', [ManagementHierarchyController::class, 'delete'])->permission(Permission::ORGANIZATION_BRANCH_DELETE(),Permission::ORGANIZATION_MANAGEMENT_DELETE());
+    Route::put('/{id}', [ManagementHierarchyController::class, 'update'])->permission(Permission::ORGANIZATION_BRANCH_UPDATE());
+    Route::delete('/{id}', [ManagementHierarchyController::class, 'delete'])->permission(Permission::ORGANIZATION_BRANCH_DELETE());
 
     // Department cloning routes
     Route::post('/clone-department', [ManagementHierarchyCloneController::class, 'cloneManagement']);
