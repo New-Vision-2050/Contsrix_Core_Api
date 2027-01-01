@@ -8,7 +8,9 @@ use App\Support\Permission\PermissionCheck;
 use BackedEnum;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Str;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Enums\FieldKind;
 use Modules\Assistant\Exceptions\NotReady;
@@ -190,6 +192,7 @@ class RecordForm
             return Picker::pick($field->lookup->names($viewer, $params, $wanted), $wanted, $field->label(), $needs);
         };
 
+        $before = count($needs);
         $value = match ($field->kind) {
             FieldKind::EMAIL => Contact::email($text, $said),
             FieldKind::PHONE => Contact::phone($text, $said),
@@ -203,16 +206,31 @@ class RecordForm
             FieldKind::MONTH_DAY => preg_match('/^\d{2}-\d{2}$/', $text) ? $text : (substr((string) $this->day($text), 5) ?: null),
             FieldKind::CHOICE => $this->choice($field, $text),
             FieldKind::LOOKUP => $pick($text),
-            FieldKind::LOOKUPS => collect(is_array($given) ? $given : preg_split('/\s*[,،]\s*/u', $text))
-                ->filter(fn ($name) => is_string($name) && $name !== '')->map(fn (string $name) => $pick($name))->filter()->map(fn ($id) => (string) $id)->unique()->sort()->values()->all(),
+            FieldKind::LOOKUPS => $this->chosen($given, $said)->map(fn (string $name) => $pick($name))->filter()->map(fn ($id) => (string) $id)->unique()->sort()->values()->all(),
             default => $text,
         };
 
-        if ($value === null && $field->kind !== FieldKind::LOOKUP) {
+        if (($value === null || $value === []) && count($needs) === $before) {
             $needs[] = $this->question($field, $params, $viewer);
         }
 
         return $value;
+    }
+
+    /**
+     * The model likes to take all the choices it was shown. Several count only when the user wrote one of
+     * them, or asked for all.
+     *
+     * @return Collection<int, string>
+     */
+    private function chosen(mixed $given, string $said): Collection
+    {
+        $names = collect(is_array($given) ? $given : preg_split('/\s*[,،]\s*/u', (string) $given))->filter(fn ($name) => is_string($name) && $name !== '');
+        $said = Words::plain($said);
+        $words = fn (string $name) => array_filter(explode(' ', Words::plain($name)), fn (string $word) => mb_strlen($word) > 2);
+        $isSaid = fn (string $name) => Str::contains($said, $words($name));
+
+        return $names->count() < 2 || $names->contains($isSaid) || preg_match('/(^|\s)(ال)?(كل|كلهم|جميع|اتنين|اثنين|all|both)(\s|$)/u', $said) ? $names : collect();
     }
 
     private function day(string $text): ?string
@@ -279,7 +297,10 @@ class RecordForm
             default => $needs[] = $field->label(),
         };
 
-        return $needs[0] ?? $field->label();
+        // Nothing is added when there is one choice only.
+        return $needs[0] ?? __('assistant.need.choose', [
+            'label' => $field->label(), 'choices' => $field->lookup->names($viewer, $params, null)->first(),
+        ]);
     }
 
     private function assertAllowed(Record $record, Field $field): void

@@ -219,6 +219,22 @@ class AssistantActionsTest extends TestCase
         }
     }
 
+    public function test_choices_that_the_user_did_not_make_are_asked_for(): void
+    {
+        $this->grant($this->actor, Permission::USER_CREATE());
+        DB::table('users_can_access_management_hierarchies')->insert([
+            'id' => (string) Str::uuid(), 'user_id' => $this->actor->id, 'management_hierarchy_id' => $this->branch('جدة'),
+        ]);
+        tenancy()->initialize($this->company);
+        $client = fn (string $said, array $branches) => $this->propose("ضيف عميل اسمه محمود رقمه 0501234567 ايميله m@example.test {$said}", 'change_record', [
+            'action' => 'add', 'type' => 'client', 'values' => ['name' => 'محمود', 'phone' => '0501234567', 'email' => 'm@example.test', 'branches' => $branches],
+        ]);
+
+        $this->assertStringContainsString('الفروع، من: ', $client('', ['الرياض', 'جدة'])->assertJsonMissingPath('card')->json('answer'));
+        $this->assertSame('جدة', collect($client('في جده', ['جدة'])->json('card.lines'))->firstWhere('label', 'الفروع')['value']);
+        $this->assertSame('الرياض، جدة', collect($client('في كل الفروع', ['الرياض', 'جدة'])->json('card.lines'))->firstWhere('label', 'الفروع')['value']);
+    }
+
     public function test_a_user_requests_their_own_leave(): void
     {
         $this->travelTo('2027-01-03 12:00:00'); // a Sunday
