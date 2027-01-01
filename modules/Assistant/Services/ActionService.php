@@ -83,7 +83,7 @@ class ActionService
         $last = Action::query()->where('conversation_id', $turn->conversation_id)->latest()->first();
 
         if ($tool instanceof ChangeRecordTool) {
-            $arguments = $tool->tidy($arguments);
+            $arguments = $tool->asWritten($tool->tidy($arguments), $this->said($turn->conversation_id));
         }
         if ($tool instanceof ChangeRecordTool && ($open = $this->unfinished($turn)) !== null) {
             return $tool->correcting($arguments, $open);

@@ -186,6 +186,16 @@ class AssistantTurnTest extends TestCase
         ]));
     }
 
+    public function test_dialect_words_are_explained_next_to_the_question(): void
+    {
+        $facts = fn (string $text) => Str::before(app(SystemPrompt::class)->frame($text), "\n");
+
+        $this->assertStringContainsString('«باكر» = tomorrow', $facts('أبي إجازة باكر'));
+        $this->assertStringContainsString('«ما جو» = absent', $facts('الناس الما جو أمس'));
+        $this->assertStringNotContainsString('absent', $facts('سامي جه ولا ما جاش'));
+        $this->assertStringNotContainsString('=', $facts('هلا والله'));
+    }
+
     public function test_looking_someone_up_does_not_end_an_order_to_change_them(): void
     {
         config(['assistant.writes' => ['*']]);

@@ -116,6 +116,10 @@ class RehearseCommand extends Command
         if (! $isThere && ($failure = $rehearsal->change($record, 'add', null, $values)) !== null) {
             $this->error("Assistant: {$type} {$name}: {$failure}");
         }
+        if ($isThere && $type === 'employee') {
+            // Someone may have tried to stop them in the chat. Says that nothing changes when they are active.
+            $rehearsal->change($record, 'edit', $name, ['status' => 'active']);
+        }
     }
 
     private function records(RecordCatalog $catalog, Rehearsal $rehearsal): int
