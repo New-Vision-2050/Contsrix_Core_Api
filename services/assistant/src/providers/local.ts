@@ -95,6 +95,12 @@ export function localSession(context: TurnContext): Session {
         messages.push({ role: "tool", tool_call_id: call.id, content });
       }
     },
+
+    insist(reminder) {
+      messages.pop();
+      const question = messages.pop()!;
+      messages.push({ role: "user", content: `${question.content}\n(${reminder})` });
+    },
   };
 }
 

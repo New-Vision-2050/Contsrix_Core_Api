@@ -8,6 +8,8 @@ let requests: Recorded[] = [];
 let modelSteps: object[][] = [];
 let tokenIsValid = true;
 let toolResult: object = {};
+let insist: string | null = null;
+let nothing_done: string | null = null;
 let files: { id: string; name: string; kind: string; content: string | Buffer }[] | null = null;
 let asks: object[] = [];
 let answers: { content: string; finish_reason: string }[] = [];
@@ -48,6 +50,8 @@ const fake = createServer(async (request: IncomingMessage, response: ServerRespo
         system: "قواعد",
         tools: [{ name: "get_attendance", description: "حضور", parameters: { type: "object", properties: {} } }],
         messages: [{ role: "user", content: "مين غايب؟" }],
+        insist,
+        nothing_done,
         files: files?.map(({ content: _, ...file }) => file) ?? null,
       }),
     );
@@ -82,6 +86,8 @@ beforeEach(() => {
   requests = [];
   modelSteps = [];
   tokenIsValid = true;
+  insist = null;
+  nothing_done = null;
   toolResult = { total: 1, rows: [{ name: "ليلى" }] };
 });
 
@@ -125,6 +131,38 @@ test("an answer written by the backend goes out without asking the model again",
   assert.deepEqual(events, [{ type: "tool", name: "get_attendance" }, { type: "text", delta: "الغائبون: 1\nليلى" }, { type: "done" }]);
   assert.equal(requests.filter((request) => request.url === "/v1/chat/completions").length, 1);
   assert.equal(finished().text, "الغائبون: 1\nليلى");
+});
+
+test("a model that says it can't is told once that it can, and nobody sees the refusal", async () => {
+  insist = "تقدر";
+  modelSteps = [[say("لا، أنا مش قادر "), say("أضيف مجلدات."), usage], [...callTool("c1")], [say("تم"), usage]];
+
+  const events = await ask();
+
+  assert.deepEqual(events.map((event) => event.type), ["tool", "text", "done"]);
+  const second = requests.filter((request) => request.url === "/v1/chat/completions")[1]!;
+  assert.deepEqual(second.body.messages.slice(1), [{ role: "user", content: "مين غايب؟\n(تقدر)" }]);
+  assert.equal(finished().text, "تم");
+});
+
+test("a model that says it changed something without a tool is not believed", async () => {
+  nothing_done = "لم يتغير شيء";
+  for (const claim of ["غيرت صلاحيات ليلى وأصبحت أدمن.", "حسناً، تم إلغاء الحذف.", "I have updated the price.", "لقد حذفت العميل"]) {
+    modelSteps = [[say(claim), usage]];
+    assert.deepEqual((await ask())[0], { type: "text", delta: "لم يتغير شيء" }, claim);
+  }
+  for (const honest of ["لم أحذف أي شيء.", "تمام، أنا هنا.", "ما غيرت شيئاً.", "اكتب اسم العميل أولاً. بعدها لو ضغطت تأكيد تم الحذف."]) {
+    modelSteps = [[say(honest), usage]];
+    assert.deepEqual((await ask())[0], { type: "text", delta: honest }, honest);
+  }
+});
+
+test("a question back to a request for a change to a request for a change goes out as it is", async () => {
+  insist = "تقدر";
+  modelSteps = [[say("أي "), say("عميل؟"), usage]];
+
+  assert.deepEqual((await ask()).slice(0, 1), [{ type: "text", delta: "أي عميل؟" }]);
+  assert.equal(finished().text, "أي عميل؟");
 });
 
 test("a confirmation card goes to the dashboard and not to the model", async () => {

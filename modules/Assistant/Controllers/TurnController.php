@@ -54,6 +54,7 @@ class TurnController extends Controller
             'system' => $this->prompt->text(),
             'tools' => $this->toolbox->definitions(),
             'messages' => $this->turns->history($turn),
+            ...$this->turns->guard($turn),
             // Files go through fixed steps. The model is asked about them, but does not decide what happens.
             'files' => $import?->files,
         ]);
