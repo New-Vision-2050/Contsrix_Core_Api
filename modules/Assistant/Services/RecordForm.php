@@ -234,7 +234,7 @@ class RecordForm
             },
             FieldKind::DATE => $this->day($text),
             FieldKind::MONTH_DAY => preg_match('/^\d{2}-\d{2}$/', $text) ? $text : (substr((string) $this->day($text), 5) ?: null),
-            FieldKind::CHOICE => $this->choice($field, $text),
+            FieldKind::CHOICE => $this->choice($field, $text, $said),
             FieldKind::LOOKUP => $pick($text),
             FieldKind::LOOKUPS => $this->chosen($given, $said)->map(fn (string $name) => $pick($name))->filter()->map(fn ($id) => (string) $id)->unique()->sort()->values()->all(),
             default => Words::asWritten($text, $said),
@@ -276,8 +276,11 @@ class RecordForm
         }
     }
 
-    private function choice(Field $field, string $text): ?string
+    private function choice(Field $field, string $text, string $said): ?string
     {
+        // "Stop the project" where "inactive" is something else.
+        $stops = preg_match('/(^|\s)[وف]?(ا?وقف\p{L}{0,2}|stop|pause)(\s|$)/u', Words::plain(Str::afterLast($said, "\n"))) === 1;
+        $text = $stops && $text === 'inactive' && in_array('stopped', $field->options, true) ? 'stopped' : $text;
         // "publishing": true
         $text = $text === '1' && in_array('published', $field->options, true) ? 'published' : $text;
         foreach ($field->options as $value => $label) {

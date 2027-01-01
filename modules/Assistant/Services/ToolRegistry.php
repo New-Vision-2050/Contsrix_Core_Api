@@ -75,8 +75,8 @@ class ToolRegistry
 
         $arguments = $tool instanceof WriteTool ? $this->actions->inChat($tool, $validator->validated(), $turn) : $validator->validated();
 
-        if ($tool instanceof ChangeRecordTool && ($other = $tool->ofItsKind($arguments, $viewer)) !== $arguments && $this->toolbox->allows($tool, $other)) {
-            $arguments = $other;
+        if ($tool instanceof ChangeRecordTool) {
+            $arguments = $tool->ofItsKind($arguments, $viewer, fn (array $other) => $this->toolbox->allows($tool, $other));
         }
 
         // Checked again here, at the moment of the call.
@@ -117,8 +117,8 @@ class ToolRegistry
         }
 
         // "Move Layla to Jeddah": it looks her up first, and must go on to the change.
-        $isLookingUp = $this->prompt->asksForChange((string) Message::query()->where(['turn_id' => $turn->id, 'role' => 'user'])->value('content'))
-            && Event::query()->where('turn_id', $turn->id)->doesntExist();
+        $next = Event::query()->where('turn_id', $turn->id)->exists() ? null
+            : $this->prompt->afterLookingUp((string) Message::query()->where(['turn_id' => $turn->id, 'role' => 'user'])->value('content'));
         $record(ToolOutcome::ALLOWED, null, $result->total, $arguments);
 
         $fields = array_keys(array_filter($tool->fields(), fn (bool $mayLeave) => $mayLeave || ! $viewer->leavesServer));
@@ -133,8 +133,8 @@ class ToolRegistry
             ...$result->summary,
             ...($result->note === null ? [] : ['note' => __("assistant.note.{$result->note}")]),
             'rows' => $rows,
-            ...($isLookingUp
-                ? ['next' => 'لو الرسالة تطلب إضافة أو تعديلاً أو حذفاً استدعِ change_record الآن. لو كانت سؤالاً أجب عنه من النتيجة.']
+            ...($next !== null
+                ? ['next' => $next]
                 : $this->answer($viewer, $this->write($tool, $arguments, $result))),
         ];
     }

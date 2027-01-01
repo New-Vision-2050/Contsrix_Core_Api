@@ -163,6 +163,16 @@ class SystemPrompt
             : null;
     }
 
+    /** What to do with what was found. Null: show it. */
+    public function afterLookingUp(string $question): ?string
+    {
+        return match (true) {
+            ! $this->asksForChange($question) => null,
+            $this->sounds(Franco::read($question) ?? $question, self::ASKS_FOR_CHANGE, 'change_record') => 'لو الرسالة تطلب إضافة أو تعديلاً أو حذفاً استدعِ change_record الآن. لو كانت سؤالاً أجب عنه من النتيجة.',
+            default => 'هذه القيمة القديمة. المستخدم كتب قيمة جديدة ليحفظها: استدعِ change_record بـ edit الآن، ولا تعرض القديمة.',
+        };
+    }
+
     /** About permissions too, which no tool changes. */
     public function isAboutChange(string $question): bool
     {

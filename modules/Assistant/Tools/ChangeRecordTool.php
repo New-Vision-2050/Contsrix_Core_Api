@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Tools;
 
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -163,23 +164,29 @@ class ChangeRecordTool implements WriteTool
 
     /**
      * "Delete Mahmoud": nothing says if that is an employee or a client, so the one who is there is meant.
+     * "Stop Summer Sale" is the coupon with that name, when there is nothing else with it.
      *
      * @param  array<string, mixed>  $arguments
+     * @param  Closure  $mayBe  fn (array $arguments): bool, if the user may do that
      * @return array<string, mixed>
      */
-    public function ofItsKind(array $arguments, Viewer $viewer): array
+    public function ofItsKind(array $arguments, Viewer $viewer, Closure $mayBe): array
     {
         $name = $arguments['name'] ?? null;
-        if ($arguments['action'] === 'add' || blank($name) || ! in_array($arguments['type'], self::PEOPLE, true)) {
+        if ($arguments['action'] === 'add' || blank($name) || mb_strlen(Words::plain($name)) < 3) {
             return $arguments;
         }
-        $has = fn (string $type) => Picker::matches($this->catalog->find($type)->lookup->names($viewer, [], $name), $name)->isNotEmpty();
-        if ($has($arguments['type'])) {
+        $found = fn (string $type) => Picker::matches($this->catalog->find($type)->lookup->names($viewer, [], $name), $name);
+        if ($found($arguments['type'])->isNotEmpty() || Words::withoutKind($name, $this->record($arguments)->label()) !== null) {
             return $arguments;
         }
-        $others = array_values(array_filter(array_diff(self::PEOPLE, [$arguments['type']]), $has));
 
-        return count($others) === 1 ? [...$arguments, 'type' => $others[0]] : $arguments;
+        $arePeople = in_array($arguments['type'], self::PEOPLE, true);
+        $others = collect($arePeople ? self::PEOPLE : array_keys($this->catalog->all()))
+            ->reject(fn (string $type) => $type === $arguments['type'] || ! $mayBe([...$arguments, 'type' => $type]))
+            ->filter(fn (string $type) => $found($type)->contains(fn (string $title) => $arePeople || Words::plain($title) === Words::plain($name)));
+
+        return $others->count() === 1 ? [...$arguments, 'type' => $others->first()] : $arguments;
     }
 
     /** Most of the letters are the same: one of the two is the other, written wrong. */
