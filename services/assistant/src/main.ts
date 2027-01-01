@@ -56,7 +56,7 @@ export const server = createServer((request, response) => {
   const abort = new AbortController();
   response.on("close", () => abort.abort());
 
-  runTurn(token, emit, AbortSignal.any([abort.signal, AbortSignal.timeout(280_000)]))
+  runTurn(token, emit, abort.signal)
     .catch((error: unknown) => {
       if (!(error instanceof TurnRefused) && !abort.signal.aborted) {
         console.error("turn failed:", error instanceof Error ? error.message : error);

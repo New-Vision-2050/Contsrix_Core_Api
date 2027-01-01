@@ -9,6 +9,7 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -110,13 +111,14 @@ class Rehearsal
     /**
      * One message to the model itself, through the assistant service.
      *
+     * @param  list<UploadedFile>  $files
      * @return array{conversation: string, text: string, card: array<string, mixed>|null, seconds: float}
      */
-    public function say(string $text, ?string $conversation, string $service): array
+    public function say(string $text, ?string $conversation, string $service, array $files = []): array
     {
-        $turn = $this->send('messages', ['text' => $text, 'conversation_id' => $conversation])['payload'];
+        $turn = $this->send('messages', ['text' => $text, 'conversation_id' => $conversation], files: $files)['payload'];
         $start = microtime(true);
-        $stream = Http::withHeaders(['X-Assistant-Turn' => $turn['stream_token']])->timeout(180)->post($service)->body();
+        $stream = Http::withHeaders(['X-Assistant-Turn' => $turn['stream_token']])->timeout($files === [] ? 180 : 1200)->post($service)->body();
         preg_match_all('/^data: ?(.+)$/m', $stream, $found);
         $events = collect($found[1])->map(fn (string $event) => json_decode($event, true));
 
@@ -334,14 +336,17 @@ class Rehearsal
     /**
      * @param  array<string, mixed>  $body
      * @param  string|null  $turn  the assistant service's token. Without it, the user's own login
+     * @param  list<UploadedFile>  $files
      * @return array<string, mixed>
      */
-    private function send(string $path, array $body, ?string $turn = null): array
+    private function send(string $path, array $body, ?string $turn = null, array $files = []): array
     {
         $headers = $turn === null
             ? ['Authorization' => 'Bearer '.JWTAuth::claims(['token_ability' => 'access-api', 'auth_time' => 0])->fromUser($this->viewer->user), 'X-Tenant' => $this->company()]
             : ['X-Assistant-Turn' => $turn, 'X-Assistant-Secret' => config('assistant.service_secret')];
-        $request = Request::create("/api/v1/assistant/{$path}", 'POST', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], content: json_encode($body));
+        $request = $files === []
+            ? Request::create("/api/v1/assistant/{$path}", 'POST', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], content: json_encode($body))
+            : Request::create("/api/v1/assistant/{$path}", 'POST', array_filter($body), files: ['files' => $files], server: ['HTTP_ACCEPT' => 'application/json']);
         $request->headers->add([...$headers, 'Accept-Language' => 'ar']);
 
         $this->app['auth']->forgetGuards();

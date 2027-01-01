@@ -1,5 +1,5 @@
 import { config } from "./config.ts";
-import type { Prompt, ToolCall, TurnContext } from "./providers/types.ts";
+import type { Ask, Prompt, ToolCall, TurnContext } from "./providers/types.ts";
 
 export class TurnRefused extends Error {}
 
@@ -36,8 +36,21 @@ export class Backend {
 
   async tool(call: ToolCall, signal: AbortSignal): Promise<ToolOutput> {
     const path = `/tools/${encodeURIComponent(call.name)}`;
-    const { answer, card, ...data } = await this.#call<{ answer?: string; card?: unknown }>("POST", path, { arguments: call.arguments }, signal);
-    return { content: JSON.stringify(data), answer, card };
+    return output(await this.#call("POST", path, { arguments: call.arguments }, signal));
+  }
+
+  async file(id: string, signal: AbortSignal): Promise<Uint8Array> {
+    const response = await request("GET", `/turn/files/${encodeURIComponent(id)}`, undefined, signal, { "X-Assistant-Turn": this.#token });
+    return new Uint8Array(await response.arrayBuffer());
+  }
+
+  /** What was read in the files that are not tables. Gives what the model has to say about them. */
+  async read(texts: Record<string, string>, signal: AbortSignal): Promise<Ask[]> {
+    return (await this.#call<{ asks: Ask[] }>("POST", "/files/read", { texts }, signal)).asks;
+  }
+
+  async fill(answers: Record<string, unknown>, isCut: boolean, signal: AbortSignal): Promise<ToolOutput> {
+    return output(await this.#call("POST", "/files/fill", { answers, is_cut: isCut }, signal));
   }
 
   finish(result: TurnResult): Promise<unknown> {
@@ -49,21 +62,29 @@ export class Backend {
   }
 }
 
+function output({ answer, card, ...data }: { answer?: string; card?: unknown }): ToolOutput {
+  return { content: JSON.stringify(data), answer, card };
+}
+
 /** The text in front of every question. It belongs to no user. */
 export function fetchPrompt(): Promise<Prompt> {
   return callBackend("GET", "/prompt", undefined, AbortSignal.timeout(30_000));
 }
 
-async function callBackend<T>(
+async function callBackend<T>(...options: Parameters<typeof request>): Promise<T> {
+  return (await (await request(...options)).json()) as T;
+}
+
+async function request(
   method: string,
   path: string,
   body: unknown,
   signal: AbortSignal,
   headers: Record<string, string> = {},
-): Promise<T> {
+): Promise<Response> {
   const response = await fetch(`${config.backendUrl}/api/v1/assistant${path}`, {
     method,
-    signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
     headers: {
       Accept: "application/json",
       "Content-Type": "application/json",
@@ -74,5 +95,5 @@ async function callBackend<T>(
   });
   if (response.status === 401 || response.status === 403) throw new TurnRefused();
   if (!response.ok) throw new Error(`backend answered ${response.status} on ${path}`);
-  return (await response.json()) as T;
+  return response;
 }

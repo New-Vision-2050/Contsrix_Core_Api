@@ -17,6 +17,18 @@ return [
     'writes' => array_values(array_filter(array_map('trim', explode(',', (string) env('ASSISTANT_WRITES', ''))))),
     'action_ttl_seconds' => 600,
 
+    // Files that fill employees' profiles.
+    'import' => [
+        'max_files' => 15,
+        'max_kilobytes' => 30 * 1024,
+        'max_employees' => 100,
+        // The model reads a page in about a minute, and a folder has several.
+        'ttl_seconds' => 1800,
+        'review_seconds' => 3600,
+        // A request is stopped after 30 seconds, and checking everything again is a part of it.
+        'save_seconds' => 12,
+    ],
+
     'turn_ttl_seconds' => (int) env('ASSISTANT_TURN_TTL', 300),
     'max_steps' => 8,
     'max_rows' => 20,

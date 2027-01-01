@@ -11,8 +11,30 @@ export type Prompt = {
   tools: ToolDefinition[];
 };
 
+export type UploadedFile = { id: string; name: string; kind: "table" | "pdf" | "docx" | "text" | "image" };
+
+/** One question about a file. The answer is JSON in the shape of the schema. */
+export type Ask = {
+  id: string;
+  system: string;
+  user: string;
+  schema: Schema;
+  /**
+   * Asked first, with true or false for each property of the schema. The answer then has the true ones and
+   * the required ones, and no others: writing empty ones takes most of the time.
+   */
+  choose?: { question: string; schema: Schema };
+  /** What to ask after that. */
+  question?: string;
+  max_tokens: number;
+};
+
+export type Schema = { properties?: Record<string, unknown>; required?: string[]; [keyword: string]: unknown };
+
 export type TurnContext = Prompt & {
   max_steps: number;
+  /** Files that came with the last message. */
+  files?: UploadedFile[] | null;
   messages: { role: "user" | "assistant"; content: string; calls?: Omit<ToolCall, "id">[] }[];
 };
 

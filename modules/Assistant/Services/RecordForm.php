@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Str;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Enums\FieldKind;
+use Modules\Assistant\Exceptions\NothingToChange;
 use Modules\Assistant\Exceptions\NotReady;
 use Modules\Assistant\Records\Field;
 use Modules\Assistant\Records\Record;
@@ -59,11 +60,8 @@ class RecordForm
         foreach ($record->fields as $field) {
             $given = in_array($field, $offered, true) ? ($values[$field->name] ?? null) : null;
             if ($given !== null) {
-                $before = count($needs);
                 $params[$field->param] = $this->read($field, $given, $params, $viewer, $said, $needs);
-                if (count($needs) > $before) {
-                    $asked[] = $field->param;
-                }
+                $asked = array_pad($asked, count($needs), $field->param);
             } elseif (($params[$field->param] ?? null) === null || in_array($field->follows, $changed, true)) {
                 $default = $field->defaultFor($params, $model === null);
                 $params[$field->param] = $default instanceof BackedEnum ? $default->value : $default;
@@ -102,10 +100,10 @@ class RecordForm
             $this->validate($record, $model === null ? 'add' : 'edit', self::url($to, (string) $model?->getKey(), $params), $sent, $asked, $viewer, $needs);
         }
         if ($needs !== []) {
-            throw NotReady::needs($needs);
+            throw NotReady::needs($needs, $asked);
         }
         if ($model !== null && $requests === []) {
-            throw new NotReady(__('assistant_records.already_so'));
+            throw new NothingToChange(__('assistant_records.already_so'));
         }
 
         $warning = $record->guard === null ? null : ($record->guard)($model === null ? 'add' : 'edit', $model, $params, $changed, $viewer);
@@ -262,10 +260,10 @@ class RecordForm
      * The same rules as the screen, in one answer.
      *
      * @param  array<string, mixed>  $sent
-     * @param  list<string>  $asked  params that are in $needs already
+     * @param  list<string|null>  $asked  the param of each of $needs
      * @param  list<string>  $needs
      */
-    private function validate(Record $record, string $action, string $endpoint, array $sent, array $asked, Viewer $viewer, array &$needs): void
+    private function validate(Record $record, string $action, string $endpoint, array $sent, array &$asked, Viewer $viewer, array &$needs): void
     {
         $fields = Arr::keyBy($record->fields, fn (Field $field) => $field->param);
         $labels = array_map(fn (Field $field) => $field->isOffered() || Lang::has("assistant_records.field.{$field->name}") ? $field->label() : $field->param, $fields);

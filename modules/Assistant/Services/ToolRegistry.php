@@ -126,14 +126,14 @@ class ToolRegistry
         }
 
         try {
-            $action = $this->actions->propose($tool, $arguments, $turn, $viewer);
+            $action = $this->actions->propose($tool, $arguments, $turn, $viewer, $refused);
         } catch (NotReady $e) {
-            $record(ToolOutcome::ASKED, null, null, $arguments);
+            $record(ToolOutcome::ASKED, $this->refusals($e->refused), null, $arguments);
 
             return ['error' => 'not_ready', 'message' => $e->getMessage(), 'answer' => $e->getMessage()];
         }
 
-        $record(ToolOutcome::PROPOSED, null, null, $arguments);
+        $record(ToolOutcome::PROPOSED, $this->refusals($refused), null, $arguments);
 
         return [
             'message' => 'ظهر كارت تأكيد للمستخدم. لم يُنفذ شيء بعد.',
@@ -141,6 +141,12 @@ class ToolRegistry
             // For the dashboard. The service takes it out before the model reads the rest.
             'card' => $action->present(),
         ];
+    }
+
+    /** @param  list<string>|null  $refused */
+    private function refusals(?array $refused): ?string
+    {
+        return $refused === null || $refused === [] ? null : 'missing permission: '.implode('; ', $refused);
     }
 
     /**

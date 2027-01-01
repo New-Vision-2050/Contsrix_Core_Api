@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Services;
 
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Assistant\Enums\ToolOutcome;
@@ -20,12 +22,16 @@ class TurnService
     public function __construct(
         private readonly AssistantAccess $access,
         private readonly SystemPrompt $prompt,
+        private readonly ImportService $imports,
     ) {}
 
-    /** @return array{0: Turn, 1: string} the turn and its token. Only the hash is stored. */
-    public function start(User $user, string $text, ?string $conversationId): array
+    /**
+     * @param  list<UploadedFile>  $files
+     * @return array{0: Turn, 1: string} the turn and its token. Only the hash is stored.
+     */
+    public function start(User $user, string $text, ?string $conversationId, array $files = []): array
     {
-        return DB::transaction(function () use ($user, $text, $conversationId) {
+        return DB::transaction(function () use ($user, $text, $conversationId, $files) {
             // One start at a time per user, so two tabs can't pass the limits together.
             User::query()->whereKey($user->getKey())->lockForUpdate()->first(['id']);
             $this->access->assertCanStart($user);
@@ -45,9 +51,13 @@ class TurnService
                 'user_id' => $user->id,
                 'token_hash' => hash('sha256', $token),
                 'status' => TurnStatus::RUNNING,
-                'expires_at' => now()->addSeconds(config('assistant.turn_ttl_seconds')),
+                'expires_at' => now()->addSeconds(config($files === [] ? 'assistant.turn_ttl_seconds' : 'assistant.import.ttl_seconds')),
                 'provider' => config('assistant.provider'),
             ]);
+            if ($files !== []) {
+                $import = $this->imports->keep($turn, $files);
+                $text = trim($text."\n".__('assistant_profile.files', ['names' => implode('، ', array_column($import->files, 'name'))]));
+            }
             $this->addMessage($turn, 'user', $text);
             $conversation->touch();
 
@@ -93,7 +103,7 @@ class TurnService
                 'role' => $message->role,
                 'content' => Str::limit($message->content, config('assistant.history_characters')),
                 ...($message->role === 'assistant' && $calls->has($message->turn_id)
-                    ? ['calls' => $calls[$message->turn_id]->map(fn (Event $event) => ['name' => $event->tool, 'arguments' => (object) $event->arguments])->all()]
+                    ? ['calls' => $calls[$message->turn_id]->map(fn (Event $event) => ['name' => $event->tool, 'arguments' => (object) Arr::except($event->arguments, 'import')])->all()]
                     : []),
             ])
             ->values()

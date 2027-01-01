@@ -6,10 +6,13 @@ namespace Modules\Assistant\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
+use Modules\Assistant\Models\Import;
 use Modules\Assistant\Models\Turn;
 use Modules\Assistant\Requests\FinishTurnRequest;
 use Modules\Assistant\Services\AssistantAccess;
+use Modules\Assistant\Services\ImportService;
 use Modules\Assistant\Services\SystemPrompt;
 use Modules\Assistant\Services\Toolbox;
 use Modules\Assistant\Services\ToolRegistry;
@@ -27,6 +30,7 @@ class TurnController extends Controller
         private readonly Toolbox $toolbox,
         private readonly ToolRegistry $tools,
         private readonly TurnService $turns,
+        private readonly ImportService $imports,
     ) {}
 
     /** The part of every question that never changes. The service keeps the model warm with it. */
@@ -42,6 +46,7 @@ class TurnController extends Controller
     public function context(Request $request): JsonResponse
     {
         $turn = $this->turn($request);
+        $import = $this->imports->of($turn);
 
         return response()->json([
             'provider' => $turn->provider,
@@ -49,6 +54,8 @@ class TurnController extends Controller
             'system' => $this->prompt->text(),
             'tools' => $this->toolbox->definitions(),
             'messages' => $this->turns->history($turn),
+            // Files go through fixed steps. The model is asked about them, but does not decide what happens.
+            'files' => $import?->files,
         ]);
     }
 
@@ -63,6 +70,36 @@ class TurnController extends Controller
             $turn,
             $this->access->viewer(auth()->user(), $turn->provider),
         ));
+    }
+
+    public function file(Request $request, string $file): Response
+    {
+        return response($this->imports->content($this->import($request), $file), 200, ['Content-Type' => 'application/octet-stream']);
+    }
+
+    /** The text of the files is here. Answers what the model still has to say about it. */
+    public function read(Request $request): JsonResponse
+    {
+        $texts = array_filter((array) $request->json('texts', []), is_string(...));
+
+        return response()->json(['asks' => $this->imports->questions($this->import($request), $texts)]);
+    }
+
+    /** The answers of the model are here. Ends in a card, or in what is missing for one. */
+    public function fill(Request $request): JsonResponse
+    {
+        $turn = $this->turn($request);
+        $this->imports->finish($this->import($request), (array) $request->json('answers', []), $request->boolean('is_cut'));
+
+        return response()->json($this->tools->call('fill_profiles', [], $turn, $this->access->viewer(auth()->user(), $turn->provider)));
+    }
+
+    private function import(Request $request): Import
+    {
+        $turn = $this->turn($request);
+        app()->setLocale(Words::languageOf($this->turns->question($turn)));
+
+        return $this->imports->of($turn) ?? abort(404);
     }
 
     public function finish(FinishTurnRequest $request): JsonResponse

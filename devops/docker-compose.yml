@@ -69,8 +69,11 @@ services:
             ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
             ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-6}
         cpus: 1
-        mem_limit: 256m
+        # Reading the text in a picture takes most of it.
+        mem_limit: 768m
         read_only: true
+        # Uploaded files, while their text is read. In memory only.
+        tmpfs: ["/tmp:size=200m,mode=1777"]
         cap_drop: [ALL]
         security_opt: ["no-new-privileges:true"]
         networks:
