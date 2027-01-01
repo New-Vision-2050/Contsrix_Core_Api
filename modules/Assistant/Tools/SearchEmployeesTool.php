@@ -8,6 +8,7 @@ use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Services\EmployeeScope;
+use Modules\Assistant\Support\Words;
 use Modules\CompanyUser\Enum\CompanyUserRole;
 use Modules\RoleAndPermission\Enums\Permission;
 use Modules\RoleAndPermission\Models\Permission as PermissionModel;
@@ -71,6 +72,19 @@ class SearchEmployeesTool implements Tool
     public function fields(): array
     {
         return ['name' => true, 'job_title' => true, 'status' => false, 'branch' => false];
+    }
+
+    public function heading(array $arguments, ToolResult $result): string
+    {
+        return __('assistant.heading.employees', ['total' => $result->total]);
+    }
+
+    public function line(array $row): string
+    {
+        return Words::join([
+            $row['name'], $row['job_title'], $row['branch'],
+            $row['status'] === 'inactive' ? __('assistant.status.inactive') : null,
+        ]);
     }
 
     public function run(array $arguments, Viewer $viewer): ToolResult

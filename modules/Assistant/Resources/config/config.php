@@ -16,7 +16,8 @@ return [
     'turn_ttl_seconds' => (int) env('ASSISTANT_TURN_TTL', 300),
     'max_steps' => 8,
     'max_rows' => 20,
-    'history_messages' => 12,
+    'history_messages' => 5,
+    'history_characters' => 250,
 
     'daily_turns_per_user' => (int) env('ASSISTANT_DAILY_TURNS_PER_USER', 30),
     'monthly_cost_limit_usd' => (float) env('ASSISTANT_MONTHLY_COST_LIMIT_USD', 100),

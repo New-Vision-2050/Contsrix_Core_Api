@@ -8,6 +8,7 @@ export const config = {
   port: Number(process.env.PORT ?? 8080),
   backendUrl: required("BACKEND_URL").replace(/\/$/, ""),
   serviceSecret: required("ASSISTANT_SERVICE_SECRET"),
+  warmEveryMs: Number(process.env.WARM_EVERY_MS ?? 120_000),
   local: {
     url: (process.env.LOCAL_MODEL_URL ?? "http://constrix-llm:8080").replace(/\/$/, ""),
     model: process.env.LOCAL_MODEL_NAME ?? "local",

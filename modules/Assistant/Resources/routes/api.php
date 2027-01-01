@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use Modules\Assistant\Controllers\ConversationController;
 use Modules\Assistant\Controllers\TurnController;
+use Modules\Assistant\Middleware\AuthenticateService;
 use Modules\Assistant\Middleware\AuthenticateTurn;
 use Stancl\Tenancy\Middleware\InitializeTenancyByRequestData;
 
@@ -15,8 +16,11 @@ Route::middleware(['auth:api', InitializeTenancyByRequestData::class])->group(fu
     Route::post('/messages', [ConversationController::class, 'send'])->middleware('throttle:20,1');
 });
 
+// The assistant service, outside any turn: fixed text only.
+Route::get('/prompt', [TurnController::class, 'prompt'])->middleware(AuthenticateService::class);
+
 // The assistant service, inside one turn. The turn token opens these routes and nothing else.
-Route::middleware([AuthenticateTurn::class])->prefix('turn')->group(function () {
+Route::middleware([AuthenticateService::class, AuthenticateTurn::class])->prefix('turn')->group(function () {
     Route::get('/', [TurnController::class, 'context']);
     Route::post('/tools/{tool}', [TurnController::class, 'tool']);
     Route::post('/finish', [TurnController::class, 'finish']);

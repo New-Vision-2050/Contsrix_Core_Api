@@ -31,6 +31,21 @@ interface Tool
      */
     public function fields(): array;
 
+    /**
+     * First line of the answer the server writes itself, without the model. Writing is the slowest
+     * thing the local model does.
+     *
+     * @param  array<string, mixed>  $arguments  validated
+     */
+    public function heading(array $arguments, ToolResult $result): string;
+
+    /**
+     * One row in that answer.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    public function line(array $row): string;
+
     /** @param  array<string, mixed>  $arguments  validated */
     public function run(array $arguments, Viewer $viewer): ToolResult;
 }

@@ -60,6 +60,19 @@ class SearchClientRequestsTool implements Tool
         return ['number' => false, 'client' => false, 'type' => false, 'branch' => false, 'status' => false, 'date' => false];
     }
 
+    public function heading(array $arguments, ToolResult $result): string
+    {
+        return __('assistant.heading.client_requests', ['total' => $result->total]);
+    }
+
+    public function line(array $row): string
+    {
+        return Words::join([
+            $row['number'], $row['client'], $row['type'], $row['branch'],
+            __("assistant.status.{$row['status']}"), $row['date'],
+        ]);
+    }
+
     public function run(array $arguments, Viewer $viewer): ToolResult
     {
         $userId = (string) $viewer->user->id;
@@ -99,6 +112,6 @@ class SearchClientRequestsTool implements Tool
             ])
             ->all();
 
-        return new ToolResult($total, $rows, $viewer->branchIds === null ? [] : ['note' => 'هذه طلبات فروع المستخدم فقط']);
+        return new ToolResult($total, $rows, note: $viewer->branchIds === null ? null : 'own_branches');
     }
 }

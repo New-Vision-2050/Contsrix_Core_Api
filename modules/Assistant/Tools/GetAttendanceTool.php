@@ -9,6 +9,7 @@ use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Services\EmployeeScope;
 use Modules\Assistant\Support\Day;
+use Modules\Assistant\Support\Words;
 use Modules\Attendance\Models\Attendance;
 use Modules\RoleAndPermission\Enums\Permission;
 
@@ -58,6 +59,26 @@ class GetAttendanceTool implements Tool
         return ['name' => true, 'job_title' => true, 'attendance' => true, 'branch' => false, 'clock_in' => false];
     }
 
+    public function heading(array $arguments, ToolResult $result): string
+    {
+        $day = Day::forPeople($result->summary['day']);
+        if (isset($arguments['status'])) {
+            return __("assistant.heading.{$arguments['status']}", ['day' => $day, 'total' => $result->total]);
+        }
+        $counts = collect($result->summary['counts'])
+            ->map(fn (int $count, string $status) => __("assistant.attendance.{$status}").' '.$count);
+
+        return __('assistant.heading.attendance', ['day' => $day, 'counts' => $counts->isEmpty() ? 0 : Words::join($counts->all())]);
+    }
+
+    public function line(array $row): string
+    {
+        return Words::join([
+            $row['name'], $row['branch'],
+            __("assistant.attendance.{$row['attendance']}"),
+        ]);
+    }
+
     public function run(array $arguments, Viewer $viewer): ToolResult
     {
         $today = Day::today()->toDateString();
@@ -91,8 +112,8 @@ class GetAttendanceTool implements Tool
             [
                 'day' => $day,
                 'counts' => $counts->all(),
-                ...($day === $today ? ['note' => 'اليوم لم ينته بعد، والغياب يكتمل تسجيله في آخر اليوم'] : []),
             ],
+            $day === $today ? 'day_not_over' : null,
         );
     }
 
