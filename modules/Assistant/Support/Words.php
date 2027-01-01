@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Support;
 
+use Illuminate\Support\Str;
+
 /** Names as the model writes them. */
 final class Words
 {
@@ -21,10 +23,30 @@ final class Words
     /** Spellings that people mix up become one, and Arabic digits become 0-9. */
     public static function plain(?string $text): string
     {
-        $text = mb_strtolower(trim((string) $text));
+        $text = preg_replace('/[\x{064B}-\x{0652}]/u', '', mb_strtolower(trim((string) $text)));
         $text = strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي', 'ـ' => '']);
 
         return strtr($text, array_combine(mb_str_split('٠١٢٣٤٥٦٧٨٩'), range(0, 9)));
+    }
+
+    /** "كوبون خصم الصيف" without the word for what it is. Null when it doesn't start with that. */
+    public static function withoutKind(?string $name, string $kind): ?string
+    {
+        [$first, $rest] = [...preg_split('/\s+/u', trim((string) $name), 2), ''];
+
+        return $rest !== '' && self::bare($first) === self::bare(Str::before($kind, ' ')) ? $rest : null;
+    }
+
+    /** "وليلى الشهري" without the "and". Null when it doesn't start with one. */
+    public static function withoutAnd(?string $name): ?string
+    {
+        return preg_match('/^و(..+)/us', trim((string) $name), $found) ? $found[1] : null;
+    }
+
+    /** One word, plain and without "the". */
+    public static function bare(string $word): string
+    {
+        return preg_replace('/^ال(?=..)/u', '', self::plain($word));
     }
 
     /** The language to answer in: the one of the question. */
@@ -42,6 +64,6 @@ final class Words
     {
         $words = preg_split('/\s+/u', trim((string) $text), -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
-        return array_map(fn (string $word) => '%'.addcslashes($word, '%_\\').'%', $words);
+        return array_map(fn (string $word) => '%'.addcslashes(preg_replace('/^ال(?=..)/u', '', $word), '%_\\').'%', $words);
     }
 }

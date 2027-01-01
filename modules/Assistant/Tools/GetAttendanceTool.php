@@ -34,7 +34,7 @@ class GetAttendanceTool implements Tool
             'properties' => [
                 'day' => ['type' => 'string', 'description' => 'اكتب today لليوم (النهاردة)، أو yesterday لأمس (امبارح)، أو تاريخ بصيغة YYYY-MM-DD'],
                 'employee_name' => ['type' => 'string', 'description' => 'لو السؤال عن موظف معين'],
-                'status' => ['type' => 'string', 'enum' => ['present', 'late', 'absent', 'holiday'], 'description' => 'لو السؤال عن حالة معينة. من سأل هل فلان حضر لا ترسل الحالة'],
+                'status' => ['type' => 'string', 'enum' => ['present', 'late', 'absent', 'holiday'], 'description' => 'لو السؤال عن حالة معينة: من حضر وكم حضر present، ومن غاب absent. من سأل هل فلان حضر لا ترسل الحالة'],
             ],
             'required' => ['day'],
         ];

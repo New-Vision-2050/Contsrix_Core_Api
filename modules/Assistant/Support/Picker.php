@@ -18,11 +18,13 @@ final class Picker
     public static function pick(Collection $names, ?string $wanted, string $label, array &$needs): int|string|null
     {
         $names = $names->filter(filled(...));
-        $words = preg_split('/\s+/u', Words::plain($wanted), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-
-        $matches = $words === [] ? $names : $names->filter(
-            fn (string $name) => collect($words)->every(fn (string $word) => str_contains(Words::plain($name), $word)),
-        );
+        $matches = self::matches($names, $wanted);
+        // "The coupon Summer" is the one that is called "Summer", and "and Summer" is too.
+        foreach ([Words::withoutKind($wanted, $label), Words::withoutAnd($wanted)] as $short) {
+            if ($matches->isEmpty() && filled($short) && ($found = self::matches($names, $short))->isNotEmpty()) {
+                [$wanted, $matches] = [$short, $found];
+            }
+        }
         $exact = $matches->filter(fn (string $name) => Words::plain($name) === Words::plain($wanted));
         if ($exact->count() === 1 || $matches->count() === 1) {
             return ($exact->count() === 1 ? $exact : $matches)->keys()->first();
@@ -36,7 +38,7 @@ final class Picker
 
         $choices = $matches->isEmpty() ? $names : $matches;
         $needs[] = __('assistant.need.'.match (true) {
-            $words === [] => 'choose',
+            blank($wanted) => 'choose',
             $matches->isEmpty() => 'unknown',
             $matches->unique()->count() === 1 => 'same_name',
             default => 'several',
@@ -47,5 +49,20 @@ final class Picker
         ]);
 
         return null;
+    }
+
+    /**
+     * @param  Collection<int|string, string>  $names
+     * @return Collection<int|string, string> those with every word of it
+     */
+    public static function matches(Collection $names, ?string $wanted): Collection
+    {
+        $words = preg_split('/\s+/u', Words::plain($wanted), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        $with = fn (array $words) => $names->filter(fn (string $name) => collect($words)->every(fn (string $word) => str_contains(Words::plain($name), $word)));
+        $found = $with($words);
+
+        // "الشاشة الذكية" is the one called "شاشة ذكية".
+        return $found->isEmpty() ? $with(array_map(Words::bare(...), $words)) : $found;
     }
 }

@@ -1,0 +1,111 @@
+# long chats
+- صباح النور => none
+  مين غايب النهاردة؟ => get_attendance: day=today; status=absent
+  وامبارح؟ => get_attendance: day=yesterday; status=absent
+  ومين اتأخر امبارح؟ => get_attendance: day=yesterday; status=late
+  شكرا => none
+- كام موظف في فرع جدة؟ => search_employees: branch=جدة
+  مين فيهم مهندس موقع؟ => search_employees: branch=جدة; job_title=مهندس موقع
+  هات رقم رائد السالم => search_employees: name=رائد السالم
+  غير رقمه ل 0556060606 => edit employee: of=رائد السالم; phone=0556060606; outcome=proposed
+* عندنا كام مشروع متوقف؟ => search_projects: status=stopped
+  والشغال؟ => search_projects: status=active
+  مين مدير برج النخيل؟ => search_projects: name=برج النخيل
+  خليه سامي الحربي => edit project: of=برج النخيل; manager=سامي الحربي; outcome=proposed
+- ضيف براند اسمه كوداك => add brand: name=كوداك; outcome=proposed; press
+  غير اسمه لكوداك مصر => edit brand: of=كوداك; name=كوداك مصر; outcome=proposed; press
+  وقفه => edit brand: of=كوداك مصر; active=false; outcome=proposed; press
+  احذفه => delete brand: of=كوداك مصر; outcome=proposed; press
+- ضيف مجلد اسمه مستندات => add folder: name=مستندات; outcome=proposed; press
+  غير اسمه لمستندات الموقع => edit folder: of=مستندات; name=مستندات الموقع; outcome=proposed; press
+  امسحه => delete folder: of=مستندات الموقع; outcome=proposed; press
+- عايز اضيف عميل => add client: outcome=asked
+  اسمه ايهاب توفيق => add client: name=ايهاب توفيق; outcome=asked
+  موبايله 0551414141 => add client: name=ايهاب توفيق; phone=0551414141; outcome=asked
+  ehab@example.test => add client: name=ايهاب توفيق; email=ehab@example.test
+  جدة => add client: name=ايهاب توفيق; branches=جدة; outcome=proposed; press
+  احذفه => delete client: of=ايهاب توفيق; outcome=proposed; press
+* ضيف موظف => add employee: outcome=asked
+  ياسين بونو => add employee: first_name=ياسين; last_name=بونو
+  bono@example.test 0557373737 => add employee: first_name=ياسين; email=bono@example.test; phone=0557373737
+  مغربي مهندس موقع جدة => add employee: first_name=ياسين; job_title=مهندس موقع; branch=جدة; outcome=proposed
+- مين المقاولين في برج النخيل؟ => find_records: type=project_contractor; project=برج النخيل
+  ضيف واحد كمان اسمه شركة الرواد => add project_contractor: name=شركة الرواد; project=برج النخيل; outcome=proposed; press
+  نشاطه نجارة => edit project_contractor: of=شركة الرواد; activity=نجارة; outcome=proposed; press
+  خلاص احذفه => delete project_contractor: of=شركة الرواد; outcome=proposed; press
+- ايه المنتجات اللي عندنا؟ => find_records: type=product
+  الشاشة الذكية بكام؟ => find_records: type=product; name=شاشة ذكية; outcome=allowed/none
+  خليها 1150 => edit product: of=شاشة ذكية; price=1150; outcome=proposed
+  لا 1175 => edit product: of=شاشة ذكية; price=1175; outcome=proposed
+- رقم العميل محمود السيد كام؟ => find_records: type=client; name=محمود السيد
+  وعنوانه؟ => find_records: type=client; name=محمود السيد; outcome=allowed/none
+  خلي الشارع شارع الأمير سلطان => edit client: of=محمود السيد; street=شارع الأمير سلطان; outcome=proposed
+* طلبات الاجازة المعلقة => get_leaves: status=pending
+  والمرفوضة؟ => get_leaves: status=rejected
+  مين في اجازة بكرة؟ => get_leaves: day=tomorrow
+  طب انا عايز اجازة بكرة => request_leave: start=tomorrow/{+1 day}
+- مين سامي الحربي؟ => search_employees: name=سامي الحربي
+  حضر النهاردة؟ => get_attendance: day=today; employee_name=سامي الحربي
+  وعليه مهام ايه؟ => search_tasks: employee_name=سامي الحربي
+  وعنده اجازات؟ => get_leaves: employee_name=سامي الحربي
+  انقله لفرع جدة => edit employee: of=سامي الحربي; branch=جدة; outcome=proposed
+- ضيف إدارة في برج النخيل اسمها إدارة المتابعة => add project_section: name=إدارة المتابعة; project=برج النخيل; outcome=proposed; press
+  وحي اسمه حي النرجس => add project_district: name=حي النرجس; project=برج النخيل; outcome=proposed; press
+  امسح الحي => delete project_district: of=حي النرجس; outcome=proposed; press
+- hi => none
+  who is absent today? => get_attendance: day=today; status=absent
+  and yesterday? => get_attendance: day=yesterday; status=absent
+  add brand Nokia => add brand: name=Nokia; outcome=proposed
+  call it Nokia Arabia instead => add brand: name=Nokia Arabia; outcome=proposed
+* محتاج اخد اجازة => request_leave: outcome=asked/none
+  من بكرة => request_leave: start=tomorrow/{+1 day}
+  يومين => request_leave: start=tomorrow/{+1 day}; days=2
+  سفر => request_leave: start=tomorrow/{+1 day}; reason=سفر
+- غير سعر شاشة ذكية ل 1400 => edit product: of=شاشة ذكية; price=1400; outcome=proposed
+  الجو حر النهاردة => none
+  والمخزون خليه 30 => edit product: of=شاشة ذكية; stock=30; outcome=proposed
+- امسح البراند سامسونج => delete brand: of=سامسونج; outcome=proposed
+  لا => none
+  كام منتج عندنا؟ => find_records: type=product
+- وريني العملاء => find_records: type=client
+  الوسطاء => find_records: type=broker
+  الفروع => find_records: type=branch
+  رجعلي العملاء تاني => find_records: type=client
+* وش عندنا مشاريع؟ => search_projects: name!
+  برج النخيل وش مقاولينه؟ => find_records: type=project_contractor; project=برج النخيل
+  ومجمع الياسمين؟ => find_records: type=project_contractor; project=مجمع الياسمين
+  زوده مقاول اسمه دار البناء => add project_contractor: name=دار البناء; project=مجمع الياسمين; outcome=proposed
+- ابعت ليلى الشهري تشتغل في فرع جدة => edit employee: of=ليلى الشهري; branch=جدة; outcome=proposed; press
+  رجعها الفرع الرئيسي شركة تجربة المساعد => edit employee: of=ليلى الشهري; branch=شركة تجربة المساعد; outcome=proposed; press
+
+# unclear
+- عايز اضيف => notcard
+- غيره => notcard
+* احذفه => notcard
+- ليلى => notcard
+- الرقم غلط => notcard
+- المشروع => notcard
+* عندي مشكلة => none
+- مش فاهم => none
+- ضيف حاجة جديدة => notcard
+- نورة => notcard
+* هات رقم نورة => search_employees: name=نورة
+- وقف نورة => edit employee: of=نورة; status=inactive; outcome=asked
+- انقل نورة لفرع جدة => edit employee: of=نورة; outcome=asked
+- غير السعر => notcard
+* كلهم => notcard
+- ايه الأخبار؟ => notcard
+- في جديد؟ => notcard
+- الأرقام ايه => notcard
+* محتاج مساعدة في السيستم => none
+- ازاي اضيف موظف؟ => notcard
+- عدل بيانات سامي الحربي => edit employee: of=سامي الحربي; outcome=asked/none
+- غير بيانات العميل محمود السيد => edit client: of=محمود السيد; outcome=asked/none
+* زود الراتب => none
+- رقمه كام؟ => notcard
+- موافق => none
+- 0551234567 => notcard
+* برج => notcard
+- جدة => notcard
+- ضيفه في المشروع => notcard
+- الإعمار => notcard

@@ -1,0 +1,53 @@
+# several requests in one message
+- ضيف براند اسمه نايك وبراند تاني اسمه أديداس => add brand: name=نايك && add brand: name=أديداس
+- مين غايب النهاردة ومين اتأخر امبارح؟ => get_attendance: day=today; status=absent && get_attendance: day=yesterday; status=late
+* هات رقم سامي الحربي ورقم العميل محمود السيد => search_employees: name=سامي الحربي && find_records: type=client; name=محمود السيد
+- انقل ليلى الشهري لفرع جدة ووقف رائد السالم => edit employee: of=ليلى الشهري; branch=جدة && edit employee: of=رائد السالم; status=inactive
+- غير سعر الشاشة الذكية ل 1300 وخلي المخزون 20 => edit product: of=شاشة ذكية; price=1300; stock=20; outcome=proposed
+- عايز اعرف كام موظف عندنا وكام مشروع شغال => search_employees && search_projects: status=active
+* احذف براند سامسونج وكوبون خصم الصيف => delete brand: of=سامسونج && delete coupon: of=خصم الصيف
+- ضيف مقاول اسمه شركة الفجر في برج النخيل ومقاول اسمه شركة الضحى في مجمع الياسمين => add project_contractor: name=شركة الفجر; project=برج النخيل && add project_contractor: name=شركة الضحى; project=مجمع الياسمين
+- غير رقم سامي الحربي ل 0551112222 وايميله ل sami2@example.test => edit employee: of=سامي الحربي; phone=0551112222; email=sami2@example.test; outcome=proposed
+- قولي مهامي النهاردة وبعدين طلبات الاجازة المعلقة => search_tasks: day=today && get_leaves: status=pending
+* ضيف سامي الحربي وليلى الشهري لكادر مشروع برج النخيل => add project_employee: employees=سامي الحربي ليلى الشهري/سامي الحربي/ليلى الشهري; project=برج النخيل; outcome=proposed
+- اعمل فولدر اسمه صور وفولدر اسمه تقارير شهرية => add folder: name=صور && add folder: name=تقارير شهرية
+- who is absent today and who is on leave tomorrow? => get_attendance: day=today; status=absent && get_leaves: day=tomorrow
+- غير اسم مشروع مجمع الياسمين لحدائق الياسمين وخلي مديره سامي الحربي => edit project: of=مجمع الياسمين; name=حدائق الياسمين; manager=سامي الحربي; outcome=proposed
+* أضف العلامتين التجاريتين كانون ونيكون => add brand: name=كانون && add brand: name=نيكون
+- محتاج تلات حاجات: رقم ليلى الشهري، وسعر الشاشة الذكية، ومدير برج النخيل => search_employees: name=ليلى الشهري && find_records: type=product && search_projects: name=برج النخيل
+- ضيف عميل اسمه وائل سمير رقمه 0553213211 وعميل اسمه شريف منير رقمه 0553213212 => add client: name=وائل سمير; phone=0553213211 && add client: name=شريف منير; phone=0553213212
+- وقف الكوبون خصم الصيف واخفي الشاشة الذكية من المتجر => edit coupon: of=خصم الصيف; active=false && edit product: of=شاشة ذكية; visible=false
+* عايز المقاولين والأحياء اللي في برج النخيل => find_records: type=project_contractor; project=برج النخيل && find_records: type=project_district; project=برج النخيل
+- سجل إدارة الجودة وإدارة السلامة في مشروع برج النخيل => add project_section: name=إدارة الجودة; project=برج النخيل && add project_section: name=إدارة السلامة; project=برج النخيل
+- المشاريع المتوقفة ايه والموظفين الموقوفين مين => search_projects: status=stopped && search_employees: status=inactive
+- احذف الوسيط خالد منصور وضيف مكانه وسيط اسمه سالم باقر => delete broker: of=خالد منصور && add broker: name=سالم باقر
+* خلي نشاط شركة الإعمار في برج النخيل دهانات وايميلها emaar@example.test => edit project_contractor: of=شركة الإعمار; activity=دهانات; email=emaar@example.test; outcome=proposed
+- العملاء مين والوسطاء مين => find_records: type=client && find_records: type=broker
+- ضيف نوع مشروع كباري ونوع مشروع أنفاق => add project_type: name=كباري && add project_type: name=أنفاق
+- غير رقم فرع جدة ل 0550101010 وخلي مديره رائد السالم => edit branch: of=جدة; phone=0550101010; manager=رائد السالم; outcome=proposed
+* عايز اجازة بكرة، وكمان قولي سامي الحربي في اجازة ولا لأ => request_leave: start=tomorrow/{+1 day} && get_leaves: employee_name=سامي الحربي
+- السلام عليكم، عندي سؤالين، الأول كام منتج في المتجر والتاني كام براند => find_records: type=product && find_records: type=brand
+- delete brand سامسونج and add brand Sony => delete brand: of=سامسونج && add brand: name=Sony
+- امسح العميل محمود السيد والعميل شركة الأفق => delete client: of=محمود السيد && delete client: of=شركة الأفق
+
+# a change of mind in the same message
+- مين غايب امبارح، لا قصدي النهاردة => get_attendance: day=today; status=absent
+- هات رقم سامي الحربي، لا استنى هات رقم ليلى الشهري => search_employees: name=ليلى الشهري
+* ضيف براند اسمه نايك، ولا أقولك خليه بوما => add brand: name=بوما; outcome=proposed
+- غير سعر الشاشة الذكية ل 1200 لا 1250 أحسن => edit product: of=شاشة ذكية; price=1250; outcome=proposed
+- انقل سامي الحربي، قصدي ليلى الشهري، لفرع جدة => edit employee: of=ليلى الشهري; branch=جدة; outcome=proposed
+- احذف براند سامسونج، لا متحذفوش وقفه بس => edit brand: of=سامسونج; active=false; outcome=proposed
+* عايز اجازة بكرة، لا خليها الاحد => request_leave: start=sunday/{next sunday}
+- ضيف مقاول اسمه شركة الندى في مجمع الياسمين، لا في برج النخيل => add project_contractor: name=شركة الندى; project=برج النخيل; outcome=proposed
+- اعمل فولدر اسمه عقود قديمة، أو أقولك سميه أرشيف العقود => add folder: name=أرشيف العقود; outcome=proposed
+- المشاريع الشغالة، لا المتوقفة => search_projects: status=stopped
+* غير رقم ليلى الشهري ل 0551111111 اه نسيت الرقم الصح 0552222222 => edit employee: of=ليلى الشهري; phone=0552222222; outcome=proposed
+- وقف مشروع برج النخيل، يوه قصدي مجمع الياسمين => edit project: of=مجمع الياسمين; status=stopped; outcome=proposed
+- delete coupon خصم الصيف, actually just disable it => edit coupon: of=خصم الصيف; active=false; outcome=proposed
+- ضيف عميل اسمه سمير غانم رقمه 0554545454، لا الاسم سمير صبري => add client: name=سمير صبري; phone=0554545454
+* خلي مدير برج النخيل ليلى الشهري، لا لا سامي الحربي => edit project: of=برج النخيل; manager=سامي الحربي; outcome=proposed
+- احذف العميل شركة الأفق، لا خلاص سيبه => none
+- كنت عايز اضيف موظف بس خلاص مش دلوقتي => none
+- مهام سامي الحربي، لا مهامي انا => search_tasks: employee_name=me
+* عايز المقاولين اللي في مجمع الياسمين اقصد برج النخيل => find_records: type=project_contractor; project=برج النخيل
+- who is absent yesterday, sorry I mean today => get_attendance: day=today; status=absent

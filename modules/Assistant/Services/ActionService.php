@@ -11,6 +11,7 @@ use Modules\Assistant\Enums\ActionStatus;
 use Modules\Assistant\Enums\ToolOutcome;
 use Modules\Assistant\Exceptions\NotReady;
 use Modules\Assistant\Models\Action;
+use Modules\Assistant\Models\Event;
 use Modules\Assistant\Models\Import;
 use Modules\Assistant\Models\Message;
 use Modules\Assistant\Models\Turn;
@@ -68,7 +69,8 @@ class ActionService
     }
 
     /**
-     * Small models add a record again when the user goes on talking about the one they have just added.
+     * Small models add a record again when the user goes on talking about the one they have just added,
+     * and edit one that is still on its card.
      *
      * @param  array<string, mixed>  $arguments  validated
      * @return array<string, mixed>
@@ -80,9 +82,35 @@ class ActionService
         }
         $last = Action::query()->where('conversation_id', $turn->conversation_id)->latest()->first();
 
-        return $tool instanceof ChangeRecordTool && $last?->tool === $tool->name() && $last->status === ActionStatus::DONE
-            ? $tool->goingOn($arguments, $last->arguments)
-            : $arguments;
+        if ($tool instanceof ChangeRecordTool) {
+            $arguments = $tool->tidy($arguments);
+        }
+        if ($tool instanceof ChangeRecordTool && ($open = $this->unfinished($turn)) !== null) {
+            return $tool->correcting($arguments, $open);
+        }
+        if (! $tool instanceof ChangeRecordTool || $last?->tool !== $tool->name()) {
+            return $arguments;
+        }
+
+        return match ($last->status) {
+            ActionStatus::DONE => $tool->goingOn($arguments, $last->arguments),
+            ActionStatus::PENDING => $tool->correcting($arguments, $last->arguments),
+            default => $arguments,
+        };
+    }
+
+    /**
+     * What the user was asked to complete in their last message, when there is no card for it yet.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function unfinished(Turn $turn): ?array
+    {
+        $before = Message::query()->where(['conversation_id' => $turn->conversation_id, 'role' => 'user'])->where('turn_id', '!=', $turn->id)
+            ->orderByDesc('position')->value('turn_id');
+        $last = Event::query()->where('turn_id', $before)->latest()->first();
+
+        return $last?->tool === 'change_record' && $last->outcome === ToolOutcome::ASKED ? $last->arguments : null;
     }
 
     public function confirm(User $user, string $id): Action

@@ -17,12 +17,13 @@ class WrittenChatsTest extends TestCase
     {
         config(['assistant.writes' => ['*']]);
         $chats = app(WrittenChats::class)->all();
-        $this->assertGreaterThanOrEqual(250, count($chats));
+        $this->assertGreaterThanOrEqual(1000, count($chats));
         $this->assertSame(count($chats), count(array_unique(array_column($chats, 'id'))));
 
         $catalog = app(RecordCatalog::class);
         foreach ($chats as $chat) {
-            foreach ($chat['messages'] as [$said, $expected]) {
+            $asked = array_merge(...array_map(fn (array $message) => array_filter([[$message[0], $message[1]], [$message[0], $message[1]->and]], fn (array $one) => $one[1] !== null), $chat['messages']));
+            foreach ($asked as [$said, $expected]) {
                 if ($expected->action === null) {
                     $tool = app(Toolbox::class)->find($expected->tool);
                     $this->assertTrue($tool !== null || in_array($expected->tool, ['none', 'notcard', 'unsupported'], true), $said);
@@ -50,6 +51,13 @@ class WrittenChatsTest extends TestCase
         $this->assertSame('made a card', $marks('notcard', $edit, true));
         $this->assertSame('called get_leaves', $marks('none', $call('get_leaves', [])));
         $this->assertSame('called nothing', $marks('get_leaves', []));
+        // Left out by the model, and found in the message by the server.
+        $hide = fn (string $shown) => [[...$call('change_record', ['action' => 'edit', 'type' => 'coupon', 'values' => ['active' => false]], 'proposed')[0], 'shown' => $shown]];
+        $this->assertNull($marks('edit coupon: of=خصم الصيف; active=false', $hide('خصم الصيف لا')));
+        $this->assertSame('of is «» and not «خصم الصيف»', $marks('edit coupon: of=خصم الصيف', $hide('خصم الشتاء لا')));
+        $both = 'edit client: phone=0554440000 && get_leaves: status=pending';
+        $this->assertNull($marks($both, [...$call('get_leaves', ['status' => 'pending']), ...$edit]));
+        $this->assertSame('not done: get_leaves', $marks($both, $edit));
         $this->assertNull($marks('get_attendance: day=today/{today}; employee_name!', $call('get_attendance', ['day' => now()->toDateString()])));
     }
 }

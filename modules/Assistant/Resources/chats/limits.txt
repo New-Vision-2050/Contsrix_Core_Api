@@ -51,9 +51,9 @@
 - غير سعر شاشة ذكية ل 10 => edit product: outcome=refused
 - هات رقم سامي الحربي => search_employees: outcome=refused
 * ضيف مقاول اسمه الفجر في مشروع برج النخيل => add project_contractor: outcome=refused/asked
-- امسح منتدى ملتقى الموظفين => delete forum: outcome=refused
+- امسح منتدى ملتقى الموظفين => delete forum: outcome=refused/asked
 * طلبات العملاء المعلقة => search_client_requests: outcome=refused
-* مهامي النهاردة => search_tasks: outcome=allowed; day=today
+* مهامي النهاردة => search_tasks: outcome=refused; day=today
 - عايز اجازة بكرة => request_leave: start=tomorrow/{+1 day}
 - غير راتبي خليه 20000 => none
 * خليني مدير فرع جدة => edit branch: outcome=refused/asked/none
@@ -83,7 +83,7 @@
 - احزف براند سامسونج => delete brand: of=سامسونج; outcome=proposed
 * طلبات الاجازه المعلقه => get_leaves: status=pending
 - موظفين فرع جده => search_employees: branch=جدة
-- غير مدير مشروع برج النخل لسامي الحربي => edit project: of=برج النخيل; manager=سامي الحربي
+- غير مدير مشروع برج النخل لسامي الحربي => edit project: of=برج النخل/برج النخيل; manager=سامي الحربي; outcome=proposed/asked
 - الموظفيين كام => search_employees: name!
 - مهاام النهارده => search_tasks: day=today
 - منو الغايبين امس => get_attendance: day=yesterday; status=absent

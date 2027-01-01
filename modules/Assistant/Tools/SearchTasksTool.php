@@ -37,7 +37,7 @@ class SearchTasksTool implements Tool
         return [
             'type' => 'object',
             'properties' => [
-                'employee_name' => ['type' => 'string', 'description' => 'اسم صاحب المهمة، أو me لو المستخدم يقصد نفسه'],
+                'employee_name' => ['type' => 'string', 'description' => 'اسم صاحب المهمة، أو me لو المستخدم يقصد نفسه (عندي، مهامي)'],
                 'day' => ['type' => 'string', 'description' => 'يوم المهمة: today أو yesterday أو tomorrow أو تاريخ بصيغة YYYY-MM-DD'],
                 'status' => ['type' => 'string', 'enum' => EmployeeTaskStatus::values(), 'description' => 'pending = في انتظار الاعتماد، approved = معتمدة لم تبدأ، in_progress = جارية، paused = متوقفة مؤقتاً، completed = مكتملة'],
             ],

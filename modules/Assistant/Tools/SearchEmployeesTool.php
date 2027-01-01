@@ -14,6 +14,9 @@ use Modules\User\Models\User;
 
 class SearchEmployeesTool implements Tool
 {
+    /** Up to here it shows how to reach them too. */
+    private const DESCRIBED = 3;
+
     public function __construct(private readonly EmployeeScope $employees) {}
 
     public function name(): string
@@ -23,7 +26,7 @@ class SearchEmployeesTool implements Tool
 
     public function description(): string
     {
-        return 'يبحث في موظفي الشركة ويرجع عددهم وأسماءهم. استخدمه لأي سؤال عن موظف أو عن عدد الموظفين.';
+        return 'يبحث في موظفي الشركة ويرجع عددهم وأسماءهم. استخدمه لأي سؤال عن موظف أو عن عدد الموظفين، لا لتعديل موظف. يرجع جواله وإيميله أيضاً.';
     }
 
     public function parameters(): array
@@ -57,7 +60,7 @@ class SearchEmployeesTool implements Tool
 
     public function fields(): array
     {
-        return ['name' => true, 'job_title' => true, 'status' => false, 'branch' => false];
+        return ['name' => true, 'job_title' => true, 'status' => false, 'branch' => false, 'phone' => false, 'email' => false];
     }
 
     public function heading(array $arguments, ToolResult $result): string
@@ -70,6 +73,7 @@ class SearchEmployeesTool implements Tool
         return Words::join([
             $row['name'], $row['job_title'], $row['branch'],
             $row['status'] === 'inactive' ? __('assistant.status.inactive') : null,
+            $row['phone'] ?? null, $row['email'] ?? null,
         ]);
     }
 
@@ -92,6 +96,8 @@ class SearchEmployeesTool implements Tool
                 'job_title' => $user->userProfessionalData?->jobTitle?->name,
                 'branch' => $user->userProfessionalData?->branch?->name,
                 'status' => $this->employees->statusOf($user),
+                // The employees screen has both in its table.
+                ...($total <= self::DESCRIBED ? ['phone' => $user->phone, 'email' => $user->email] : []),
             ])
             ->all();
 

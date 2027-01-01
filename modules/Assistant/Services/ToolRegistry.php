@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Assistant\Services;
 
 use Closure;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\Contracts\WriteTool;
@@ -13,6 +14,8 @@ use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Enums\ToolOutcome;
 use Modules\Assistant\Exceptions\NotReady;
 use Modules\Assistant\Models\Action;
+use Modules\Assistant\Models\Event;
+use Modules\Assistant\Models\Message;
 use Modules\Assistant\Models\Turn;
 use Throwable;
 
@@ -28,6 +31,7 @@ class ToolRegistry
         private readonly Toolbox $toolbox,
         private readonly ActionService $actions,
         private readonly EventLog $log,
+        private readonly SystemPrompt $prompt,
     ) {}
 
     /**
@@ -38,6 +42,10 @@ class ToolRegistry
     public function call(string $name, array $arguments, Turn $turn, Viewer $viewer): array
     {
         $startedAt = microtime(true);
+        // Employees have a tool of their own. The model looks for them among the other records too.
+        if ($name === 'find_records' && ($arguments['type'] ?? null) === 'employee') {
+            [$name, $arguments] = ['search_employees', Arr::only($arguments, 'name')];
+        }
         $record = fn (ToolOutcome $outcome, ?string $reason = null, ?int $rows = null, ?array $kept = null) => $this->log
             ->write($turn, $name, $outcome, $kept ?? $arguments, $startedAt, $reason, $rows);
 
@@ -93,6 +101,9 @@ class ToolRegistry
             ];
         }
 
+        // "Move Layla to Jeddah": it looks her up first, and must go on to the change.
+        $isLookingUp = $this->prompt->asksForChange((string) Message::query()->where(['turn_id' => $turn->id, 'role' => 'user'])->value('content'))
+            && Event::query()->where('turn_id', $turn->id)->doesntExist();
         $record(ToolOutcome::ALLOWED, null, $result->total, $arguments);
 
         $fields = array_keys(array_filter($tool->fields(), fn (bool $mayLeave) => $mayLeave || ! $viewer->leavesServer));
@@ -107,7 +118,9 @@ class ToolRegistry
             ...$result->summary,
             ...($result->note === null ? [] : ['note' => __("assistant.note.{$result->note}")]),
             'rows' => $rows,
-            ...$this->answer($viewer, $this->write($tool, $arguments, $result)),
+            ...($isLookingUp
+                ? ['next' => 'لو الرسالة تطلب إضافة أو تعديلاً أو حذفاً استدعِ change_record الآن. لو كانت سؤالاً أجب عنه من النتيجة.']
+                : $this->answer($viewer, $this->write($tool, $arguments, $result))),
         ];
     }
 

@@ -93,18 +93,65 @@ class ChangeRecordTool implements WriteTool
     {
         $values = $arguments['values'] ?? [];
         $added = $done['values'] ?? [];
-        $nameIn = fn (array $values) => (string) ($values['name'] ?? $values['title'] ?? $values['number']
-            ?? trim(($values['first_name'] ?? '').' '.($values['last_name'] ?? '')));
         $same = fn (mixed $one, mixed $other) => json_encode($one) === json_encode($other);
         $within = $this->record($arguments)->within ?? '';
         $changes = array_filter($values, fn (mixed $value, string $field) => ! $same($value, $added[$field] ?? null), ARRAY_FILTER_USE_BOTH);
 
         if ($arguments['action'] !== 'add' || $done['action'] !== 'add' || $arguments['type'] !== $done['type'] || $changes === []
-            || $nameIn($values) === '' || $nameIn($values) !== $nameIn($added) || ! $same($values[$within] ?? null, $added[$within] ?? null)) {
+            || $this->nameIn($values) === '' || $this->nameIn($values) !== $this->nameIn($added) || ! $same($values[$within] ?? null, $added[$within] ?? null)) {
             return $arguments;
         }
 
-        return ['action' => 'edit', 'type' => $arguments['type'], 'name' => $nameIn($values), 'values' => $changes + Arr::only($values, $within)];
+        return ['action' => 'edit', 'type' => $arguments['type'], 'name' => $this->nameIn($values), 'values' => $changes + Arr::only($values, $within)];
+    }
+
+    /**
+     * The name of a new one belongs with its values. The model puts it beside them now and then.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    public function tidy(array $arguments): array
+    {
+        $name = trim((string) ($arguments['name'] ?? ''));
+        if ($arguments['action'] !== 'add' || $name === '' || $this->nameIn($arguments['values'] ?? []) !== '') {
+            return $arguments;
+        }
+        $offered = array_column($this->record($arguments)->offered('add'), 'name');
+        $named = match (true) {
+            in_array('first_name', $offered, true) => array_filter(['first_name' => Str::before($name, ' '), 'last_name' => Str::after($name, ' ') === $name ? null : Str::after($name, ' ')]),
+            in_array('name', $offered, true) => ['name' => $name],
+            in_array('title', $offered, true) => ['title' => $name],
+            default => [],
+        };
+
+        return [...Arr::except($arguments, $named === [] ? [] : ['name']), 'values' => [...$named, ...$arguments['values'] ?? []]];
+    }
+
+    /**
+     * "No, call it ..." before the button was pressed: there is no such record yet, so the add changes.
+     * What was said before stays, also when the model leaves it out.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @param  array<string, mixed>  $open  of the card nobody has pressed, or of what was not complete
+     * @return array<string, mixed>
+     */
+    public function correcting(array $arguments, array $open): array
+    {
+        $name = Words::plain($arguments['action'] === 'add' ? $this->nameIn($arguments['values'] ?? []) : $arguments['name'] ?? null);
+        $known = Words::plain($this->nameIn($open['values'] ?? []));
+        if ($arguments['action'] === 'delete' || $open['action'] !== 'add' || $arguments['type'] !== $open['type'] || ! in_array($name, ['', $known], true)) {
+            return $arguments;
+        }
+
+        return [...$open, 'values' => [...$open['values'] ?? [], ...$arguments['values'] ?? []]];
+    }
+
+    /** @param  array<string, mixed>  $values */
+    private function nameIn(array $values): string
+    {
+        return (string) ($values['name'] ?? $values['title'] ?? $values['number']
+            ?? trim(($values['first_name'] ?? '').' '.($values['last_name'] ?? '')));
     }
 
     public function title(array $arguments): string
@@ -231,9 +278,10 @@ class ChangeRecordTool implements WriteTool
             $params[$within->param] = Picker::pick($within->lookup->names($viewer, [], $wanted), $wanted, $within->label(), $needs)
                 ?? throw NotReady::needs($needs);
         }
-        if ($this->pointsAtIt($name, $said, $record->lookup->names($viewer, $params, $name))) {
+        if (blank($name) || $this->pointsAtIt($name, $said, $record->lookup->names($viewer, $params, $name))) {
+            $text = Words::plain(blank($name) ? Str::afterLast($said, "\n") : $said);
             $mentioned = $record->lookup->names($viewer, $params, null)
-                ->filter(fn (string $title) => $title !== '' && str_contains(Words::plain($said), Words::plain($title)));
+                ->filter(fn (string $title) => $title !== '' && str_contains($text, Words::plain($title)));
             $name = $mentioned->count() === 1 ? $mentioned->first() : null;
         }
         $id = Picker::pick($record->lookup->names($viewer, $params, $name), $name, $record->label(), $needs);

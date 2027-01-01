@@ -1,0 +1,88 @@
+# yes or no questions
+- هو في حد غايب النهاردة؟ => get_attendance: day=today; status=absent
+- ليلى الشهري اتأخرت امبارح؟ => get_attendance: day=yesterday; employee_name=ليلى الشهري
+* عندنا حد اسمه رائد؟ => search_employees: name=رائد
+- ليلى الشهري شغالة في فرع جدة؟ => search_employees: name=ليلى الشهري
+- سامي الحربي لسه شغال معانا؟ => search_employees: name=سامي الحربي
+- رائد السالم في اجازة النهاردة؟ => get_leaves: employee_name=رائد السالم; day=today
+* في مشاريع واقفة؟ => search_projects: status=stopped
+- عندنا مشروع اسمه أبراج النور؟ => search_projects: name=أبراج النور
+- سامي الحربي ماسك مشاريع؟ => search_projects: manager_name=سامي الحربي
+- عليا مهام النهاردة؟ => search_tasks: employee_name=me; day=today
+* سامي الحربي خلص مهامه؟ => search_tasks: employee_name=سامي الحربي
+- العميل محمود السيد عنده طلبات؟ => search_client_requests: client_name=محمود السيد
+- عندنا عميل اسمه شركة الأفق؟ => find_records: type=client; name=شركة الأفق
+- في براند اسمه سوني عندنا؟ => find_records: type=brand; name=سوني
+* كوبون خصم الصيف لسه شغال؟ => find_records: type=coupon; name=خصم الصيف
+- في فرع في الدمام؟ => find_records: type=branch
+- شركة الإعمار شغالة في برج النخيل؟ => find_records: type=project_contractor; project=برج النخيل; name=شركة الإعمار
+- سامي الحربي في كادر مجمع الياسمين؟ => find_records: type=project_employee; project=مجمع الياسمين
+
+# clients, brokers and contractors
+- مدينة العميل محمود السيد بقت الرياض => edit client: of=محمود السيد; city=الرياض; outcome=proposed/asked
+- الرمز البريدي للعميل شركة الأفق 12345 => edit client: of=شركة الأفق; postal_code=12345; outcome=proposed
+* رقم المبنى بتاع العميل محمود السيد 44 => edit client: of=محمود السيد; building_number=44; outcome=proposed
+- السجل التجاري للعميل شركة الأفق 1010998877 => edit client: of=شركة الأفق; registration_number=1010998877; outcome=proposed
+- خلي الوسيط خالد منصور هو وسيط العميل محمود السيد => edit client: of=محمود السيد; broker=خالد منصور; outcome=proposed
+- وقف العميل محمود السيد => edit client: of=محمود السيد; status=inactive; outcome=proposed
+* رجع العميل شركة الأفق نشط => edit client: of=شركة الأفق; status=active
+- ممثل شركة الأفق بقى الأستاذ هشام => edit client: of=شركة الأفق; representative=هشام; outcome=proposed
+- الوسيط خالد منصور نقل لشارع الملك فهد => edit broker: of=خالد منصور; street=شارع الملك فهد/الملك فهد; outcome=proposed
+- رقم تاني للوسيط خالد منصور 0559191919 => edit broker: of=خالد منصور; other_phone=0559191919; outcome=proposed/asked
+* مدير المشروع عند مقاول شركة الإعمار في برج النخيل بقى مجدي => edit project_contractor: of=شركة الإعمار; project_manager_name=مجدي; outcome=proposed
+- غير اسم مقاول شركة الإعمار في برج النخيل لشركة الإعمار الحديثة => edit project_contractor: of=شركة الإعمار; name=شركة الإعمار الحديثة; outcome=proposed
+- بيانات الوسيط خالد منصور => find_records: type=broker; name=خالد منصور
+- عنوان العميل شركة الأفق فين => find_records: type=client; name=شركة الأفق
+* ضيف وسيط من فرع جدة اسمه راشد وجواله 0556565656 وايميله rashed@example.test => add broker: name=راشد; phone=0556565656; email=rashed@example.test; branches=جدة; outcome=proposed
+
+# as people type on a phone
+- غياب النهارده لو سمحت 🙏 => get_attendance: day=today; status=absent
+- رقم سامي الحربي بسرررعة => search_employees: name=سامي الحربي
+* ضيف براند اسمه MAC 💄 => add brand: name=MAC; outcome=proposed
+- تمام 👍 => none
+- 👍 => none
+- 😂😂 => none
+* ... => none
+- المشاريع؟؟؟؟ => search_projects: name!
+- مين.غايب.اليوم => get_attendance: day=today; status=absent
+- الاسم حاتم رشاد الجوال 0552323232 ضيفه عميل => add client: name=حاتم رشاد; phone=0552323232
+* عميل / ماجد سليم / 0553434343 / majed@example.test / فرع جدة => add client: name=ماجد سليم; phone=0553434343; email=majed@example.test; outcome=proposed
+- موظفة جديدة - رنا كمال - محاسبة - جدة - rana@example.test - 0554545000 - مصرية => add employee: first_name=رنا; last_name=كمال; email=rana@example.test; phone=0554545000; outcome=proposed
+- سامي الحربي ل فرع جدة => edit employee: of=سامي الحربي; branch=جدة; outcome=proposed
+- برج النخيل المدير سامي الحربي => edit project: of=برج النخيل; manager=سامي الحربي; outcome=proposed
+* شاشة ذكية السعر 777 المخزون 7 => edit product: of=شاشة ذكية; price=777; stock=7; outcome=proposed
+- مقاول: شركة الأمل، المشروع: برج النخيل، النشاط: عزل => add project_contractor: name=شركة الأمل; project=برج النخيل; activity=عزل; outcome=proposed
+- اجازة من بكرة 4 ايام سفر => request_leave: start=tomorrow/{+1 day}; days=4; reason=سفر
+- ايميل محمود السيد العميل => find_records: type=client; name=محمود السيد
+* امسححح الشاشة الذكية => delete product: of=شاشة ذكية; outcome=proposed
+- طب والعملاء؟ => find_records: type=client
+
+# asked as a question
+- ممكن تضيف براند اسمه براذر؟ => add brand: name=براذر; outcome=proposed
+- تعرف تنقل ليلى الشهري لفرع جدة؟ => edit employee: of=ليلى الشهري; branch=جدة; outcome=proposed
+* هو ينفع نوقف كوبون خصم الصيف؟ => edit coupon: of=خصم الصيف; active=false; outcome=proposed/none
+- ينفع تمسح العميل شركة الأفق؟ => delete client: of=شركة الأفق; outcome=proposed
+- ممكن اخد اجازة بكرة؟ => request_leave: start=tomorrow/{+1 day}
+- تقدر تغير سعر الشاشة الذكية ل 1111؟ => edit product: of=شاشة ذكية; price=1111; outcome=proposed
+* مش المفروض سامي الحربي يبقى مدير برج النخيل؟ عدلها => edit project: of=برج النخيل; manager=سامي الحربي; outcome=proposed
+- could you add a brand named Bosch? => add brand: name=Bosch; outcome=proposed
+- can you move ليلى الشهري to فرع جدة? => edit employee: of=ليلى الشهري; branch=جدة; outcome=proposed
+- ليه محدش ضاف مقاول اسمه شركة الصقر في برج النخيل؟ ضيفه => add project_contractor: name=شركة الصقر; project=برج النخيل; outcome=proposed
+* مين اللي المفروض اكلمه في فرع جدة؟ => find_records: type=branch; name=جدة
+- ايه اللي متسجل عندنا في المجلدات؟ => find_records: type=folder
+- فين ألاقي الكوبونات؟ => find_records: type=coupon
+- امتى اجازة يوم التأسيس؟ => find_records: type=public_holiday; name=يوم التأسيس
+* كام نوع إجازة عندنا؟ => find_records: type=leave_type
+- مين اللي خلص شغله النهاردة؟ => search_tasks: day=today; status=completed
+- مين أكتر حد اتأخر امبارح؟ => get_attendance: day=yesterday; status=late
+- ايه المشاريع اللي في إيدي دلوقتي؟ => search_projects: manager_name=me
+* مين مهندسين الموقع في فرع جدة؟ => search_employees: branch=جدة; job_title=مهندس موقع
+- انا في أنهي فرع؟ => search_employees: name=me/مالك التجربة/مالك; outcome=allowed/none
+- مين ماسك الحسابات عندنا؟ => search_employees: job_title=محاسب/حسابات
+- كام واحد حضر وكام واحد غاب النهاردة؟ => get_attendance: day=today
+* عندنا كام وسيط؟ => find_records: type=broker
+- ممكن تشيل ليلى الشهري من فرعها وتحطها في جدة؟ => edit employee: of=ليلى الشهري; branch=جدة; outcome=proposed
+- ممكن تسجلي اجازة يوم {+6 days}؟ => request_leave: start={+6 days}
+- هو انا أقدر أحذف براند سامسونج من هنا؟ => delete brand: of=سامسونج; outcome=proposed/none
+* ايه أخر أوامر عمل اتسجلت في مجمع الياسمين؟ => find_records: type=work_order; project=مجمع الياسمين
+- مين نورة القحطاني دي؟ => search_employees: name=نورة القحطاني

@@ -6,7 +6,6 @@ namespace Modules\Assistant\Tools;
 
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
@@ -112,9 +111,10 @@ class FindRecordsTool implements Tool
             $query = ($record->lookup->query)($viewer, $project)->where('project_id', Arr::first($project));
             $names = $names->intersectByKeys($query->get()->keyBy->getKey());
         }
-        $words = preg_split('/\s+/u', Words::plain($wanted), -1, PREG_SPLIT_NO_EMPTY);
 
-        return $names->filter(fn (string $name) => Str::containsAll(Words::plain($name), $words));
+        return collect([$wanted, Words::withoutKind($wanted, $record->label()), Words::withoutAnd($wanted)])
+            ->map(fn (?string $name, int $at) => $at > 0 && blank($name) ? collect() : Picker::matches($names, $name))
+            ->first(fn (Collection $found) => $found->isNotEmpty(), collect());
     }
 
     /**

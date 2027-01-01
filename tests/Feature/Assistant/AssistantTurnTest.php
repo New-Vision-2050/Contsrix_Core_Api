@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Tests\Feature\Assistant;
 
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Modules\Assistant\Services\SystemPrompt;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\Company\CompanyCore\Models\Domain;
 use Modules\JobTitle\Models\JobTitle;
@@ -160,7 +162,9 @@ class AssistantTurnTest extends TestCase
 
         $result = $this->tool($token, 'search_employees', ['name' => 'سامي'])->assertOk()->json();
         $this->assertSame([1, ['سامي محمد الحربي']], [$result['total'], array_column($result['rows'], 'name')]);
-        $this->assertSame(1, $this->tool($token, 'search_employees', ['name' => 'سامي الحربي'])->json('total'));
+        foreach (['سامي الحربي', 'وسامي الحربي'] as $name) {
+            $this->assertSame(1, $this->tool($token, 'search_employees', ['name' => $name])->json('total'));
+        }
 
         DB::table('users_can_access_management_hierarchies')->insert([
             'id' => (string) Str::uuid(), 'user_id' => $this->actor->id, 'management_hierarchy_id' => $this->branchOf($this->otherBranch),
@@ -170,7 +174,31 @@ class AssistantTurnTest extends TestCase
         // The owner sees the whole company, and still not another company.
         DB::table('users')->where('id', $this->actor->id)->update(['is_owner' => 1]);
         $this->assertSame(2, $this->tool($token, 'search_employees', ['name' => 'سامي'])->json('total'));
-        $this->assertSame(4, DB::table('assistant_events')->where('outcome', 'allowed')->where('user_id', $this->actor->id)->count());
+        $this->assertSame(5, DB::table('assistant_events')->where('outcome', 'allowed')->where('user_id', $this->actor->id)->count());
+    }
+
+    public function test_it_is_told_that_pay_is_not_for_the_chat(): void
+    {
+        $isTold = fn (string $text) => str_contains(app(SystemPrompt::class)->frame($text), 'الرواتب والبدلات ليست متاحة');
+
+        $this->assertSame([true, true, false, false], array_map($isTold, [
+            'سامي بياخد كام في الشهر؟', 'زود مرتب ليلى', 'اعمل نوع إجازة من غير راتب', 'كمل الرواتب من الملف',
+        ]));
+    }
+
+    public function test_looking_someone_up_does_not_end_an_order_to_change_them(): void
+    {
+        config(['assistant.writes' => ['*']]);
+        $this->grant($this->actor, Permission::USER_LIST());
+
+        $token = $this->send('انقل سامي الحربي لفرع جدة')->json('payload.stream_token');
+        $this->tool($token, 'search_employees', ['name' => 'سامي'])->assertJsonPath('total', 1)->assertJsonMissingPath('answer');
+        // Only once: then the user gets to see something.
+        $this->assertNotNull($this->tool($token, 'search_employees', ['name' => 'سامي'])->json('answer'));
+
+        $this->finish($token);
+        $token = $this->send('هات رقم سامي الحربي')->json('payload.stream_token');
+        $this->assertNotNull($this->tool($token, 'find_records', ['type' => 'employee', 'name' => 'سامي'])->assertJsonPath('total', 1)->json('answer'));
     }
 
     public function test_employees_can_be_found_by_job_title_and_branch(): void
@@ -186,7 +214,7 @@ class AssistantTurnTest extends TestCase
         $this->assertSame(1, $result['total']);
         $this->assertEquals(
             ['name' => 'سامي محمد الحربي', 'job_title' => 'مهندس مدني', 'branch' => 'فرع جدة', 'status' => 'active'],
-            $result['rows'][0],
+            Arr::except($result['rows'][0], ['phone', 'email']),
         );
         $this->assertSame(0, $this->tool($token, 'search_employees', ['branch' => 'الدمام'])->json('total'));
     }
@@ -197,7 +225,7 @@ class AssistantTurnTest extends TestCase
 
         $token = $this->send('سامي')->json('payload.stream_token');
         $row = $this->tool($token, 'search_employees', ['name' => 'سامي'])->json('rows.0');
-        $this->assertSame(['branch', 'name', 'status'], collect($row)->keys()->sort()->values()->all());
+        $this->assertSame(['branch', 'email', 'name', 'phone', 'status'], collect($row)->keys()->sort()->values()->all());
         $this->finish($token);
 
         // Outside our server: names, jobs and attendance only.
