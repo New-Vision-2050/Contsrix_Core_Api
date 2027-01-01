@@ -23,7 +23,7 @@ final class Words
     /** Spellings that people mix up become one, and Arabic digits become 0-9. */
     public static function plain(?string $text): string
     {
-        $text = mb_strtolower(trim((string) $text));
+        $text = preg_replace('/[\x{064B}-\x{0652}]/u', '', mb_strtolower(trim((string) $text)));
         $text = strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي', 'ـ' => '']);
 
         return strtr($text, array_combine(mb_str_split('٠١٢٣٤٥٦٧٨٩'), range(0, 9)));

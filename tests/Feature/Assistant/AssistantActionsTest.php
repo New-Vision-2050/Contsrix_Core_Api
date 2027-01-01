@@ -289,6 +289,28 @@ class AssistantActionsTest extends TestCase
         $this->assertSame(['إجازة عرس' => 1], DB::table('leave_types')->where('company_id', $this->company->id)->where('name', 'like', '%إجازة%')->pluck('is_payed', 'name')->all());
     }
 
+    public function test_what_was_said_of_an_unfinished_record_is_kept(): void
+    {
+        $this->grant($this->actor, Permission::ECOMMERCE_COUPON_CREATE());
+        $conversation = null;
+        $change = function (array $arguments) use (&$conversation): array {
+            $turn = $this->dashboard()->postJson('/api/v1/assistant/messages', ['text' => 'كمل', 'conversation_id' => $conversation])->assertOk()->json('payload');
+            $conversation = $turn['conversation_id'];
+            $this->tool($turn['stream_token'], 'change_record', ['type' => 'coupon', ...$arguments])->assertOk()->assertJsonPath('error', 'not_ready');
+            $this->finish($turn['stream_token']);
+
+            return json_decode(DB::table('assistant_events')->where('turn_id', $turn['turn_id'] ?? DB::table('assistant_turns')->latest()->value('id'))->value('arguments'), true);
+        };
+
+        $change(['action' => 'add', 'values' => ['title' => 'خصم الشتاء']]);
+        $change(['action' => 'edit', 'name' => 'خصم الشتاء', 'values' => ['code' => 'WINTER']]);
+        $this->assertEquals(
+            ['action' => 'add', 'type' => 'coupon', 'values' => ['title' => 'خصم الشتاء', 'code' => 'WINTER', 'discount_amount' => 5]],
+            $change(['action' => 'add', 'values' => ['discount_amount' => 5]]),
+        );
+        $this->assertEquals(['title' => 'خصم العيد'], $change(['action' => 'add', 'values' => ['title' => 'خصم العيد']])['values']);
+    }
+
     public function test_the_word_for_what_it_is_may_come_before_the_name(): void
     {
         $names = collect([1 => 'خصم الصيف', 2 => 'خصم الشتاء', 3 => 'كوبون العيد', 4 => 'شاشة ذكية', 5 => 'الماس']);

@@ -26,7 +26,7 @@ class SearchEmployeesTool implements Tool
 
     public function description(): string
     {
-        return 'يبحث في موظفي الشركة ويرجع عددهم وأسماءهم. استخدمه لأي سؤال عن موظف (جواله، إيميله، وظيفته، فرعه) أو عن عدد الموظفين.';
+        return 'يبحث في موظفي الشركة ويرجع عددهم وأسماءهم. استخدمه لأي سؤال عن موظف أو عن عدد الموظفين، لا لتعديل موظف. يرجع جواله وإيميله أيضاً.';
     }
 
     public function parameters(): array

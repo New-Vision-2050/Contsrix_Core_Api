@@ -11,6 +11,7 @@ use Modules\Assistant\Enums\ActionStatus;
 use Modules\Assistant\Enums\ToolOutcome;
 use Modules\Assistant\Exceptions\NotReady;
 use Modules\Assistant\Models\Action;
+use Modules\Assistant\Models\Event;
 use Modules\Assistant\Models\Import;
 use Modules\Assistant\Models\Message;
 use Modules\Assistant\Models\Turn;
@@ -81,6 +82,9 @@ class ActionService
         }
         $last = Action::query()->where('conversation_id', $turn->conversation_id)->latest()->first();
 
+        if ($tool instanceof ChangeRecordTool && ($open = $this->unfinished($turn)) !== null) {
+            return $tool->correcting($arguments, $open);
+        }
         if (! $tool instanceof ChangeRecordTool || $last?->tool !== $tool->name()) {
             return $arguments;
         }
@@ -90,6 +94,19 @@ class ActionService
             ActionStatus::PENDING => $tool->correcting($arguments, $last->arguments),
             default => $arguments,
         };
+    }
+
+    /**
+     * What the user was asked to complete in their last message, when there is no card for it yet.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function unfinished(Turn $turn): ?array
+    {
+        $before = Turn::query()->where('conversation_id', $turn->conversation_id)->whereKeyNot($turn->id)->latest()->value('id');
+        $last = Event::query()->where('turn_id', $before)->latest()->first();
+
+        return $last?->tool === 'change_record' && $last->outcome === ToolOutcome::ASKED ? $last->arguments : null;
     }
 
     public function confirm(User $user, string $id): Action

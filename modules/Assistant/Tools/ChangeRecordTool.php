@@ -106,21 +106,22 @@ class ChangeRecordTool implements WriteTool
     }
 
     /**
-     * "No, call it ..." before the button was pressed: there is no such record yet, so the card changes.
+     * "No, call it ..." before the button was pressed: there is no such record yet, so the add changes.
+     * What was said before stays, also when the model leaves it out.
      *
      * @param  array<string, mixed>  $arguments
-     * @param  array<string, mixed>  $open  of the card nobody has pressed
+     * @param  array<string, mixed>  $open  of the card nobody has pressed, or of what was not complete
      * @return array<string, mixed>
      */
     public function correcting(array $arguments, array $open): array
     {
-        $name = Words::plain($arguments['name'] ?? null);
-        $isSame = $name === '' || $name === Words::plain($this->nameIn($open['values'] ?? []));
-        if ($arguments['action'] !== 'edit' || $open['action'] !== 'add' || $arguments['type'] !== $open['type'] || ! $isSame) {
+        $name = Words::plain($arguments['action'] === 'add' ? $this->nameIn($arguments['values'] ?? []) : $arguments['name'] ?? null);
+        $known = Words::plain($this->nameIn($open['values'] ?? []));
+        if ($arguments['action'] === 'delete' || $open['action'] !== 'add' || $arguments['type'] !== $open['type'] || ! in_array($name, ['', $known], true)) {
             return $arguments;
         }
 
-        return [...$open, 'values' => [...$open['values'], ...$arguments['values'] ?? []]];
+        return [...$open, 'values' => [...$open['values'] ?? [], ...$arguments['values'] ?? []]];
     }
 
     /** @param  array<string, mixed>  $values */
