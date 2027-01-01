@@ -57,6 +57,9 @@ class SystemPrompt
     /** "Absent yesterday, no I mean today": a small model keeps the first. A plain "no" before a verb only denies. */
     private const TAKES_BACK = '/(?:[،,.]\s*(?:(?:ولا|أو|او|يوه|لا)\s+)?(?:لا لا|قصدي|[أا]قصد|[أا]قولك|استن[ىي]|لا(?!\s+(?:[يتنأ]|مشكل|داعي|ب[أا]س|شك|حد)))|\s(?:قصدي|[أا]قصد))\s+(.{2,})$/u';
 
+    /** "Delete the client, no leave it." */
+    private const CALLS_OFF = '/\S.*[،,.]\s*(?:لا\s+)*(?:خلاص|بلاش|سيب(?:ه|ها|ك)|انس[ىي]|ولا حاج[ةه])(?:\s+(?:خلاص|بلاش|سيب(?:ه|ها|ك)|انس[ىي]|مش عايز|ولا حاج[ةه]))*\s*$/u';
+
     private const LEAVE = [
         'عايز اجازة بكرة عشان فرح ⇐ request_leave {"start":"tomorrow","reason":"فرح"}',
         'اعملي طلب اجازة يوم الاثنين ⇐ request_leave {"start":"monday"}',
@@ -117,7 +120,7 @@ class SystemPrompt
             $card?->forModel(),
             $inArabic === null ? null : "الرسالة عربي بحروف إنجليزية، ومعناها «{$inArabic}»",
             $this->hint($meant),
-            preg_match(self::TAKES_BACK, $meant, $found) ? "غيّر كلامه في آخر الرسالة: المطلوب هو «{$found[1]}»، وما يخالفه قبلها ملغي فلا تستخدمه" : null,
+            preg_match(self::TAKES_BACK, $meant, $found) && ! preg_match(self::CALLS_OFF, $meant) ? "غيّر كلامه في آخر الرسالة: المطلوب هو «{$found[1]}»، وما يخالفه قبلها ملغي فلا تستخدمه" : null,
             ...$this->meanings($meant),
         ]));
 
@@ -140,6 +143,7 @@ class SystemPrompt
     private function hint(string $question): ?string
     {
         return match (true) {
+            preg_match(self::CALLS_OFF, $question) === 1 => 'تراجع عن طلبه في آخر الرسالة: لا تستدعِ أي أداة، وقل له إنك لم تفعل شيئاً',
             preg_match(self::ASKS_FOR_PAY, Words::plain($question)) === 1 => 'الرواتب والبدلات ليست متاحة لك، لا معرفتها ولا تغييرها: قل له ذلك باختصار ولا تستدعِ أي أداة',
             $this->asksForLeave($question) => 'لو يطلب إجازة لنفسه استدعِ request_leave بما كتبه ولا تسأله أنت',
             $this->asksForChange($question) && preg_match(self::ASKED_AS_QUESTION, Words::plain($question)) === 1 => 'يقصد نفّذ، وأنت تقدر: استدعِ change_record الآن بما كتبه',
@@ -172,7 +176,7 @@ class SystemPrompt
         $meant = Franco::read($question) ?? $question;
 
         return ($this->sounds($meant, self::ASKS_FOR_CHANGE, 'change_record') || $this->sounds($meant, self::ASKS_FOR_NEW, 'change_record') || $this->sounds($meant, self::GIVES_VALUE, 'change_record'))
-            && ! $this->asksForLeave($meant);
+            && ! $this->asksForLeave($meant) && ! preg_match(self::CALLS_OFF, $meant);
     }
 
     private function asksForLeave(string $question): bool
