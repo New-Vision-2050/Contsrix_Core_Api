@@ -239,7 +239,7 @@ class SystemPrompt
         $meant = Franco::read($question) ?? $question;
         $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($meant)).' ';
 
-        return ! $this->asksForChange($meant) && ! $this->asksForLeave($meant) && (preg_match(self::ASKS_FOR_FACT, $words) || preg_match(self::ASKS_THE_SAME, Words::plain($meant)))
+        return ! $this->asksForChange($meant) && ! $this->asksForLeave($meant) && ! preg_match(self::NOT_FOR_TOOLS, $words) && (preg_match(self::ASKS_FOR_FACT, $words) || preg_match(self::ASKS_THE_SAME, Words::plain($meant)))
             ? 'هذه المعلومة ليست مكتوبة في المحادثة: ابحث عنها الآن بالأداة المناسبة، واكتب الاسم المقصود من المحادثة. ولا تكتب معلومة من عندك'
             : null;
     }
