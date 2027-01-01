@@ -176,6 +176,21 @@ class AssistantTurnTest extends TestCase
         $this->assertSame(5, DB::table('assistant_events')->where('outcome', 'allowed')->where('user_id', $this->actor->id)->count());
     }
 
+    public function test_looking_someone_up_does_not_end_an_order_to_change_them(): void
+    {
+        config(['assistant.writes' => ['*']]);
+        $this->grant($this->actor, Permission::USER_LIST());
+
+        $token = $this->send('انقل سامي الحربي لفرع جدة')->json('payload.stream_token');
+        $this->tool($token, 'search_employees', ['name' => 'سامي'])->assertJsonPath('total', 1)->assertJsonMissingPath('answer');
+        // Only once: then the user gets to see something.
+        $this->assertNotNull($this->tool($token, 'search_employees', ['name' => 'سامي'])->json('answer'));
+
+        $this->finish($token);
+        $token = $this->send('هات رقم سامي الحربي')->json('payload.stream_token');
+        $this->assertNotNull($this->tool($token, 'find_records', ['type' => 'employee', 'name' => 'سامي'])->assertJsonPath('total', 1)->json('answer'));
+    }
+
     public function test_employees_can_be_found_by_job_title_and_branch(): void
     {
         $this->grant($this->actor, Permission::USER_LIST());

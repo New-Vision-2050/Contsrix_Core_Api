@@ -299,10 +299,13 @@ class AssistantActionsTest extends TestCase
             $this->tool($turn['stream_token'], 'change_record', ['type' => 'coupon', ...$arguments])->assertOk()->assertJsonPath('error', 'not_ready');
             $this->finish($turn['stream_token']);
 
-            return json_decode(DB::table('assistant_events')->where('turn_id', $turn['turn_id'] ?? DB::table('assistant_turns')->latest()->value('id'))->value('arguments'), true);
+            $asked = DB::table('assistant_messages')->where(['conversation_id' => $conversation, 'role' => 'user'])->orderByDesc('position')->value('turn_id');
+
+            return json_decode(DB::table('assistant_events')->where('turn_id', $asked)->value('arguments'), true);
         };
 
-        $change(['action' => 'add', 'values' => ['title' => 'خصم الشتاء']]);
+        // The name beside the values is theirs.
+        $this->assertSame(['title' => 'خصم الشتاء'], $change(['action' => 'add', 'name' => 'خصم الشتاء'])['values']);
         $change(['action' => 'edit', 'name' => 'خصم الشتاء', 'values' => ['code' => 'WINTER']]);
         $this->assertEquals(
             ['action' => 'add', 'type' => 'coupon', 'values' => ['title' => 'خصم الشتاء', 'code' => 'WINTER', 'discount_amount' => 5]],

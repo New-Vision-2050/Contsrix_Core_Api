@@ -82,6 +82,9 @@ class ActionService
         }
         $last = Action::query()->where('conversation_id', $turn->conversation_id)->latest()->first();
 
+        if ($tool instanceof ChangeRecordTool) {
+            $arguments = $tool->tidy($arguments);
+        }
         if ($tool instanceof ChangeRecordTool && ($open = $this->unfinished($turn)) !== null) {
             return $tool->correcting($arguments, $open);
         }
@@ -103,7 +106,8 @@ class ActionService
      */
     private function unfinished(Turn $turn): ?array
     {
-        $before = Turn::query()->where('conversation_id', $turn->conversation_id)->whereKeyNot($turn->id)->latest()->value('id');
+        $before = Message::query()->where(['conversation_id' => $turn->conversation_id, 'role' => 'user'])->where('turn_id', '!=', $turn->id)
+            ->orderByDesc('position')->value('turn_id');
         $last = Event::query()->where('turn_id', $before)->latest()->first();
 
         return $last?->tool === 'change_record' && $last->outcome === ToolOutcome::ASKED ? $last->arguments : null;

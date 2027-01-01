@@ -14,6 +14,7 @@ class SystemPrompt
     private const READING = [
         'مين مقاولين مشروع الواحة ⇐ find_records {"type":"project_contractor","project":"الواحة"}',
         'رقم العميل سعد كام ⇐ find_records {"type":"client","name":"سعد"}',
+        'هات رقم هاني الزهراني ⇐ search_employees {"name":"هاني الزهراني"}',
     ];
 
     /** What an order starts with, in the spelling of Words::plain(). */
@@ -38,6 +39,7 @@ class SystemPrompt
         'سجل أمر عمل رقم 120 في مشروع الواحة ⇐ change_record {"action":"add","type":"work_order","values":{"project":"الواحة","number":"120"}}',
         'غير نشاط مقاول شركة الفهد في الواحة لدهانات ⇐ change_record {"action":"edit","type":"project_contractor","name":"شركة الفهد","values":{"project":"الواحة","activity":"دهانات"}}',
         'وقف الموظف هاني الزهراني ⇐ change_record {"action":"edit","type":"employee","name":"هاني الزهراني","values":{"status":"inactive"}}',
+        'انقل هاني الزهراني لفرع مكة ⇐ change_record {"action":"edit","type":"employee","name":"هاني الزهراني","values":{"branch":"مكة"}}',
         'شغّل مشروع الواحة تاني ⇐ change_record {"action":"edit","type":"project","name":"الواحة","values":{"status":"active"}}',
         'الساعة الذهبية سعرها بقى 90 ⇐ change_record {"action":"edit","type":"product","name":"الساعة الذهبية","values":{"price":90}}',
         'امسح فولدر الرسومات ⇐ change_record {"action":"delete","type":"folder","name":"الرسومات"}',
@@ -91,15 +93,28 @@ class SystemPrompt
     /** Next to the question a small model follows it better than in the rules, which are far above. */
     private function hint(string $question): ?string
     {
-        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
-        if (array_intersect(['*', 'change_record'], config('assistant.writes')) === [] || preg_match(self::NOT_FOR_TOOLS, $words)) {
-            return null;
-        }
-
-        return match (1) {
-            preg_match(self::ASKS_FOR_LEAVE, $words) => 'لو يطلب إجازة لنفسه استدعِ request_leave بما كتبه ولا تسأله أنت',
-            preg_match(self::ASKS_FOR_CHANGE, $words) => 'لو الرسالة تطلب إضافة أو تعديلاً أو حذفاً استدعِ change_record بما كتبه ولا تسأله أنت',
+        return match (true) {
+            $this->asksForLeave($question) => 'لو يطلب إجازة لنفسه استدعِ request_leave بما كتبه ولا تسأله أنت',
+            $this->asksForChange($question) => 'لو الرسالة تطلب إضافة أو تعديلاً أو حذفاً استدعِ change_record بما كتبه ولا تسأله أنت',
             default => null,
         };
+    }
+
+    /** By the words in it, so it may be wrong: it only helps the model to choose. */
+    public function asksForChange(string $question): bool
+    {
+        return $this->sounds($question, self::ASKS_FOR_CHANGE, 'change_record') && ! $this->asksForLeave($question);
+    }
+
+    private function asksForLeave(string $question): bool
+    {
+        return $this->sounds($question, self::ASKS_FOR_LEAVE, 'request_leave');
+    }
+
+    private function sounds(string $question, string $like, string $tool): bool
+    {
+        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
+
+        return array_intersect(['*', $tool], config('assistant.writes')) !== [] && ! preg_match(self::NOT_FOR_TOOLS, $words) && preg_match($like, $words);
     }
 }

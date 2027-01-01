@@ -106,6 +106,29 @@ class ChangeRecordTool implements WriteTool
     }
 
     /**
+     * The name of a new one belongs with its values. The model puts it beside them now and then.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    public function tidy(array $arguments): array
+    {
+        $name = trim((string) ($arguments['name'] ?? ''));
+        if ($arguments['action'] !== 'add' || $name === '' || $this->nameIn($arguments['values'] ?? []) !== '') {
+            return $arguments;
+        }
+        $offered = array_column($this->record($arguments)->offered('add'), 'name');
+        $named = match (true) {
+            in_array('first_name', $offered, true) => array_filter(['first_name' => Str::before($name, ' '), 'last_name' => Str::after($name, ' ') === $name ? null : Str::after($name, ' ')]),
+            in_array('name', $offered, true) => ['name' => $name],
+            in_array('title', $offered, true) => ['title' => $name],
+            default => [],
+        };
+
+        return [...Arr::except($arguments, $named === [] ? [] : ['name']), 'values' => [...$named, ...$arguments['values'] ?? []]];
+    }
+
+    /**
      * "No, call it ..." before the button was pressed: there is no such record yet, so the add changes.
      * What was said before stays, also when the model leaves it out.
      *
