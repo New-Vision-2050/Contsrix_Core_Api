@@ -72,7 +72,7 @@ class People
             'edit' => fn () => $this->employees->permissions('UPDATE', Permission::USER_UPDATE()),
             'delete' => fn () => $this->employees->permissions('DELETE', Permission::USER_DELETE()),
             'PATCH company-users/employees/{id}/status' => fn () => $this->employees->permissions('UPDATE', Permission::USER_UPDATE()),
-            $job => [Permission::PROFILE_CONTRACT_WORK_UPDATE()],
+            $job => [Permission::PROFILE_EMPLOYMENT_INFO_UPDATE()],
         ], buttons: [
             'status' => [Permission::SUB_ENTITY_UPDATE()],
             ...array_fill_keys(['phone', 'email', 'other_phone'], [Permission::USER_PROFILE_CONTACT_UPDATE()]),

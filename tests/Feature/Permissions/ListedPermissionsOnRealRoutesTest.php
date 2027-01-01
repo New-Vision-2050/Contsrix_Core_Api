@@ -139,7 +139,7 @@ class ListedPermissionsOnRealRoutesTest extends TestCase
     #[DataProvider('screensThatMustGetThrough')]
     public function test_a_user_with_only_an_unrelated_permission_is_still_refused(string $method, string $uri): void
     {
-        $this->holding('SUB_ENTITY_LIST');
+        $this->holding('WEBSITE_ICON_LIST');
 
         $this->assertRefused($this->send($method, $uri));
     }

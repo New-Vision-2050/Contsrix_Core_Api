@@ -1,0 +1,189 @@
+# Permissions: how they work and how to add one
+
+Read this before you add a route, a page, a button or a permission.
+
+The one rule behind everything here: **being signed in is not a permission.** Every API says who may call it, and one
+that says nothing is refused. Hiding a button protects nothing, because anyone can send the request from Postman.
+
+## The pieces
+
+| Piece | Where |
+| --- | --- |
+| The company's permissions, as `KEY => full name` | `modules/*/Config/permissions.php` |
+| Who may call a route, first way | `->permission(Permission::A(), Permission::B())` on the route |
+| Who may call a route, second way | a line in the module's `Config/access.php` |
+| The words of `access.php`, and the groups | `config/api_access.php` |
+| The guard that refuses | `modules/RoleAndPermission/Middleware/EnforceApiAccess.php` |
+| What each word means, in code | `modules/RoleAndPermission/Access/` |
+| Names that people read, Arabic and English | `lang/{ar,en}/permission_labels.php` |
+| The permissions in the frontend | `lib/permissions/permission-names/index.ts` in `constrix_base` |
+
+A user gets permissions through their role. A role can only hold what its company's package holds: **a permission that
+is missing from the package disappears from the role**. Super admins of the central company pass every check.
+
+### Names
+
+`main-program.sub-program.action`, where the two programs match the sidebar. When the sub program has more than one
+feature, `main-program.sub-program*feature.action`.
+
+    PROJECT_TYPE_CREATE => work-panel.project-settings*project-type.create
+
+Code always uses the key. Tables made in the program settings (employees, clients and brokers) have their permissions in
+the database instead, such as `DYNAMIC.employees_LIST`. That is what `section:` is for.
+
+### Projects have their own permissions
+
+Inside a project, the person's **role in the project** decides, not their company role. The names are in
+`config('projectmanagement.permissions')` and the check is `ProjectRoleAccess`:
+
+- Someone in the team with a project role can do what that role says.
+- Someone outside the team needs the company's permission (`PROJECT_MANAGEMENT_*`).
+- The project of a request comes from the route, a field, or the record that it is about (`AccessRecords`). When the
+  request names a project as `@project` and there is none, the answer is no.
+
+## What happens to a request
+
+1. Sign-in (`auth:api`), then the company (tenancy), then `->permission()` if the route has it.
+2. `EnforceApiAccess` runs last, on every `api/v1` route. A route with its own `->permission()` passes. Any other needs a
+   rule in an `access.php` that fits the request. No rule means refused.
+3. Refused is **HTTP 404** with `"error": "User does not have the right permissions."`, never 401 or 403: the web app
+   signs people out on those.
+
+`RoleAndPermissionServiceProvider::closeApiRoutes()` puts the guard on the routes when the app boots, and
+`route:cache` keeps it. Nobody has to remember to add it.
+
+`API_ACCESS_ENFORCED=false` in the environment switches the `access.php` rules off for an emergency. `->permission()`
+keeps working.
+
+## Which way to use
+
+**`->permission()`** when company permissions are the whole answer. With several, any one of them is enough:
+
+```php
+Route::get('/', [OrderController::class, 'index'])
+    ->permission(Permission::ECOMMERCE_ORDER_LIST(), Permission::ECOMMERCE_DASHBOARD_VIEW());
+```
+
+**`access.php`** when the answer depends on something else: the person's own record, their role in a project, who
+approves the request, or a list shared by many screens.
+
+```php
+return [
+    'GET employee-tasks/{id}' => ['people@task', 'EMPLOYEE_TASK_ADMIN_LIST'],
+    'POST employee-tasks' => 'self',
+    'GET company-users/employees' => ['group:employees', 'section:employee.LIST', 'section:employee.VIEW'],
+];
+```
+
+The key is the method and the address, without `api/v1/`. With a list, the first word that fits lets the request in.
+
+| Word | Lets in |
+| --- | --- |
+| `PERMISSION_KEY` | whoever holds it |
+| `group:employees` | whoever holds any permission of the programs listed under that group in `config/api_access.php` |
+| `section:client.CREATE` | the permission of the clients table; `section:any.LIST` for all such tables |
+| `section:form.LIST` | the permission of the table whose `registration_form_id` the request names |
+| `section:role.CREATE` | the permission of the table of the role that the request names (`role_id` or `role`), in the caller's own company |
+| `section:user.VIEW` | the permission of a table that the person in the address is in |
+| `own:id` | the person whose id is in that route parameter or field |
+| `project:PROJECT_SAFETY.UPDATE` | the person's role in the project. `@task` looks in the project of that record |
+| `people@task` | whoever created it, is assigned to it, or approves a step of it |
+| `approver@notification` | whoever is asked to approve a step of it |
+| `files` | whoever may edit the screen that the file's record is on |
+| `self`, `names`, `checked` | everyone who is signed in. See "Open on purpose" |
+| `public` | everyone, signed in or not |
+| `closed` | super admins only |
+
+### Whoever may change a thing may see it
+
+Where an API or a screen asks for `LIST` or `VIEW`, the permission to update, delete, activate, export or approve the
+same feature is enough too, and `VIEW` is enough for `LIST`. Otherwise a role with "update" alone would open a page that
+cannot load the row to update. `CREATE` is not included, because adding a record says nothing about the records of
+others.
+
+You write nothing for this: `SeesWhatItChanges` in the backend and `enoughFor()` in the frontend's
+`lib/permissions/can.ts` do it. They must stay the same, so change both together.
+
+## Lists shared by many screens
+
+Employees, branches, departments, clients, countries: one screen owns the list and many forms pick from it. Someone who
+may create a project must be able to choose its manager, even with no permission on the employees screen.
+
+- List the permissions of the forms that really call it (search the frontend for the address), or use a `group:`.
+- Branches, managements and departments are one table, `management_hierarchy`, so they share one group, `structure`.
+- When the full answer says more than a picker needs (salaries, phone numbers), give the others only id and name with
+  `BriefUnless`, and ask `BriefUnless::isBrief($request)` in the controller:
+
+```php
+->permission(Permission::PROFILE_CONTRACT_WORK_VIEW(), Permission::PROFILE_SALARY_INFO_VIEW())
+->middleware(BriefUnless::holds(Permission::PROFILE_CONTRACT_WORK_VIEW()))
+```
+
+## Open on purpose
+
+These words let in everyone who is signed in, so use them only for these reasons:
+
+- **`self`**: every employee can always clock in and out, do work tasks, ask for leave or an advance, and see their own
+  requests, whatever their role or their company's package. **Never put a permission on these.** They are safe because
+  the code takes the person from the sign-in and not from the request. If a route takes a `user_id`, it is not `self`:
+  use `own:user_id` together with a permission.
+- **`names`**: plain names that say nothing about the company's work, such as countries, banks and the menu.
+- **`checked`**: the code behind the route does the check itself, such as who is in a forum group or whose turn it is to
+  approve. Open the code and see the check before you write this word.
+- **`public`**: signing in, and what the company's public website shows.
+
+## How to
+
+### Add a route
+
+1. Add the route with `->permission()`, or a line in the module's `Config/access.php`.
+2. Run `php artisan permissions:audit --strict`. It fails on a route with no permission and no rule, and on a rule that
+   names something that doesn't exist.
+3. A route with a fixed word must come before one with a parameter: `/clients/export` before `/clients/{id}`.
+   Otherwise the second one answers, with its own permission.
+
+### Add a permission
+
+1. Add the key to the module's `Config/permissions.php`, and the name to `lang/ar` and `lang/en`.
+2. Write a migration with `PermissionRollout::add(['NEW_KEY' => ['KEY_THAT_COVERED_IT']])`. It gives the new permission
+   to every role, package and user that could do this before. Without it nobody has the permission, and people lose a
+   button they used yesterday. See `2027_01_01_170100_add_missing_permissions.php`.
+3. Use it on the route **and** on the button.
+
+To remove one, use `PermissionRollout::remove()`. It writes down who held it, and `permissions:restore` puts it back.
+
+### Add a page, a tab or a button
+
+In `constrix_base`, with the permission that the API behind it asks for:
+
+- A page: `withServerPermissionsPage(Page, [[A, B]])`. A tab: `usePermittedTabs`. A button: `<Can check={[A]}>` or
+  `can(A)`.
+- `can([A, B])` needs one of them. `can(A, B)` needs all of them.
+- Before a request that only part of the page's visitors may send, check `can()`. A refused request shows as an error.
+- Run `npm run test:permissions`.
+
+## Checks
+
+| What | Command |
+| --- | --- |
+| Every route has a permission or a rule that exists | `php artisan permissions:audit --strict` |
+| See all rules | `php artisan permissions:audit --routes` |
+| The tests | `php artisan test tests/Feature/Permissions` |
+| The frontend | `npm run test:permissions` |
+
+What the tests prove:
+
+- `ApiAccessRulesTest`: someone signed in with no permission reaches no route except those open on purpose.
+- `SelfServiceTest`: someone with no permission at all still clocks in, does tasks and asks for leave.
+- `OnePermissionAtATimeTest`: each permission alone opens every route that lists it.
+- `SeesWhatItChangesTest`: what comes with a permission, and that the keys and the names agree.
+- `ApiAccessWordsTest`: own record, project role, approver and files.
+
+## Before it reaches people
+
+- A change that closes something can lock people out. Count first who uses it without the permission, from
+  `api_request_logs`, and get the owner's yes before production.
+- The mobile app uses the same backend, and its code is not in these repositories. The request log is the only way to see
+  what it calls.
+- Both repositories are public. Never write in a commit, a pull request, a log or this file that something is open
+  somewhere: report it privately.

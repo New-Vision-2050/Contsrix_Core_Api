@@ -1,0 +1,63 @@
+<?php
+
+// Who may call each route that has no ->permission() of its own. The words: config/api_access.php.
+return [
+    'GET medical-insurances' => [
+        'MEDICAL_INSURANCE_LIST',
+        'MEDICAL_INSURANCE_CREATE',
+        'MEDICAL_INSURANCE_UPDATE',
+        'PROFILE_PRIVILEGES_VIEW',
+        'PROFILE_PRIVILEGES_CREATE',
+        'PROFILE_PRIVILEGES_UPDATE',
+    ],
+    'POST medical-insurances' => 'MEDICAL_INSURANCE_CREATE',
+    'POST medical-insurances/export' => 'MEDICAL_INSURANCE_LIST',
+    'GET medical-insurances/subscriptions' => [
+        'MEDICAL_INSURANCE_LIST',
+        'MEDICAL_INSURANCE_CREATE',
+        'MEDICAL_INSURANCE_UPDATE',
+        'PROFILE_PRIVILEGES_VIEW',
+        'PROFILE_PRIVILEGES_CREATE',
+        'PROFILE_PRIVILEGES_UPDATE',
+    ],
+    'POST medical-insurances/subscriptions' => ['MEDICAL_INSURANCE_CREATE', 'MEDICAL_INSURANCE_UPDATE'],
+    'PUT medical-insurances/subscriptions' => ['MEDICAL_INSURANCE_CREATE', 'MEDICAL_INSURANCE_UPDATE'],
+    'GET medical-insurances/subscriptions/{id}' => [
+        'MEDICAL_INSURANCE_LIST',
+        'MEDICAL_INSURANCE_CREATE',
+        'MEDICAL_INSURANCE_UPDATE',
+        'PROFILE_PRIVILEGES_VIEW',
+        'PROFILE_PRIVILEGES_CREATE',
+        'PROFILE_PRIVILEGES_UPDATE',
+    ],
+    'DELETE medical-insurances/subscriptions/{id}' => ['MEDICAL_INSURANCE_CREATE', 'MEDICAL_INSURANCE_UPDATE'],
+    'GET medical-insurances/{id}' => [
+        'MEDICAL_INSURANCE_LIST',
+        'MEDICAL_INSURANCE_CREATE',
+        'MEDICAL_INSURANCE_UPDATE',
+        'PROFILE_PRIVILEGES_VIEW',
+        'PROFILE_PRIVILEGES_CREATE',
+        'PROFILE_PRIVILEGES_UPDATE',
+    ],
+    'PUT medical-insurances/{id}' => ['MEDICAL_INSURANCE_CREATE', 'MEDICAL_INSURANCE_UPDATE'],
+    'DELETE medical-insurances/{id}' => 'MEDICAL_INSURANCE_DELETE',
+    'GET medical-insurances/{id}/categories' => [
+        'MEDICAL_INSURANCE_LIST',
+        'MEDICAL_INSURANCE_CREATE',
+        'MEDICAL_INSURANCE_UPDATE',
+        'PROFILE_PRIVILEGES_VIEW',
+        'PROFILE_PRIVILEGES_CREATE',
+        'PROFILE_PRIVILEGES_UPDATE',
+    ],
+    'POST medical-insurances/{id}/categories' => ['MEDICAL_INSURANCE_CREATE', 'MEDICAL_INSURANCE_UPDATE'],
+    'GET medical-insurances/{id}/categories/{category_id}' => [
+        'MEDICAL_INSURANCE_LIST',
+        'MEDICAL_INSURANCE_CREATE',
+        'MEDICAL_INSURANCE_UPDATE',
+        'PROFILE_PRIVILEGES_VIEW',
+        'PROFILE_PRIVILEGES_CREATE',
+        'PROFILE_PRIVILEGES_UPDATE',
+    ],
+    'PUT medical-insurances/{id}/categories/{category_id}' => ['MEDICAL_INSURANCE_CREATE', 'MEDICAL_INSURANCE_UPDATE'],
+    'DELETE medical-insurances/{id}/categories/{category_id}' => ['MEDICAL_INSURANCE_CREATE', 'MEDICAL_INSURANCE_UPDATE'],
+];

@@ -14,7 +14,8 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
 
     Route::get('/list', [ManagementHierarchyController::class, 'listWithoutPagination']);
     Route::get('/tree', [ManagementHierarchyController::class, 'presentTree'])->permission(Permission::ORGANIZATION_BRANCH_VIEW() , Permission::ORGANIZATION_MANAGEMENT_VIEW());
-    Route::get('/tree-direct-children', [ManagementHierarchyController::class, 'directChildrenTree'])->permission(Permission::ORGANIZATION_BRANCH_VIEW() , Permission::ORGANIZATION_MANAGEMENT_VIEW());
+    Route::get('/tree-direct-children', [ManagementHierarchyController::class, 'directChildrenTree'])
+        ->permission(Permission::ORGANIZATION_BRANCH_VIEW(), Permission::ORGANIZATION_MANAGEMENT_VIEW(), Permission::ORGANIZATION_USERS_VIEW());
     Route::get('/user', [ManagementHierarchyController::class, 'hierarchies']);
     Route::get('/user-lower-levels', [ManagementHierarchyController::class, 'getUserLowerLevels']);
     Route::get('/non-copied', [ManagementHierarchySettingController::class, 'getNonCopiedHierarchies']);

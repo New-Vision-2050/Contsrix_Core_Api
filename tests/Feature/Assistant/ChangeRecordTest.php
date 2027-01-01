@@ -21,6 +21,7 @@ use Modules\Assistant\Records\Record;
 use Modules\Assistant\Services\RecordCatalog;
 use Modules\Assistant\Services\RecordPermissions;
 use Modules\Assistant\Services\Rehearsal;
+use Modules\Assistant\Services\ScreenRequest;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\Company\CompanyCore\Models\Domain;
 use Modules\EmployeeTask\Database\Seeders\EmployeeTaskTypeSeeder;
@@ -33,6 +34,7 @@ use Modules\Shared\JobType\Models\JobType;
 use Modules\User\Models\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\CreatesCompanies;
+use Tests\Support\SendsWithOnePermission;
 use Tests\Support\TalksToAssistant;
 use Tests\TestCase;
 
@@ -109,6 +111,35 @@ class ChangeRecordTest extends TestCase
     #[DataProvider('screens')]
     public function test_every_record_is_added_edited_and_deleted_and_nothing_else_changes(array $groups): void
     {
+        $failures = $this->rehearse($groups);
+
+        $this->assertSame([], $failures, implode("\n", $failures));
+    }
+
+    /**
+     * Every save of every record, really sent with each of its permissions alone, and with none.
+     *
+     * @param  list<class-string>  $groups
+     */
+    #[DataProvider('screens')]
+    public function test_one_permission_saves_and_none_is_refused(array $groups): void
+    {
+        SendsWithOnePermission::$failures = [];
+        SendsWithOnePermission::$tried = [];
+        $this->app->bind(ScreenRequest::class, SendsWithOnePermission::class);
+
+        $this->rehearse($groups);
+
+        $this->assertNotEmpty(SendsWithOnePermission::$tried);
+        $this->assertSame([], SendsWithOnePermission::$failures);
+    }
+
+    /**
+     * @param  list<class-string>  $groups
+     * @return list<string> what went wrong
+     */
+    private function rehearse(array $groups): array
+    {
         $failures = [];
         array_intersect([Projects::class, Store::class], $groups) === [] || $this->seededLists();
         in_array(InsideProjects::class, $groups, true) && $this->seededProjectLists();
@@ -118,9 +149,7 @@ class ChangeRecordTest extends TestCase
             }
         }
 
-        $failures = [...$failures, ...$this->rehearsal->clearUp()];
-
-        $this->assertSame([], $failures, implode("\n", $failures));
+        return [...$failures, ...$this->rehearsal->clearUp()];
     }
 
     public function test_what_is_inside_a_project_is_found_by_its_project_and_kept_to_who_may_change_it(): void
@@ -208,7 +237,10 @@ class ChangeRecordTest extends TestCase
         $inside = ['type' => 'project_contractor', 'project' => 'برج النخيل'];
         $refusal = __('assistant.no_permission', ['what' => __('assistant.what.find_records')]);
 
-        // Changing them is allowed here, and that alone does not open the list.
+        // Whoever may change them sees them. Without any of it, no.
+        $this->assertNotContains($refusal, [$read($inside), $read(['type' => 'brand'])]);
+        DB::table('model_has_roles')->where('model_uuid', (string) $this->actor->id)->delete();
+        $this->actor->unsetRelation('roles')->unsetRelation('permissions');
         $this->assertSame([$refusal, $refusal], [$read($inside), $read(['type' => 'brand'])]);
         $this->grant($this->actor, Permission::PROJECT_MANAGEMENT_LIST());
 

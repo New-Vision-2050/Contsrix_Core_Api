@@ -20,13 +20,13 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
         );
 
     Route::get('/{id}/children', [TermSettingController::class, 'getChildren'])
-        ->permission(Permission::TERM_SETTING_VIEW());
+        ->permission(Permission::TERM_SETTING_VIEW(), Permission::TERM_SETTING_CREATE(), Permission::TERM_SETTING_UPDATE());
     Route::put('/{id}/services', [TermSettingController::class, 'updateServices'])
         ->permission(Permission::TERM_SETTING_UPDATE());
     Route::put('/{id}/status', [TermSettingController::class, 'updateStatus'])
         ->permission(Permission::TERM_SETTING_UPDATE());
     Route::get('/{id}', [TermSettingController::class, 'show'])
-        ->permission(Permission::TERM_SETTING_VIEW());
+        ->permission(Permission::TERM_SETTING_VIEW(), Permission::TERM_SETTING_UPDATE());
     Route::put('/{id}', [TermSettingController::class, 'update'])
         ->permission(Permission::TERM_SETTING_UPDATE());
     Route::delete('/{id}', [TermSettingController::class, 'delete'])

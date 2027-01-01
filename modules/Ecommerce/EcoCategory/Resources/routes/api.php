@@ -9,6 +9,7 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
     Route::get('/', [EcoCategoryDashboardController::class, 'index'])
         ->permission(
             Permission::ECOMMERCE_CATEGORY_LIST(),
+            Permission::ECOMMERCE_CATEGORY_CREATE(),
             Permission::ECOMMERCE_PRODUCT_CREATE(),
             Permission::ECOMMERCE_PRODUCT_UPDATE(),
         );

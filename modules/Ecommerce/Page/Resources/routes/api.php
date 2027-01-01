@@ -15,7 +15,7 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     // Type-based routes (must come before UUID routes to avoid conflicts)
     Route::get('/type/{type}', [PageController::class, 'getByType'])
         ->where('type', 'terms_conditions|privacy_policy|refund_policy|return_policy|cancellation_policy|shipping_policy|about_us|company_reliability')
-        ->permission(Permission::ECOMMERCE_PAGE_VIEW());
+        ->permission(Permission::ECOMMERCE_PAGE_LIST(), Permission::ECOMMERCE_PAGE_VIEW(), Permission::ECOMMERCE_PAGE_CREATE());
     Route::post('/type/{type}', [PageController::class, 'upsertByType'])
         ->where('type', 'terms_conditions|privacy_policy|refund_policy|return_policy|cancellation_policy|shipping_policy|about_us|company_reliability')
         ->permission(Permission::ECOMMERCE_PAGE_CREATE());

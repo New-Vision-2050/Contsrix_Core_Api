@@ -16,7 +16,7 @@ Route::get('/all', [CategoryWebsiteCMSController::class, 'all'])->middleware([
 
 Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\InitializeTenancyByRequestData::class]], function () {
     Route::get('/categeory-types', [CategoryWebsiteCMSController::class, 'getCetegoryTypes'])
-        ->permission(Permission::CATEGORY_WEBSITE_CMS_LIST());
+        ->permission(Permission::CATEGORY_WEBSITE_CMS_LIST(), Permission::CATEGORY_WEBSITE_CMS_CREATE());
     Route::post('/', [CategoryWebsiteCMSController::class, 'store'])
         ->permission(Permission::CATEGORY_WEBSITE_CMS_CREATE());
 //    Route::post('/export', [CategoryWebsiteCMSController::class, 'export'])

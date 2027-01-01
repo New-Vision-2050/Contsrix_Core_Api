@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Company\CompanyCore\Controllers;
 
+use Modules\RoleAndPermission\Middleware\BriefUnless;
 use App\Http\Controllers\Controller;
 use BasePackage\Shared\Presenters\Json;
 use Illuminate\Http\JsonResponse;
@@ -63,6 +64,13 @@ class CompanyController extends Controller
             (int) $request->get('page', 1),
             (int) $request->get('per_page', 10)
         );
+
+        if (BriefUnless::isBrief($request)) {
+            return Json::items(
+                collect($list['data'])->map(fn ($company) => ['id' => $company->id, 'name' => $company->name])->all(),
+                paginationSettings: $list['pagination'],
+            );
+        }
 
         return Json::items(CompanyPresenter::collection($list['data']), paginationSettings: $list['pagination']);
     }

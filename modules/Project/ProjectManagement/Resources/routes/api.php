@@ -266,7 +266,7 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
             Route::get('/', [ProjectNotificationSiteStatusTypeController::class, 'index'])
                 ->permission(Permission::PROJECT_NOTIFICATION_LIST(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_LIST(), Permission::PROJECT_MANAGEMENT_VIEW());
             Route::get('/with-keys', [ProjectNotificationSiteStatusTypeController::class, 'indexWithKeys'])
-                ->permission(Permission::PROJECT_NOTIFICATION_LIST(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_LIST(), Permission::PROJECT_MANAGEMENT_VIEW());
+                ->permission(Permission::PROJECT_NOTIFICATION_LIST(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_LIST(), Permission::PROJECT_MANAGEMENT_VIEW(), Permission::PROJECT_TYPE_LIST());
             Route::post('/', [ProjectNotificationSiteStatusTypeController::class, 'store'])
                 ->permission(Permission::PROJECT_NOTIFICATION_CREATE(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_CREATE());
             Route::get('/{id}', [ProjectNotificationSiteStatusTypeController::class, 'show'])
@@ -334,9 +334,9 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
     Route::post('/{id}/stamp', [ProjectManagementController::class, 'storeStamp'])
         ->permission(Permission::PROJECT_MANAGEMENT_CREATE(), Permission::PROJECT_MANAGEMENT_UPDATE());
     Route::get('/{id}/stamp', [ProjectManagementController::class, 'showStamp'])
-        ->permission(Permission::PROJECT_MANAGEMENT_VIEW());
+        ->permission(Permission::PROJECT_MANAGEMENT_VIEW(), Permission::PROJECT_MANAGEMENT_UPDATE());
     Route::get('/{id}', [ProjectManagementController::class, 'show'])
-        ->permission(Permission::PROJECT_MANAGEMENT_VIEW());
+        ->permission(Permission::PROJECT_MANAGEMENT_VIEW(), Permission::PROJECT_MANAGEMENT_UPDATE());
     Route::put('/{id}', [ProjectManagementController::class, 'update'])
         ->permission(Permission::PROJECT_MANAGEMENT_UPDATE());
     Route::delete('/{id}', [ProjectManagementController::class, 'delete'])

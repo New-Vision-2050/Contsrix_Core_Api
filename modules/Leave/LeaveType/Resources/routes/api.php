@@ -6,7 +6,7 @@ use Modules\RoleAndPermission\Enums\Permission;
 
 Route::group(['middleware' => ['auth:api',\Stancl\Tenancy\Middleware\InitializeTenancyByRequestData::class]], function () {
     Route::get('/', [LeaveTypeController::class, 'index'])
-        ->permission(Permission::LEAVE_TYPE_LIST());
+        ->permission(Permission::LEAVE_TYPE_LIST(), Permission::LEAVE_POLICY_LIST(), Permission::LEAVE_POLICY_CREATE(), Permission::LEAVE_POLICY_UPDATE());
     Route::post('/', [LeaveTypeController::class, 'store'])
         ->permission(Permission::LEAVE_TYPE_CREATE());
     Route::post('/export', [LeaveTypeController::class, 'export'])

@@ -6,6 +6,8 @@ namespace Modules\RoleAndPermission\Services;
 
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
+use Modules\RoleAndPermission\Access\ApiAccess;
+use Modules\RoleAndPermission\Access\ApiAccessRules;
 
 /**
  * Reads the permission names in the config and the permission middleware of every API route, and reports what
@@ -28,12 +30,12 @@ class PermissionAudit
      */
     public const OLD_NAMES = ['view_attendance_constraints', 'view-attendance-reports', 'view-team-attendance'];
 
-    public function __construct(private readonly Router $router) {}
+    public function __construct(private readonly Router $router, private readonly ApiAccessRules $rules) {}
 
     /**
      * @return array{
      *     permissions: array{keys: int, names: int, duplicate_names: list<string>, bad_names: list<string>},
-     *     routes: array{total: int, signed_in_only: int, with_permission: int, without_permission: int, public: int},
+     *     routes: array{total: int, signed_in_only: int, with_permission: int, with_rule: int, public: int},
      *     problems: array<string, list<string>>
      * }
      */
@@ -43,13 +45,23 @@ class PermissionAudit
         $names = array_values($config);
         $known = array_flip($names);
 
-        $routes = ['total' => 0, 'signed_in_only' => 0, 'with_permission' => 0, 'without_permission' => 0, 'public' => 0];
-        $problems = ['unknown_permission' => [], 'old_name' => [], 'repeated_permission' => [], 'write_accepts_view' => []];
+        $routes = ['total' => 0, 'signed_in_only' => 0, 'with_permission' => 0, 'with_rule' => 0, 'public' => 0];
+        $problems = ['no_rule' => [], 'unknown_rule' => [], 'unknown_permission' => [], 'old_name' => [], 'repeated_permission' => [], 'write_accepts_view' => []];
 
         foreach ($this->apiRoutes() as $route) {
             $routes['total']++;
             $label = $this->label($route);
             $listed = $this->permissionsOf($route);
+            $rule = $this->rules->for($route);
+
+            if ($rule === null && ! $this->rules->hasOwnPermission($route)) {
+                $problems['no_rule'][] = $label;
+            }
+            foreach ($rule ?? [] as $part) {
+                if (! ApiAccess::isKnown($part)) {
+                    $problems['unknown_rule'][] = "{$label} {$part}";
+                }
+            }
 
             if (! $this->signedIn($route)) {
                 $routes['public']++;
@@ -59,7 +71,7 @@ class PermissionAudit
 
             $routes['signed_in_only']++;
             if ($listed === null) {
-                $routes['without_permission']++;
+                $routes['with_rule']++;
 
                 continue;
             }
@@ -106,21 +118,21 @@ class PermissionAudit
     }
 
     /**
-     * Routes that need a login and nothing else.
+     * The routes that follow a rule of Config/access.php, and which.
      *
-     * @return list<string> "GET company-users/employees"
+     * @return array<string, string> "GET company-users/employees" => "group:employees"
      */
-    public function routesWithoutPermission(): array
+    public function rules(): array
     {
-        $labels = [];
+        $rules = [];
         foreach ($this->apiRoutes() as $route) {
-            if ($this->signedIn($route) && $this->permissionsOf($route) === null) {
-                $labels[] = $this->label($route);
+            if (($rule = $this->rules->for($route)) !== null) {
+                $rules[$this->label($route)] = implode(', ', $rule);
             }
         }
-        sort($labels);
+        ksort($rules);
 
-        return $labels;
+        return $rules;
     }
 
     /**

@@ -13,7 +13,7 @@ use Modules\RoleAndPermission\Enums\Permission;
 */
 Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\InitializeTenancyByRequestData::class]], function () {
     Route::get('/', [AdvancePolicyController::class, 'index'])
-        ->permission(Permission::ADVANCE_POLICY_LIST());
+        ->permission(Permission::ADVANCE_POLICY_LIST(), Permission::ADVANCE_POLICY_ASSIGN());
     Route::post('/', [AdvancePolicyController::class, 'store'])
         ->permission(Permission::ADVANCE_POLICY_CREATE());
     Route::get('/{id}', [AdvancePolicyController::class, 'show'])

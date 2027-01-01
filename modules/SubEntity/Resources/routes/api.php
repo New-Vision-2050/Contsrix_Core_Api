@@ -32,7 +32,7 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
     Route::get('/super_entities/attributes/config', [SuperEntityController::class, 'getAttributesConfig']);
     Route::post('/super_entities/attributes/config/{id}', [SuperEntityController::class, 'setAttributesConfig']);
     Route::post('/super_entities/registration/config', [SuperEntityController::class, 'setRegistrationConfig']);
-    Route::get('/super_entities/registration/config', [SuperEntityController::class, 'getRegistrationConfig'])->permission(Permission::SUPER_ENTITY_VIEW());
+    Route::get('/super_entities/registration/config', [SuperEntityController::class, 'getRegistrationConfig'])->permission(Permission::SUPER_ENTITY_VIEW(), Permission::SUB_ENTITY_UPDATE());
 
     // sub-entity records
     Route::get('/records/list', [SubEntityRecordsController::class, 'index']);
