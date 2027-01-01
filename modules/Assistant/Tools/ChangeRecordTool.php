@@ -17,6 +17,7 @@ use Modules\Assistant\Services\RecordCatalog;
 use Modules\Assistant\Services\RecordForm;
 use Modules\Assistant\Services\ScreenRequest;
 use Modules\Assistant\Support\Picker;
+use Modules\Assistant\Support\Words;
 
 /**
  * Adds, edits or deletes one record of any kind in the catalog. What is asked, allowed and refused is
@@ -25,6 +26,9 @@ use Modules\Assistant\Support\Picker;
 class ChangeRecordTool implements WriteTool
 {
     private const ACTIONS = ['add', 'edit', 'delete'];
+
+    /** "وامسح التاني كمان": not a name, but one that was mentioned. */
+    private const POINTS_AT = ['التاني', 'الثاني', 'التانيه', 'الثانيه', 'الاول', 'الاولي', 'الاخير', 'الاخيره', 'ده', 'دا', 'دي', 'هذا', 'هذه', 'it', 'this', 'that', 'the second', 'the other'];
 
     public function __construct(
         private readonly RecordCatalog $catalog,
@@ -49,7 +53,7 @@ class ChangeRecordTool implements WriteTool
             'properties' => [
                 'action' => ['type' => 'string', 'enum' => self::ACTIONS],
                 'type' => ['type' => 'string', 'enum' => array_keys($this->catalog->all())],
-                'name' => ['type' => 'string', 'description' => 'اسم السجل الموجود الآن، للتعديل والحذف فقط'],
+                'name' => ['type' => 'string', 'description' => 'اسم السجل الموجود الآن، للتعديل والحذف فقط. لو هو داخل مشروع ذكره المستخدم اكتب المشروع في values.project'],
                 'values' => [
                     'type' => 'object',
                     'description' => 'للإضافة والتعديل: الحقول التي ذكرها المستخدم فقط. الحقل الذي يشير لسجل آخر يُكتب باسمه. التاريخ YYYY-MM-DD، ونعم/لا true أو false، واسم المدينة بالإنجليزي. الحقول المنتهية بـ _en اكتب ترجمتها أنت.',
@@ -68,6 +72,31 @@ class ChangeRecordTool implements WriteTool
             'name' => ['nullable', 'string', 'max:255'],
             'values' => ['nullable', 'array', 'max:40'],
         ];
+    }
+
+    /**
+     * Adding the same record again, with something more or different, is a change of it.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @param  array<string, mixed>  $done  the arguments of the change before
+     * @return array<string, mixed>
+     */
+    public function goingOn(array $arguments, array $done): array
+    {
+        $values = $arguments['values'] ?? [];
+        $added = $done['values'] ?? [];
+        $nameIn = fn (array $values) => (string) ($values['name'] ?? $values['title'] ?? $values['number']
+            ?? trim(($values['first_name'] ?? '').' '.($values['last_name'] ?? '')));
+        $same = fn (mixed $one, mixed $other) => json_encode($one) === json_encode($other);
+        $within = $this->record($arguments)->within ?? '';
+        $changes = array_filter($values, fn (mixed $value, string $field) => ! $same($value, $added[$field] ?? null), ARRAY_FILTER_USE_BOTH);
+
+        if ($arguments['action'] !== 'add' || $done['action'] !== 'add' || $arguments['type'] !== $done['type'] || $changes === []
+            || $nameIn($values) === '' || $nameIn($values) !== $nameIn($added) || ! $same($values[$within] ?? null, $added[$within] ?? null)) {
+            return $arguments;
+        }
+
+        return ['action' => 'edit', 'type' => $arguments['type'], 'name' => $nameIn($values), 'values' => $changes + Arr::only($values, $within)];
     }
 
     public function title(array $arguments): string
@@ -101,10 +130,11 @@ class ChangeRecordTool implements WriteTool
         $endpoint = $record->routes[$action]
             ?? throw new NotReady(__('assistant_records.not_from_chat', ['action' => $this->title($arguments)]));
 
-        $model = $action === 'add' ? null : $this->find($record, $arguments['name'] ?? null, $viewer);
+        $values = $arguments['values'] ?? [];
+        $model = $action === 'add' ? null : $this->find($record, $arguments['name'] ?? null, $values, $viewer, $said);
 
         if ($action !== 'delete') {
-            return $this->proposal($record, $endpoint, $model, $arguments['values'] ?? [], $viewer, $said);
+            return $this->proposal($record, $endpoint, $model, $model === null ? $values : Arr::except($values, $record->within ?? []), $viewer, $said);
         }
 
         $was = $this->form->current($record, $model);
@@ -128,7 +158,7 @@ class ChangeRecordTool implements WriteTool
         if ($payload['action'] === 'delete') {
             $this->screen->send(RecordForm::url($record->routes['delete'], $id, $payload['was']), $record->deleteParams);
         } elseif ($payload['params'] !== null) {
-            $this->screen->send(RecordForm::url($record->routes[$payload['action']], $id, $payload['params']), $payload['params']);
+            $this->screen->send(RecordForm::url($record->routes[$payload['action']], $id, $payload['params']), $record->body($payload['action'], $payload['params']));
         }
         foreach ($payload['own_routes'] ?? [] as $endpoint => $params) {
             $this->screen->send(RecordForm::url($endpoint, $id, $params), $params);
@@ -171,10 +201,22 @@ class ChangeRecordTool implements WriteTool
         return $action === 'add' && $record->adder !== null;
     }
 
-    private function find(Record $record, ?string $name, Viewer $viewer): Model
+    /** @param  array<string, mixed>  $values */
+    private function find(Record $record, ?string $name, array $values, Viewer $viewer, string $said): Model
     {
-        $needs = [];
-        $id = Picker::pick($record->lookup->names($viewer, [], $name), $name, $record->label(), $needs);
+        $needs = $params = [];
+        if (filled($record->within) && filled($values[$record->within] ?? null)) {
+            $within = Arr::first($record->fields, fn (Field $field) => $field->name === $record->within);
+            $wanted = (string) $values[$record->within];
+            $params[$within->param] = Picker::pick($within->lookup->names($viewer, [], $wanted), $wanted, $within->label(), $needs)
+                ?? throw NotReady::needs($needs);
+        }
+        if (in_array(Words::plain($name), self::POINTS_AT, true)) {
+            $mentioned = $record->lookup->names($viewer, $params, null)
+                ->filter(fn (string $title) => $title !== '' && str_contains(Words::plain($said), Words::plain($title)));
+            $name = $mentioned->count() === 1 ? $mentioned->first() : null;
+        }
+        $id = Picker::pick($record->lookup->names($viewer, $params, $name), $name, $record->label(), $needs);
 
         return $id === null ? throw NotReady::needs($needs) : $record->lookup->find($viewer, $id);
     }

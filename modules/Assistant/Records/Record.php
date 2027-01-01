@@ -28,6 +28,8 @@ final readonly class Record
      * @param  Closure|null  $guard  fn (string $action, ?Model $record, array $params, list<string> $changed, Viewer $viewer): ?string
      *                               a warning for the card. Throws NotReady when it can't be done.
      * @param  WriteTool|null  $adder  adds one in its own way
+     * @param  string|null  $rows  the adding route takes a list of them, under this name
+     * @param  string|null  $within  the field that says which project it is in. On an existing one it only helps to find it.
      */
     public function __construct(
         public string $type,
@@ -42,6 +44,8 @@ final readonly class Record
         public array $deleteParams = [],
         public ?Closure $guard = null,
         public ?WriteTool $adder = null,
+        public ?string $rows = null,
+        public ?string $within = null,
     ) {
         $this->lookup = new Lookup($query, $title, $detail);
     }
@@ -57,6 +61,15 @@ final readonly class Record
             'edit' => "{$edit} {$path}/{$id}",
             'delete' => "DELETE {$path}/{$id}",
         ], array_flip($only));
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed> as the route for $action takes them
+     */
+    public function body(string $action, array $params): array
+    {
+        return $action === 'add' && $this->rows !== null ? [...$params, $this->rows => [$params]] : $params;
     }
 
     public function label(): string

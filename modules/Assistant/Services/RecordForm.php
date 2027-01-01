@@ -99,7 +99,7 @@ class RecordForm
 
         $requests = [...($savesMain ? [$endpoint => $main] : []), ...$ownRoutes];
         foreach ($requests as $to => $sent) {
-            $this->validate($record, self::url($to, (string) $model?->getKey(), $params), $sent, $asked, $viewer, $needs);
+            $this->validate($record, $model === null ? 'add' : 'edit', self::url($to, (string) $model?->getKey(), $params), $sent, $asked, $viewer, $needs);
         }
         if ($needs !== []) {
             throw NotReady::needs($needs);
@@ -218,8 +218,8 @@ class RecordForm
     }
 
     /**
-     * The model likes to take all the choices it was shown. Several count only when the user wrote one of
-     * them, or asked for all.
+     * The model likes to take all the choices it was shown. Of several only the ones that the user wrote
+     * count, unless they asked for all.
      *
      * @return Collection<int, string>
      */
@@ -228,9 +228,11 @@ class RecordForm
         $names = collect(is_array($given) ? $given : preg_split('/\s*[,،]\s*/u', (string) $given))->filter(fn ($name) => is_string($name) && $name !== '');
         $said = Words::plain($said);
         $words = fn (string $name) => array_filter(explode(' ', Words::plain($name)), fn (string $word) => mb_strlen($word) > 2);
-        $isSaid = fn (string $name) => Str::contains($said, $words($name));
+        // "فرع جدة" is not said by writing "فرع الرياض".
+        $shared = $names->flatMap($words)->countBy()->filter(fn (int $count) => $count === $names->count())->keys()->all();
+        $isSaid = fn (string $name) => Str::contains($said, array_diff($words($name), $shared) ?: $words($name));
 
-        return $names->count() < 2 || $names->contains($isSaid) || preg_match('/(^|\s)(ال)?(كل|كلهم|جميع|اتنين|اثنين|all|both)(\s|$)/u', $said) ? $names : collect();
+        return $names->count() < 2 || preg_match('/(^|\s)(ال)?(كل|كلهم|جميع|اتنين|اثنين|all|both)(\s|$)/u', $said) ? $names : $names->filter($isSaid)->values();
     }
 
     private function day(string $text): ?string
@@ -263,20 +265,23 @@ class RecordForm
      * @param  list<string>  $asked  params that are in $needs already
      * @param  list<string>  $needs
      */
-    private function validate(Record $record, string $endpoint, array $sent, array $asked, Viewer $viewer, array &$needs): void
+    private function validate(Record $record, string $action, string $endpoint, array $sent, array $asked, Viewer $viewer, array &$needs): void
     {
         $fields = Arr::keyBy($record->fields, fn (Field $field) => $field->param);
         $labels = array_map(fn (Field $field) => $field->isOffered() || Lang::has("assistant_records.field.{$field->name}") ? $field->label() : $field->param, $fields);
 
-        $errors = $this->screen->errors($endpoint, $sent, $labels);
+        $inRow = $action === 'add' && $record->rows !== null ? "{$record->rows}.0." : '';
+
+        $errors = $this->screen->errors($endpoint, $record->body($action, $sent), [...$labels, ...Arr::prependKeysWith($labels, $inRow)]);
         foreach ($errors->messages() as $param => $messages) {
+            $param = Str::chopStart($param, $inRow);
             $field = $fields[$param] ?? $fields[preg_replace('/\.(\d+|ar)(\..*)?$/', '', $param)] ?? $fields["{$param}.ar"] ?? null;
             if (in_array($field?->param, $asked, true)) {
                 continue;
             }
             // Its choices are known only after the one it follows.
             if ($field?->lookup !== null && $field->follows !== null && blank($sent[$field->follows] ?? null)
-                && (in_array($field->follows, $asked, true) || $errors->has($field->follows))) {
+                && (in_array($field->follows, $asked, true) || $errors->has($inRow.$field->follows))) {
                 continue;
             }
             $asked[] = $field?->param;

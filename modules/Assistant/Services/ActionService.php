@@ -14,6 +14,7 @@ use Modules\Assistant\Models\Action;
 use Modules\Assistant\Models\Message;
 use Modules\Assistant\Models\Turn;
 use Modules\Assistant\Support\Words;
+use Modules\Assistant\Tools\ChangeRecordTool;
 use Modules\User\Models\User;
 use Throwable;
 
@@ -59,6 +60,21 @@ class ActionService
             'fingerprint' => $proposal->fingerprint(),
             'expires_at' => now()->addSeconds(config('assistant.action_ttl_seconds')),
         ]);
+    }
+
+    /**
+     * Small models add a record again when the user goes on talking about the one they have just added.
+     *
+     * @param  array<string, mixed>  $arguments  validated
+     * @return array<string, mixed>
+     */
+    public function inChat(WriteTool $tool, array $arguments, Turn $turn): array
+    {
+        $last = Action::query()->where('conversation_id', $turn->conversation_id)->latest()->first();
+
+        return $tool instanceof ChangeRecordTool && $last?->tool === $tool->name() && $last->status === ActionStatus::DONE
+            ? $tool->goingOn($arguments, $last->arguments)
+            : $arguments;
     }
 
     public function confirm(User $user, string $id): Action

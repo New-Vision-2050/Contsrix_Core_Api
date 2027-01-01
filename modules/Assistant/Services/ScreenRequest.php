@@ -133,7 +133,7 @@ class ScreenRequest
             throw new NotReady(__('assistant_records.in_use'));
         }
         // Some screens refuse with a 500. A reason in Arabic was written for people, and the rest is for our log only.
-        $detail = is_string($body['error'] ?? null) ? $body['error'] : $reason;
+        $detail = is_string($body['error'] ?? null) ? $body['error'] : ($response->exception?->getMessage() ?: $reason);
         if ($response->getStatusCode() < 500 ? $reason !== null : preg_match('/\p{Arabic}/u', (string) $detail) && ! str_contains($detail, 'SQLSTATE')) {
             throw new NotReady($response->getStatusCode() < 500 ? $reason : $detail);
         }

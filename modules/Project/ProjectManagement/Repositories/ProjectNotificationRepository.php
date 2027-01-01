@@ -284,7 +284,7 @@ class ProjectNotificationRepository
 
     public function delete(string $id): bool
     {
-        return ProjectNotification::query()->where('id', $id)->delete();
+        return (bool) ProjectNotification::query()->where('id', $id)->delete();
     }
 
     public function generateNotificationNumber(string $companyId): string

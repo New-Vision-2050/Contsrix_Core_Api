@@ -8,6 +8,7 @@ use Illuminate\Contracts\Foundation\Application;
 use Modules\Assistant\Records\Field;
 use Modules\Assistant\Records\Groups\Forums;
 use Modules\Assistant\Records\Groups\HumanResources;
+use Modules\Assistant\Records\Groups\InsideProjects;
 use Modules\Assistant\Records\Groups\People;
 use Modules\Assistant\Records\Groups\Projects;
 use Modules\Assistant\Records\Groups\Store;
@@ -20,7 +21,7 @@ class RecordCatalog
     /** @var array<string, Record> */
     private readonly array $records;
 
-    private const GROUPS = [People::class, Projects::class, HumanResources::class, Store::class, Website::class, Forums::class];
+    private const GROUPS = [People::class, Projects::class, InsideProjects::class, HumanResources::class, Store::class, Website::class, Forums::class];
 
     public function __construct(Application $app)
     {

@@ -232,7 +232,34 @@ class AssistantActionsTest extends TestCase
 
         $this->assertStringContainsString('الفروع، من: ', $client('', ['الرياض', 'جدة'])->assertJsonMissingPath('card')->json('answer'));
         $this->assertSame('جدة', collect($client('في جده', ['جدة'])->json('card.lines'))->firstWhere('label', 'الفروع')['value']);
+        $this->assertSame('جدة', collect($client('في جده', ['الرياض', 'جدة'])->json('card.lines'))->firstWhere('label', 'الفروع')['value']);
         $this->assertSame('الرياض، جدة', collect($client('في كل الفروع', ['الرياض', 'جدة'])->json('card.lines'))->firstWhere('label', 'الفروع')['value']);
+    }
+
+    public function test_going_on_about_a_record_that_was_just_added_changes_it(): void
+    {
+        $this->grant($this->actor, Permission::LEAVE_TYPE_CREATE());
+        $conversation = null;
+        $add = function (array $values) use (&$conversation): TestResponse {
+            $turn = $this->dashboard()->postJson('/api/v1/assistant/messages', ['text' => 'كمل', 'conversation_id' => $conversation])->assertOk()->json('payload');
+            $conversation = $turn['conversation_id'];
+            $response = $this->tool($turn['stream_token'], 'change_record', ['action' => 'add', 'type' => 'leave_type', 'values' => $values])->assertOk();
+            $this->finish($turn['stream_token']);
+
+            return $response;
+        };
+        $this->confirm($add(['name' => 'إجازة زواج', 'paid' => true])->json('card.id'))->assertJsonPath('payload.status', 'done');
+
+        // The permission of the change counts, not that of the add.
+        $again = ['name' => 'إجازة زواج', 'paid' => false];
+        $this->assertStringContainsString('تعديل', $add($again)->assertJsonPath('error', 'not_allowed')->json('answer'));
+        $this->grant($this->actor, Permission::LEAVE_TYPE_UPDATE());
+        $card = $add($again)->json('card');
+        $this->assertStringContainsString('تعديل', $card['title']);
+        $this->confirm($card['id'])->assertJsonPath('payload.status', 'done');
+        $this->assertSame([0], DB::table('leave_types')->where(['company_id' => $this->company->id, 'name' => 'إجازة زواج'])->pluck('is_payed')->all());
+
+        $this->assertStringContainsString('إضافة', $add(['name' => 'إجازة حج', 'paid' => true])->json('card.title'));
     }
 
     public function test_a_user_requests_their_own_leave(): void

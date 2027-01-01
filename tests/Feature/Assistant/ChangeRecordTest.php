@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use Modules\Assistant\Records\Field;
 use Modules\Assistant\Records\Groups\Forums;
 use Modules\Assistant\Records\Groups\HumanResources;
+use Modules\Assistant\Records\Groups\InsideProjects;
 use Modules\Assistant\Records\Groups\People;
 use Modules\Assistant\Records\Groups\Projects;
 use Modules\Assistant\Records\Groups\Store;
@@ -19,6 +20,10 @@ use Modules\Assistant\Records\Groups\Website;
 use Modules\Assistant\Records\Record;
 use Modules\Assistant\Services\RecordCatalog;
 use Modules\Assistant\Services\Rehearsal;
+use Modules\EmployeeTask\Database\Seeders\EmployeeTaskTypeSeeder;
+use Modules\Project\ProjectManagement\Database\Seeders\ProjectPermissionsSeeder;
+use Modules\Project\ProjectManagement\Models\ProjectManagement;
+use Modules\Project\ProjectManagement\Models\ProjectNotificationType;
 use Modules\Assistant\Services\ScreenRequest;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\Company\CompanyCore\Models\Domain;
@@ -60,6 +65,11 @@ class ChangeRecordTest extends TestCase
         $this->actor = $this->named($this->createEmployee($this->company), 'مدير النظام');
         DB::table('users')->where('id', $this->actor->id)->update(['is_owner' => 1]);
         $this->named($this->createEmployee($this->company), 'سامي الحربي', $this->branchOf($this->actor));
+        foreach (['نورة القحطاني', 'خالد المطيري'] as $name) {
+            $this->named($this->createEmployee($this->company), $name, $this->branchOf($this->actor));
+        }
+        // Each of them came with a branch of this name, and one is enough.
+        DB::table('management_hierarchies')->where(['company_id' => $this->company->id, 'name' => 'Branch'])->orderByDesc('id')->limit(2)->delete();
         DB::table('management_hierarchies')->where('id', $this->branchOf($this->actor))->update(['name' => 'الرياض', 'is_first_branch' => 1]);
         $this->mainManagement((int) $this->branchOf($this->actor));
         DB::table('source_management_hierarchies')->insert(['name' => 'الإدارة العامة', 'company_id' => $this->company->id, 'type' => 'management']);
@@ -86,7 +96,7 @@ class ChangeRecordTest extends TestCase
     public static function screens(): array
     {
         return [
-            'people and projects' => [[People::class, Projects::class]],
+            'people and projects' => [[People::class, Projects::class, InsideProjects::class]],
             'human resources' => [[HumanResources::class]],
             'store' => [[Store::class]],
             'website' => [[Website::class]],
@@ -100,6 +110,7 @@ class ChangeRecordTest extends TestCase
     {
         $failures = [];
         array_intersect([Projects::class, Store::class], $groups) === [] || $this->seededLists();
+        in_array(InsideProjects::class, $groups, true) && $this->seededProjectLists();
         foreach ($groups as $group) {
             foreach (app($group)->records() as $record) {
                 $failures = [...$failures, ...$this->rehearsal->failures($record)];
@@ -109,6 +120,51 @@ class ChangeRecordTest extends TestCase
         $failures = [...$failures, ...$this->rehearsal->clearUp()];
 
         $this->assertSame([], $failures, implode("\n", $failures));
+    }
+
+    public function test_what_is_inside_a_project_is_found_by_its_project_and_kept_to_who_may_change_it(): void
+    {
+        $this->seed(ProjectPermissionsSeeder::class);
+        $this->rehearsal->addLevels();
+        $this->rehearsal->openTabs();
+        $type = DB::table('project_types')->where(['company_id' => $this->company->id, 'name' => 'مباني سكنية كبيرة'])->value('id');
+        $catalog = app(RecordCatalog::class);
+        $change = fn (string $type, string $action, ?string $name, array $values) => $this->rehearsal->change($catalog->find($type), $action, $name, $values);
+        $projects = collect(['برج النخيل', 'طريق الساحل'])->mapWithKeys(fn (string $name) => [$name => (string) ProjectManagement::query()->create([
+            'name' => $name, 'company_id' => $this->company->id, 'manager_id' => (string) $this->actor->id, 'status' => 1,
+            'project_type_id' => $type, 'sub_project_type_id' => $type, 'sub_sub_project_type_id' => $type,
+        ])->getKey()]);
+        $left = fn (string $project) => DB::table('project_contractors')->where('project_id', $projects[$project])->pluck('name')->all();
+
+        foreach ($projects->keys() as $project) {
+            $this->assertNull($change('project_contractor', 'add', null, ['project' => $project, 'name' => 'شركة النور', 'country' => 'المملكة العربية السعودية']));
+        }
+        $this->assertStringContainsString('برج النخيل', $change('project_contractor', 'delete', 'شركة النور', []));
+        $this->assertNull($change('project_contractor', 'edit', 'شركة النور', ['project' => 'طريق الساحل', 'name' => 'شركة الفجر']));
+        $this->assertSame([['شركة النور'], ['شركة الفجر']], [$left('برج النخيل'), $left('طريق الساحل')]);
+        // Only one of the two was mentioned.
+        $this->assertNull($change('project_contractor', 'delete', 'التاني', ['said' => 'شركة الفجر']));
+        $this->assertSame([['شركة النور'], []], [$left('برج النخيل'), $left('طريق الساحل')]);
+
+        $join = ['project' => 'برج النخيل', 'employees' => 'سامي الحربي'];
+        $role = DB::table('project_employees')->where('project_id', $projects['برج النخيل'])->where('user_id', $this->actor->id);
+        $roleId = (clone $role)->value('project_role_id');
+        $role->update(['project_role_id' => null]);
+        $this->assertSame(__('assistant_records.not_in_project'), $change('project_employee', 'add', null, $join));
+        $folder = ['name' => 'مخططات', 'project' => 'برج النخيل', 'access' => 'public'];
+        $this->assertSame(__('assistant_records.not_in_project'), $change('folder', 'add', null, $folder));
+        $role->update(['project_role_id' => $roleId]);
+        $this->assertNull($change('project_employee', 'add', null, $join));
+        $this->assertNull($change('folder', 'add', null, $folder));
+
+        // Without the role there, what it holds is not even listed.
+        $role->update(['project_role_id' => null]);
+        foreach (['folder' => 'مخططات', 'project_employee' => 'سامي الحربي'] as $type => $name) {
+            $this->assertStringNotContainsString(__('assistant_records.done.delete', ['type' => '']), (string) $change($type, 'delete', $name, []));
+            $this->assertFalse($catalog->find($type)->lookup->names($this->rehearsal->viewer(), [], null)->contains($name));
+        }
+        DB::table('contractor_settings')->update(['is_shown' => 0]);
+        $this->assertSame(__('assistant_records.not_in_project'), $change('project_contractor', 'add', null, ['project' => 'برج النخيل', 'name' => 'شركة البدر']));
     }
 
     private function mainManagement(int $branchId): void
@@ -128,6 +184,17 @@ class ChangeRecordTest extends TestCase
             }
         }
         $this->rehearsal->addLevels();
+        $this->rehearsal->openTabs();
+    }
+
+    /** What a project manager may do in it, and what a work order and a notification choose from. */
+    private function seededProjectLists(): void
+    {
+        $this->seed([ProjectPermissionsSeeder::class, EmployeeTaskTypeSeeder::class]);
+        foreach (['الأول', 'الثاني'] as $number => $name) {
+            DB::table('order_permit')->insert(['code' => 901 + $number, 'type' => "{$name} type", 'description' => "تمديد {$name}"]);
+            ProjectNotificationType::query()->create(['name_ar' => "عطل {$name}", 'name_en' => "Fault {$number}", 'type' => $number === 0 ? 'electricity' : 'water', 'is_active' => true]);
+        }
     }
 
     private function grantEverything(): void
