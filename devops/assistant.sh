@@ -45,7 +45,9 @@ start_local_model() {
     [ "$ASSISTANT_ENABLED" = true ] || return 0
     local dir="${LLM_DIR:-/home/deployer/laravel/llm}"
     # The workflow deletes the code folder after the deploy.
-    mkdir -p "$dir" && cp llm/docker-compose.yml llm/model.env "$dir/" || return 0
+    mkdir -p "$dir" && cp -r llm/docker-compose.yml llm/model.env llm/gateway "$dir/" || return 0
+    GATEWAY_VERSION=$(find llm/gateway/src -type f | sort | xargs cat | sha256sum | cut -c1-12)
+    export GATEWAY_VERSION
     nohup docker compose --env-file "$dir/model.env" -f "$dir/docker-compose.yml" up -d \
         >"$dir/last-start.log" 2>&1 </dev/null 9>&- &
     echo "Assistant: starting the local model in the background"

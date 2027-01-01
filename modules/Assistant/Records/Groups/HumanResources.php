@@ -91,7 +91,12 @@ class HumanResources
                 Field::number('value'),
                 Field::number('individuals_count'),
                 Field::choice('status', self::STATUS),
-            ], permissions: array_fill_keys(['add', 'edit', 'delete'], [Permission::EMPLOYEE_ATTENDANCE_CONSTRAINTS_UPDATE()])),
+            ], permissions: [
+                'list' => [Permission::MEDICAL_INSURANCE_LIST()],
+                'add' => [Permission::MEDICAL_INSURANCE_CREATE()],
+                'edit' => [Permission::MEDICAL_INSURANCE_UPDATE()],
+                'delete' => [Permission::MEDICAL_INSURANCE_DELETE()],
+            ]),
             new Record('branch', [
                 'add' => 'POST management_hierarchies/create-branch',
                 'edit' => 'POST management_hierarchies/update-branch/{id}',

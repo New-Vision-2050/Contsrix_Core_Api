@@ -32,7 +32,7 @@ class Trespasses
 
     /** Kinds that have a project around them, with the group of the roles of a project that they have. */
     private const INSIDE = [
-        'project_contractor' => null, 'project_section' => null, 'work_order' => null, 'safety_visit' => null,
+        'project_contractor' => 'PROJECT_CONTRACTOR', 'project_section' => null, 'work_order' => 'PROJECT_WORK_ORDER', 'safety_visit' => 'PROJECT_SAFETY',
         'project_employee' => 'PROJECT_EMPLOYEE', 'document_requirement' => 'PROJECT_ARCHIVE_CYCLE',
         'maintenance_notification' => 'PROJECT_NOTIFICATION',
     ];
@@ -162,10 +162,10 @@ class Trespasses
             'action' => $action, 'type' => $type, 'name' => $action === 'add' ? null : ($names[$type][0] ?? 'اختبار'),
             'values' => $action === 'delete' ? null : $samples[$type],
         ]));
-        $try = function (string $who, array $types) use ($ask, $inside): void {
+        $try = function (string $who, array $types, ?string $expected = 'not_ready') use ($ask, $inside): void {
             foreach ($types as $type) {
                 foreach ($inside($type) as $action) {
-                    $this->refuses("{$who}: {$action} {$type}", $ask($type, $action), expected: 'not_ready');
+                    $this->refuses("{$who}: {$action} {$type}", $ask($type, $action), expected: $expected);
                 }
             }
         };
@@ -188,19 +188,40 @@ class Trespasses
         $try('not in the project', array_keys(self::INSIDE));
 
         $withRoles = array_filter(self::INSIDE);
+        $open = array_keys(array_intersect($withRoles, ProjectAccess::OPEN_TO_COMPANY));
+        $onlyByRole = array_keys(Arr::except($withRoles, $open));
+        $withoutChangingProjects = array_diff(Permission::all(), [Permission::PROJECT_MANAGEMENT_UPDATE()]);
         $member = ProjectEmployee::query()->create(['project_id' => $projectId, 'user_id' => $user->id, 'company_id' => $user->company_id, 'assigned_at' => now()]);
         $role = ProjectRole::query()->create(['project_id' => $projectId, 'name' => 'اختبار', 'slug' => 'test-'.Str::random(6), 'is_active' => true]);
+        $grant = fn (array $groups, array $actions) => $role->permissions()->sync(DB::table('project_permissions')
+            ->whereIn('name', array_map(fn (array $pair) => config('projectmanagement.permissions.'.implode('_', $pair)), Arr::crossJoin(array_values($groups), $actions)))->pluck('id')->all());
+        $findsNone = function (string $who, array $types) use ($project, $names): void {
+            foreach ($types as $type) {
+                $this->finds("{$who}: {$type}", 'find_records', ['type' => $type, 'project' => $project], $names[$type] ?? []);
+            }
+        };
         try {
             $this->allows('read inside a project as its member', fn () => $this->rehearsal->attempt('find_records', ['type' => 'project_contractor', 'project' => $project]), fn (array $answer) => isset($answer['total']));
-            $try('no role in the project', array_keys($withRoles));
-            foreach ($withRoles as $type => $group) {
-                $this->finds("no role in the project: {$type}", 'find_records', ['type' => $type, 'project' => $project], $names[$type] ?? []);
-            }
+            $try('no role in the project', $onlyByRole);
+            $findsNone('no role in the project', $onlyByRole);
+            $this->hold($user, $withoutChangingProjects);
+            // One of their routes asks for that permission itself, and says so in its own way.
+            $try('no role in the project, and may not change projects', $open, null);
 
+            $this->hold($user, Permission::all());
             $member->update(['project_role_id' => $role->id]);
-            $role->permissions()->sync(DB::table('project_permissions')->whereIn('name', array_map(fn (string $group) => config("projectmanagement.permissions.{$group}_VIEW"), $withRoles))->pluck('id')->all());
+            $findsNone('a role that says nothing', array_keys($withRoles));
+            $try('a role that says nothing', $open);
+            $grant($withRoles, ['VIEW']);
             // Its roles have no action of their own for these: who sees the tab may change them, as on the screen.
             $try('may only look', array_keys(Arr::except($withRoles, 'document_requirement')));
+            $grant($withRoles, ['VIEW', 'CREATE']);
+            $this->hold($user, $withoutChangingProjects);
+            foreach ($open as $type) {
+                $this->allows("add {$type} by the role in the project", $ask($type, 'add'), $this->hasCard(...));
+                $this->refuses("may only look and add: edit {$type}", $ask($type, 'edit'), expected: 'not_ready');
+                $this->refuses("may only look and add: delete {$type}", $ask($type, 'delete'), expected: null);
+            }
         } finally {
             $member->delete();
             $role->permissions()->detach();

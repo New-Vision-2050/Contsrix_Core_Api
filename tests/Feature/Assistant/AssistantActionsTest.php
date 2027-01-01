@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Assistant\Support\Picker;
+use Modules\Assistant\Tools\ChangeRecordTool;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\Company\CompanyCore\Models\Domain;
 use Modules\JobTitle\Models\JobTitle;
@@ -245,7 +246,7 @@ class AssistantActionsTest extends TestCase
         $this->grant($this->actor, Permission::LEAVE_TYPE_CREATE());
         $conversation = null;
         $add = function (array $values) use (&$conversation): TestResponse {
-            $turn = $this->dashboard()->postJson('/api/v1/assistant/messages', ['text' => 'كمل', 'conversation_id' => $conversation])->assertOk()->json('payload');
+            $turn = $this->dashboard()->postJson('/api/v1/assistant/messages', ['text' => "كمل {$values['name']}", 'conversation_id' => $conversation])->assertOk()->json('payload');
             $conversation = $turn['conversation_id'];
             $response = $this->tool($turn['stream_token'], 'change_record', ['action' => 'add', 'type' => 'leave_type', 'values' => $values])->assertOk();
             $this->finish($turn['stream_token']);
@@ -271,7 +272,7 @@ class AssistantActionsTest extends TestCase
         $this->grant($this->actor, Permission::LEAVE_TYPE_CREATE());
         $conversation = null;
         $change = function (array $arguments) use (&$conversation): TestResponse {
-            $turn = $this->dashboard()->postJson('/api/v1/assistant/messages', ['text' => 'كمل', 'conversation_id' => $conversation])->assertOk()->json('payload');
+            $turn = $this->dashboard()->postJson('/api/v1/assistant/messages', ['text' => 'كمل '.($arguments['values']['name'] ?? ''), 'conversation_id' => $conversation])->assertOk()->json('payload');
             $conversation = $turn['conversation_id'];
             $response = $this->tool($turn['stream_token'], 'change_record', ['type' => 'leave_type', ...$arguments])->assertOk();
             $this->finish($turn['stream_token']);
@@ -294,7 +295,7 @@ class AssistantActionsTest extends TestCase
         $this->grant($this->actor, Permission::ECOMMERCE_COUPON_CREATE());
         $conversation = null;
         $change = function (array $arguments) use (&$conversation): array {
-            $turn = $this->dashboard()->postJson('/api/v1/assistant/messages', ['text' => 'كمل', 'conversation_id' => $conversation])->assertOk()->json('payload');
+            $turn = $this->dashboard()->postJson('/api/v1/assistant/messages', ['text' => 'كمل '.($arguments['name'] ?? $arguments['values']['title'] ?? ''), 'conversation_id' => $conversation])->assertOk()->json('payload');
             $conversation = $turn['conversation_id'];
             $this->tool($turn['stream_token'], 'change_record', ['type' => 'coupon', ...$arguments])->assertOk()->assertJsonPath('error', 'not_ready');
             $this->finish($turn['stream_token']);
@@ -312,6 +313,19 @@ class AssistantActionsTest extends TestCase
             $change(['action' => 'add', 'values' => ['discount_amount' => 5]]),
         );
         $this->assertEquals(['title' => 'خصم العيد'], $change(['action' => 'add', 'values' => ['title' => 'خصم العيد']])['values']);
+    }
+
+    public function test_a_new_name_is_the_one_the_user_wrote(): void
+    {
+        $tool = app(ChangeRecordTool::class);
+        $values = fn (string $said, array $values) => $tool->asWritten(['action' => 'add', 'type' => 'client', 'values' => $values], $said)['values'];
+
+        $this->assertSame(['name' => 'عبدالله الدوسري'], $values('سجل عميل اسمه عبدالله الدوسري جواله 0551212121', ['name' => 'أحمد الدوسري']));
+        $this->assertSame(['phone' => '0551212121'], $values('سجل عميل جواله 0551212121', ['name' => 'أحمد', 'phone' => '0551212121']));
+        $this->assertSame(['first_name' => 'عبدالله', 'last_name' => 'الدوسري'], $values('ضيف موظف اسمه عبدالله الدوسري', ['first_name' => 'أحمد', 'last_name' => 'الدوسري']));
+        foreach ([['ضيف كوبون الصيف', 'كوبون الصيف'], ['ضيف عميل نادر سعيد', 'نادر سعيد'], ['ضيف براند أديداس', 'Adidas'], ['ضيف كوبون الصيف', 'خصم الصيف']] as [$said, $name]) {
+            $this->assertSame(['name' => $name], $values($said, ['name' => $name]));
+        }
     }
 
     public function test_the_word_for_what_it_is_may_come_before_the_name(): void

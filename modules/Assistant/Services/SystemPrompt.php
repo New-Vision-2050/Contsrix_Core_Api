@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Services;
 
+use Illuminate\Support\Arr;
 use Modules\Assistant\Enums\ActionStatus;
 use Modules\Assistant\Support\Day;
 use Modules\Assistant\Support\Words;
@@ -20,7 +21,7 @@ class SystemPrompt
     /** What an order starts with, in the spelling of Words::plain(). */
     private const ASKS_FOR_CHANGE = '/\s[وفب]?(ال)?('
         .'[اتن]?(ضيف|زيد|زود|سجل|حط|غير|عدل|خلي|بدل|نقل|حدث|حذف|مسح|شيل|وقف|سكر|فعل|خفي|رجع|نزل|مد)(ي|لي|ه|ها|و|وه)?'
-        .'|[انت]عمل(ي|لي)?|اضف|انشئ|انشر|افتح|سو|الغي|اضافه|انشاء|تسجيل|تعديل|تغيير|تحديث|ايقاف|ازاله|حذف|الغاء|تعيين|بقي|بقت|اتغير|اتنقل|اتنقلت'
+        .'|[انت]عمل(ي|لي)?|اضف|انشئ|انشر|افتح|سو|الغي|اضافه|انشاء|تسجيل|تعديل|تغيير|تحديث|ايقاف|ازاله|حذف|الغاء|تعيين|بقي|بقت|اتغير|اتنقل|اتنقلت|(طلع|خرج)(ه|ها)?\s.*\sمن'
         .'|add|create|change|update|edit|rename|make|assign|delete|remove|move|disable|deactivate)\s|\s(جديد|جديده)\s*$/u';
 
     private const ASKS_FOR_LEAVE = '/(عايز|عاوز|محتاج|ابغي|ابي|بدي|ودي|اريد|ارغب|اخد|سجلي|اعملي|قدملي|اتقدم|need|want).*\s(ب?طلب )?(ا?جازه|leave|day off)\s|^\sاجازه\s(بكره|يوم|من|الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس)/u';
@@ -30,6 +31,14 @@ class SystemPrompt
 
     /** Not leave without pay, and a file may fill it in, each part with its own permission. */
     private const ASKS_FOR_PAY = '/^(?!.*(اجازه|ملف|شيت|اكسل|excel|file|sheet)).*(راتب|رواتب|مرتب|بدلات|بيقبض|(ي|بي|ت|بت)(اخد|قبض) (كام|كم)|salar(y|ies)|allowance)/u';
+
+    /** Dialect words that the model doesn't know or takes for something else. */
+    private const MEANINGS = [
+        '/\sباكر\s/u' => '«باكر» = tomorrow',
+        '/\s(هلق|هسه|هسع|الحين|دحين|ذحين)\s/u' => '«$1» = today',
+        '/(?<!ولا)\s(ال)?ما (جو|جا|اجا|اجو|اجوا|جم|جوش|جاش|داوم|داوموا|حضر|حضروا)\s/u' => '«ما $2» = absent',
+        '/\sمش(?:اريع|روع).*\s(واقف|واقفه|موقف|موقوف|موقوفه|متوقفه)\s/u' => '«$1» للمشروع = stopped',
+    ];
 
     private const LEAVE = [
         'عايز اجازة بكرة عشان فرح ⇐ request_leave {"start":"tomorrow","reason":"فرح"}',
@@ -62,7 +71,7 @@ class SystemPrompt
             - لو total أكبر من shown قل العدد الكلي وأنك تعرض أول النتائج.
             - لو النتيجة صفر قل إنك لم تجد شيئاً، ولا تخمن.
             - الإضافة والتعديل والحذف بالأدوات فقط، وما ليس له أداة أو نوع يتم من شاشته في لوحة التحكم. لا تقل إنك نفذت شيئاً.
-            - لو طلب إضافة أو تعديلاً أو حذفاً استدعِ الأداة فوراً بما قاله، حتى لو البيانات ناقصة: الأداة هي التي تسأله عن الناقص. لا تكتب أنت أبداً قائمة بما ينقص. «وقف» أو «فعّل» أو «رجّع نشط» تعديل للحالة status، و«انقله» أو «اتنقل» تعديل لفرعه branch.
+            - لو طلب إضافة أو تعديلاً أو حذفاً استدعِ الأداة فوراً بما قاله، حتى لو البيانات ناقصة: الأداة هي التي تسأله عن الناقص. لا تكتب أنت أبداً قائمة بما ينقص. «وقف» أو «سكّر حسابه» أو «فعّل» أو «رجّع نشط» تعديل للحالة status، و«انقله» أو «اتنقل» تعديل لفرعه branch.
             - كمّل من المحادثة: الضمير والإشارة (رقمه، احذفه، نفس الفرع) يعودان على آخر سجل مذكور فاكتب اسمه كاملاً. ولما يرد بمعلومة ناقصة أو يغير شيئاً في الكارت، حتى بكلمة واحدة، استدعِ نفس الأداة بكل البيانات السابقة والجديدة.
             - الأداة تعرض كارت تأكيد، والتنفيذ يحدث فقط لما يضغط «تأكيد» عليه. لو كتب موافق أو أكد، قل له يضغط الزر ولا تستدعِ الأداة ثانية.
             - لا تستطيع معرفة الرواتب (بياخد كام) والبدلات أو كلمات السر أو أكواد التحقق أو بيانات شركة أخرى. قل ذلك باختصار لو طُلبت.
@@ -88,9 +97,19 @@ class SystemPrompt
             'اليوم '.Day::today()->locale('ar')->isoFormat('dddd YYYY-MM-DD'),
             $card?->forModel(),
             $this->hint($question),
+            ...$this->meanings($question),
         ]));
 
         return "(للعلم فقط: {$facts})\n{$question}";
+    }
+
+    /** @return list<string> */
+    private function meanings(string $question): array
+    {
+        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
+
+        return array_values(array_filter(Arr::map(self::MEANINGS, fn (string $meaning, string $like) => preg_match($like, $words, $found)
+            ? strtr($meaning, ['$1' => $found[1] ?? '', '$2' => $found[2] ?? '']) : null)));
     }
 
     /** Next to the question a small model follows it better than in the rules, which are far above. */

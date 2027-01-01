@@ -79,6 +79,9 @@ class ToolRegistry
         }
 
         try {
+            if ($tool instanceof FindRecordsTool) {
+                $arguments = $tool->tidy($arguments, $viewer);
+            }
             if ($tool instanceof WriteTool) {
                 return $this->propose($tool, $arguments, $turn, $viewer, $record);
             }

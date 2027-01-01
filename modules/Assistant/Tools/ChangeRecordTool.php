@@ -129,6 +129,37 @@ class ChangeRecordTool implements WriteTool
     }
 
     /**
+     * The model changes a name now and then, or makes one up. What the user wrote counts: after "called"
+     * if it is there, and a name of which they wrote nothing at all is asked for.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    public function asWritten(array $arguments, string $said): array
+    {
+        $values = $arguments['values'] ?? [];
+        $keys = array_values(array_filter(isset($values['first_name']) ? ['first_name', 'last_name'] : ['name', 'title'], fn (string $key) => is_string($values[$key] ?? null) && $values[$key] !== ''));
+        $name = implode(' ', array_map(fn (string $key) => trim($values[$key]), $keys));
+        $plain = Words::plain($said);
+        $words = preg_split('/\s+/u', $name, -1, PREG_SPLIT_NO_EMPTY);
+        $isSaid = fn (string $word) => str_contains($plain, Words::bare($word));
+        // In other letters it is a translation.
+        if ($words === [] || preg_match('/\p{Arabic}/u', $name) !== preg_match('/\p{Arabic}/u', $said) || Arr::first($words, fn (string $word) => ! $isSaid($word)) === null) {
+            return $arguments;
+        }
+
+        $word = '[^\s،,.؛:]+';
+        $written = preg_match_all('/(?:اسمه|اسمها|إسمه|باسم|called|named)\s+('.$word.'(?:\s+'.$word.'){'.(count($words) - 1).'})/ui', $said, $found) ? end($found[1]) : null;
+        if ($written !== null && Arr::first($words, fn (string $one) => str_contains(Words::plain($written), Words::bare($one))) !== null) {
+            $new = count($keys) === 2 ? array_combine($keys, [Str::before($written, ' '), Str::after($written, ' ')]) : [$keys[0] => $written];
+
+            return [...$arguments, 'values' => [...$values, ...$new]];
+        }
+
+        return Arr::first($words, $isSaid) === null ? [...$arguments, 'values' => Arr::except($values, $keys)] : $arguments;
+    }
+
+    /**
      * "No, call it ..." before the button was pressed: there is no such record yet, so the add changes.
      * What was said before stays, also when the model leaves it out.
      *

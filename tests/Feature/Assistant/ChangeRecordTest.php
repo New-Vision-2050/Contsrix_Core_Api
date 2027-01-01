@@ -166,6 +166,13 @@ class ChangeRecordTest extends TestCase
         $this->assertNull($change('project_employee', 'add', null, $join));
         $this->assertNull($change('folder', 'add', null, $folder));
 
+        // Contractors go by the role in the project, whatever the company allows.
+        $granted = DB::table('project_role_permissions')->where('project_role_id', $roleId)
+            ->whereIn('project_permission_id', DB::table('project_permissions')->where('name', config('projectmanagement.permissions.PROJECT_CONTRACTOR_CREATE'))->select('id'));
+        $this->assertSame(1, $granted->delete());
+        $this->assertSame(__('assistant_records.not_in_project'), $change('project_contractor', 'add', null, ['project' => 'برج النخيل', ...$named]));
+        $this->assertNull($change('project_contractor', 'edit', 'شركة النور', ['project' => 'برج النخيل', 'activity' => 'حفر']));
+
         // Without the role there, what it holds is not even listed.
         $role->update(['project_role_id' => null]);
         foreach (['folder' => 'مخططات', 'project_employee' => 'سامي الحربي'] as $type => $name) {

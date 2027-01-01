@@ -101,6 +101,25 @@ class FindRecordsTool implements Tool
     }
 
     /**
+     * "The contractors in Palm Tower": the model takes the project for the name of a contractor.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    public function tidy(array $arguments, Viewer $viewer): array
+    {
+        $record = $this->catalog->find($arguments['type']);
+        $field = Arr::first($record->fields, fn (Field $field) => $field->name === 'project');
+        $name = $arguments['name'] ?? null;
+        if ($field === null || blank($name) || filled($arguments['project'] ?? null)
+            || $this->named($record, $name, [], $viewer)->isNotEmpty() || Picker::matches($field->lookup->names($viewer, [], $name), $name)->count() !== 1) {
+            return $arguments;
+        }
+
+        return [...Arr::except($arguments, 'name'), 'project' => $name];
+    }
+
+    /**
      * @param  array<string, string>  $project  column => id
      * @return Collection<int|string, string> id => name
      */
