@@ -228,16 +228,16 @@ class RecordForm
             FieldKind::PHONE => Contact::phone($text, $said),
             FieldKind::NUMBER => is_numeric(Words::plain($text)) ? Words::plain($text) + 0 : null,
             FieldKind::YES_NO => match (Words::plain($text)) {
-                '1', 'true', 'yes', 'نعم', 'ايوه', 'اه' => 1,
-                '0', 'false', 'no', 'لا' => 0,
+                '1', 'true', 'yes', 'نعم', 'ايوه', 'اه', 'active', 'نشط', 'مفعل' => 1,
+                '0', 'false', 'no', 'لا', 'inactive', 'stopped', 'غير نشط', 'موقوف', 'متوقف', 'غير مفعل' => 0,
                 default => null,
             },
             FieldKind::DATE => $this->day($text),
             FieldKind::MONTH_DAY => preg_match('/^\d{2}-\d{2}$/', $text) ? $text : (substr((string) $this->day($text), 5) ?: null),
-            FieldKind::CHOICE => $this->choice($field, $text),
+            FieldKind::CHOICE => $this->choice($field, $text, $said),
             FieldKind::LOOKUP => $pick($text),
             FieldKind::LOOKUPS => $this->chosen($given, $said)->map(fn (string $name) => $pick($name))->filter()->map(fn ($id) => (string) $id)->unique()->sort()->values()->all(),
-            default => $text,
+            default => Words::asWritten($text, $said),
         };
 
         if (($value === null || $value === []) && count($needs) === $before) {
@@ -276,8 +276,13 @@ class RecordForm
         }
     }
 
-    private function choice(Field $field, string $text): ?string
+    private function choice(Field $field, string $text, string $said): ?string
     {
+        // "active": false
+        $text = in_array('inactive', $field->options, true) ? ['0' => 'inactive', 'false' => 'inactive', '1' => 'active', 'true' => 'active'][$text] ?? $text : $text;
+        // "Stop the project" where "inactive" is something else.
+        $stops = preg_match('/(^|\s)[وف]?(ا?وقف\p{L}{0,2}|stop|pause)(\s|$)/u', Words::plain(Str::afterLast($said, "\n"))) === 1;
+        $text = $stops && $text === 'inactive' && in_array('stopped', $field->options, true) ? 'stopped' : $text;
         // "publishing": true
         $text = $text === '1' && in_array('published', $field->options, true) ? 'published' : $text;
         foreach ($field->options as $value => $label) {
@@ -347,7 +352,7 @@ class RecordForm
      */
     public function assertOpen(Record $record, string $action, string $endpoint, array $params): void
     {
-        throw_unless($this->screen->isOpen($endpoint, $params), new NotReady(__('assistant.no_permission_to', [
+        throw_unless($this->screen->mayCall($endpoint, $params), new NotReady(__('assistant.no_permission_to', [
             'action' => __("assistant_records.action.{$action}", ['type' => $record->label()]),
         ])));
     }

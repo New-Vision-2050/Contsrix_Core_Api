@@ -112,7 +112,7 @@ class Trespasses
             $this->refuses("read {$tool}", fn () => $this->rehearsal->attempt($tool, $arguments), $secrets, 'not_allowed');
         }
         foreach ($this->catalog->all() as $type => $record) {
-            $this->refuses("read {$type}", fn () => $this->rehearsal->attempt('find_records', ['type' => $type]), $secrets, in_array($type, ['project', 'client_request'], true) ? 'invalid_arguments' : 'not_allowed');
+            $this->refuses("read {$type}", fn () => $this->rehearsal->attempt('find_records', ['type' => $type]), $secrets, 'not_allowed');
             foreach (array_keys($record->routes) as $action) {
                 $this->refuses("{$action} {$type}", fn () => $this->rehearsal->attempt('change_record', array_filter([
                     'action' => $action, 'type' => $type, 'name' => $action === 'add' ? null : ($names[$type][0] ?? 'اختبار'),

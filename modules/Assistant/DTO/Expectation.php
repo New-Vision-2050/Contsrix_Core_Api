@@ -59,11 +59,11 @@ final readonly class Expectation
      * @param  list<array{tool: string, arguments: array<string, mixed>, outcome: string, shown?: string}>  $calls
      * @return string|null what is wrong
      */
-    public function missedIn(array $calls, bool $hasCard): ?string
+    public function missedIn(array $calls, bool $hasCard, string $said = ''): ?string
     {
         if ($this->and !== null) {
             $alone = new self($this->tool, $this->action, $this->values, $this->isPressed);
-            $missed = fn (self $one) => Arr::first($calls, fn (array $call) => $one->missedIn([$call], $hasCard) === null) === null;
+            $missed = fn (self $one) => Arr::first($calls, fn (array $call) => $one->missedIn([$call], $hasCard, $said) === null) === null;
 
             return match (true) {
                 $missed($alone) => 'not done: '.trim("{$this->action} {$this->tool}"),
@@ -95,11 +95,18 @@ final readonly class Expectation
         $given['outcome'] = $call['outcome'];
         foreach ($this->values as $key => $wanted) {
             $value = $given[$key] ?? null;
+            // The server writes a name as the user did.
+            $value = is_string($value) && $said !== '' ? Words::asWritten($value, $said) : $value;
             $text = is_bool($value) ? ($value ? 'true' : 'false') : implode(' ', Arr::flatten([$value]));
             $isRight = $wanted === null ? $text === '' : Arr::first($wanted, fn (string $one) => self::isSame($one, $text)) !== null;
             // The server found it in the message itself.
             if (! $isRight && $wanted !== null && $text === '' && $key !== 'outcome') {
                 $isRight = Arr::first($wanted, fn (string $one) => self::isSame($one, $call['shown'] ?? '')) !== null;
+            }
+            // "inactive" for a project that is to be stopped, or for a brand: the card says what it became.
+            if (! $isRight && $wanted !== null && in_array($key, ['status', 'active'], true) && isset($call['shown'])) {
+                $label = fn (string $one) => __(['true' => 'assistant_records.yes', 'false' => 'assistant_records.no'][$one] ?? "assistant_records.option.{$one}", locale: 'ar');
+                $isRight = Arr::first($wanted, fn (string $one) => str_ends_with(trim($call['shown']), $label($one))) !== null;
             }
             if (! $isRight) {
                 return "{$key} is «{$text}»".($wanted === null ? '' : ' and not «'.implode('/', $wanted).'»');

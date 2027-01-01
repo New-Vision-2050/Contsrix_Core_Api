@@ -14,6 +14,7 @@ use Modules\Assistant\Profiles\Values;
 use Modules\Assistant\Services\EmployeeScope;
 use Modules\Assistant\Support\Contact;
 use Modules\Assistant\Support\Picker;
+use Modules\Assistant\Support\Words;
 use Modules\CompanyUser\Models\CompanyUser;
 use Modules\CompanyUser\Requests\Employee\CreateEmployeeRequest;
 use Modules\CompanyUser\Services\Employee\EmployeeCRUDService;
@@ -78,8 +79,8 @@ class AddEmployeeTool implements WriteTool
     public function prepare(array $arguments, Viewer $viewer, string $said): Proposal
     {
         $needs = [];
-        $firstName = $this->arabicName($arguments['first_name'] ?? null, 'first_name', $needs);
-        $lastName = $this->arabicName($arguments['last_name'] ?? null, 'last_name', $needs);
+        $firstName = $this->arabicName(Words::asWritten((string) ($arguments['first_name'] ?? ''), $said), 'first_name', $needs);
+        $lastName = $this->arabicName(Words::asWritten((string) ($arguments['last_name'] ?? ''), $said), 'last_name', $needs);
         $email = Contact::email($arguments['email'] ?? null, $said);
         $phone = Contact::phone($arguments['phone'] ?? null, $said);
         foreach (array_keys(['email' => $email, 'phone' => $phone], null, true) as $missing) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Tools;
 
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -35,7 +36,9 @@ class ChangeRecordTool implements WriteTool
 
     private const POINTS_AT = [...self::POINTS_AT_THE_OTHER, 'التانيه', 'الثانيه', 'الاول', 'الاولي', 'الاخير', 'الاخيره', 'ده', 'دا', 'دي', 'هذا', 'هذه', 'it', 'this', 'that'];
 
-    private const SAME_FIELD = ['title' => ['name'], 'name' => ['title', 'number'], 'mobile' => ['phone'], 'discount' => ['discount_value', 'discount_amount'], 'discount_value' => ['discount_amount'], 'discount_amount' => ['discount_value'], 'quantity' => ['stock']];
+    private const PEOPLE = ['employee', 'client', 'broker'];
+
+    private const SAME_FIELD = ['status' => ['active', 'is_active'], 'active' => ['is_active', 'status'], 'title' => ['name'], 'name' => ['title', 'number'], 'mobile' => ['phone'], 'discount' => ['discount_value', 'discount_amount'], 'discount_value' => ['discount_amount'], 'discount_amount' => ['discount_value'], 'quantity' => ['stock']];
 
     public function __construct(
         private readonly RecordCatalog $catalog,
@@ -159,6 +162,33 @@ class ChangeRecordTool implements WriteTool
         return Arr::first($words, $isSaid) === null ? [...$arguments, 'values' => Arr::except($values, $keys)] : $arguments;
     }
 
+    /**
+     * "Delete Mahmoud": nothing says if that is an employee or a client, so the one who is there is meant.
+     * "Stop Summer Sale" is the coupon with that name, when there is nothing else with it.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @param  Closure  $mayBe  fn (array $arguments): bool, if the user may do that
+     * @return array<string, mixed>
+     */
+    public function ofItsKind(array $arguments, Viewer $viewer, Closure $mayBe): array
+    {
+        $name = $arguments['name'] ?? null;
+        if ($arguments['action'] === 'add' || blank($name) || mb_strlen(Words::plain($name)) < 3) {
+            return $arguments;
+        }
+        $found = fn (string $type) => Picker::matches($this->catalog->find($type)->lookup->names($viewer, [], $name), $name);
+        if ($found($arguments['type'])->isNotEmpty() || Words::withoutKind($name, $this->record($arguments)->label()) !== null) {
+            return $arguments;
+        }
+
+        $arePeople = in_array($arguments['type'], self::PEOPLE, true);
+        $others = collect($arePeople ? self::PEOPLE : array_keys($this->catalog->all()))
+            ->reject(fn (string $type) => $type === $arguments['type'] || ! $mayBe([...$arguments, 'type' => $type]))
+            ->filter(fn (string $type) => $found($type)->contains(fn (string $title) => $arePeople || Words::plain($title) === Words::plain($name)));
+
+        return $others->count() === 1 ? [...$arguments, 'type' => $others->first()] : $arguments;
+    }
+
     /** Most of the letters are the same: one of the two is the other, written wrong. */
     private static function isAlike(string $one, string $other): bool
     {
@@ -219,7 +249,7 @@ class ChangeRecordTool implements WriteTool
             ?? throw new NotReady(__('assistant_records.not_from_chat', ['action' => $this->title($arguments)]));
 
         $values = $arguments['values'] ?? [];
-        $model = $action === 'add' ? null : $this->find($record, $arguments['name'] ?? null, $values, $viewer, $said);
+        $model = $action === 'add' ? null : $this->find($record, $arguments['name'] ?? null, $values, $viewer, $said, $action === 'delete');
 
         if ($action !== 'delete') {
             return $this->proposal($record, $endpoint, $model, $model === null ? $values : Arr::except($values, $record->within ?? []), $viewer, $said);
@@ -309,7 +339,7 @@ class ChangeRecordTool implements WriteTool
     }
 
     /** @param  array<string, mixed>  $values */
-    private function find(Record $record, ?string $name, array $values, Viewer $viewer, string $said): Model
+    private function find(Record $record, ?string $name, array $values, Viewer $viewer, string $said, bool $isDeleted): Model
     {
         $needs = $params = [];
         if (filled($record->within) && filled($values[$record->within] ?? null)) {
@@ -324,7 +354,12 @@ class ChangeRecordTool implements WriteTool
                 ->filter(fn (string $title) => $title !== '' && str_contains($text, Words::plain($title)));
             $name = $mentioned->count() === 1 ? $mentioned->first() : null;
         }
-        $id = Picker::pick($record->lookup->names($viewer, $params, $name), $name, $record->label(), $needs);
+        $names = $record->lookup->names($viewer, $params, $name);
+        // What gets deleted has to be named, also when there is only one.
+        if ($isDeleted && blank($name) && $names->isNotEmpty()) {
+            throw NotReady::needs([__('assistant.need.choose', ['label' => $record->label(), 'choices' => Words::join($names->unique()->take(Picker::SHOWN)->all())])]);
+        }
+        $id = Picker::pick($names, $name, $record->label(), $needs);
 
         return $id === null ? throw NotReady::needs($needs) : $record->lookup->find($viewer, $id);
     }

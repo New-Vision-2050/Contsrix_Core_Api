@@ -9,7 +9,7 @@ use Illuminate\Support\Collection;
 /** Finds the record a person means by its name. It never guesses between two. */
 final class Picker
 {
-    private const SHOWN = 12;
+    public const SHOWN = 12;
 
     /**
      * @param  Collection<int|string, string|null>  $names  id => name

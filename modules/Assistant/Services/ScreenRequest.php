@@ -61,7 +61,7 @@ class ScreenRequest
      *
      * @param  array<string, mixed>  $params
      */
-    public function isOpen(string $endpoint, array $params): bool
+    public function mayCall(string $endpoint, array $params): bool
     {
         $request = $this->request($endpoint, $params);
         $route = $this->router->getRoutes()->match($request);

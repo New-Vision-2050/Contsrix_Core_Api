@@ -5,12 +5,12 @@
   ومين اتأخر امبارح؟ => get_attendance: day=yesterday; status=late
   شكرا => none
 - كام موظف في فرع جدة؟ => search_employees: branch=جدة
-  مين فيهم مهندس موقع؟ => search_employees: branch=جدة; job_title=مهندس موقع
+  مين فيهم مهندس موقع؟ => search_employees: branch=جدة; job_title=مهندس موقع; outcome=allowed/none
   هات رقم رائد السالم => search_employees: name=رائد السالم
   غير رقمه ل 0556060606 => edit employee: of=رائد السالم; phone=0556060606; outcome=proposed
 * عندنا كام مشروع متوقف؟ => search_projects: status=stopped
   والشغال؟ => search_projects: status=active
-  مين مدير برج النخيل؟ => search_projects: name=برج النخيل
+  مين مدير برج النخيل؟ => search_projects: name=برج النخيل; outcome=allowed/none
   خليه سامي الحربي => edit project: of=برج النخيل; manager=سامي الحربي; outcome=proposed
 - ضيف براند اسمه كوداك => add brand: name=كوداك; outcome=proposed; press
   غير اسمه لكوداك مصر => edit brand: of=كوداك; name=كوداك مصر; outcome=proposed; press
