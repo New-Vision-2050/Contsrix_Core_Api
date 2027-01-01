@@ -198,7 +198,7 @@ class RecordForm
         return match ($field->kind) {
             FieldKind::YES_NO => __('assistant_records.'.($value ? 'yes' : 'no')),
             FieldKind::DATE => Day::forPeople($value, withYear: true),
-            FieldKind::MONTH_DAY => preg_replace('/\s*\S+$/u', '', Day::forPeople("2024-{$value}", withYear: true)),
+            FieldKind::MONTH_DAY => preg_replace('/^\S+\s/u', '', Day::forPeople("2024-{$value}")),
             FieldKind::CHOICE => isset($field->options[$value]) ? __("assistant_records.option.{$field->options[$value]}") : (string) $value,
             FieldKind::LOOKUP, FieldKind::LOOKUPS => Words::join(array_map(
                 fn ($id) => ($found = $field->lookup->find($viewer, $id)) === null ? '-' : $field->lookup->titleOf($found), (array) $value,

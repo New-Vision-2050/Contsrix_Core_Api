@@ -75,5 +75,11 @@ export function anthropicSession(context: TurnContext): Session {
         content: results.map(({ call, content }) => ({ type: "tool_result" as const, tool_use_id: call.id, content })),
       });
     },
+
+    insist(reminder) {
+      messages.pop();
+      const question = messages.pop()!;
+      messages.push({ role: "user", content: `${question.content}\n(${reminder})` });
+    },
   };
 }

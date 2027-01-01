@@ -20,6 +20,12 @@ function sessionFor(context: TurnContext): Session {
 const LIMIT_MS = 280_000;
 const LIMIT_WITH_FILES_MS = 1_500_000;
 
+/** "I can't add folders": a small model says so now and then about things that it can do. */
+const GIVES_UP = /(^|[^\p{L}])(مش|مو|ما|لا|لن)\s+[هب]?([اأ]?قدر|قادر|[اأ]ستطيع|يمكن(ني)?|يوجد [اأ]داة|[اأ]ملك|ينفع)|ليس لدي|\b(can't|cannot|can not|unable)\b/iu;
+
+/** "I changed it", in the first words. Without a call to a tool that is never true. */
+const CLAIMS = /^[^.؟?\n]{0,30}?(?<!(^|[^\p{L}])(لم|ما|لو|إذا|اذا)\s)(?<!\p{L})(تم|تمت|(و|لقد )?(غي[ّ]?رت|عد[ّ]?لت|حذفت|[أا]?ضفت|مسحت|نقلت|سج[ّ]?لت|[أا]?وقفت|شلت|حد[ّ]?ثت|خل[ّ]?يت|فع[ّ]?لت|[أا]نش[أا]ت|[أا]لغيت|بد[ّ]?لت)|(I('ve| have)?|has been|have been|is now|successfully) (added|changed|updated|deleted|removed|created|moved|cancel+ed|set|made))(?!\p{L})/iu;
+
 /** Answers one question: ask the model, run the tools it asks for through the backend, repeat. */
 export async function runTurn(token: string, emit: (event: TurnEvent) => void, left: AbortSignal): Promise<void> {
   const backend = new Backend(token);
@@ -27,6 +33,7 @@ export async function runTurn(token: string, emit: (event: TurnEvent) => void, l
   const signal = AbortSignal.any([left, AbortSignal.timeout(context.files ? LIMIT_WITH_FILES_MS : LIMIT_MS)]);
   const result: TurnResult = { status: "failed", input_tokens: 0, output_tokens: 0, cost_usd: 0 };
   let text = "";
+  let hasCalled = false;
 
   try {
     if (context.files) {
@@ -40,14 +47,29 @@ export async function runTurn(token: string, emit: (event: TurnEvent) => void, l
     for (let step = 1; !context.files; step++) {
       if (step > context.max_steps) throw new Error("too many steps");
 
-      const answer = await session.next((delta) => {
+      const write = (delta: string) => {
         text += delta;
         emit({ type: "text", delta });
-      }, signal);
+      };
+      // The first answer is held back until it is known what it is: it is short, or a call to a tool.
+      const isFirst = text === "" && !hasCalled;
+      const answer = await session.next(isFirst ? () => {} : write, signal);
       result.input_tokens += answer.inputTokens;
       result.output_tokens += answer.outputTokens;
       result.cost_usd += answer.costUsd;
 
+      if (isFirst && answer.toolCalls.length === 0) {
+        const isClaim = CLAIMS.test(answer.text);
+        const onlyTalks = isClaim || GIVES_UP.test(answer.text) || !/[؟?]/.test(answer.text);
+        if (step === 1 && context.insist && onlyTalks) {
+          session.insist(context.insist);
+          continue;
+        }
+        write(isClaim && context.nothing_done ? context.nothing_done : answer.text);
+      } else if (isFirst && answer.text !== "") {
+        write(answer.text);
+      }
+      hasCalled ||= answer.toolCalls.length > 0;
       if (answer.toolCalls.length === 0) break;
 
       if (text !== "" && !text.endsWith("\n\n")) {

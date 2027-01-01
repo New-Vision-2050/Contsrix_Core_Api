@@ -8,6 +8,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Assistant\Enums\ActionStatus;
 use Modules\Assistant\Enums\ToolOutcome;
 use Modules\Assistant\Enums\TurnStatus;
 use Modules\Assistant\Models\Action;
@@ -15,6 +16,7 @@ use Modules\Assistant\Models\Conversation;
 use Modules\Assistant\Models\Event;
 use Modules\Assistant\Models\Message;
 use Modules\Assistant\Models\Turn;
+use Modules\Assistant\Support\Words;
 use Modules\User\Models\User;
 
 class TurnService
@@ -114,6 +116,24 @@ class TurnService
         return [
             ...array_slice($history, 0, -1),
             ['role' => 'user', 'content' => $this->prompt->frame($this->question($turn), $lastCard?->currentStatus())],
+        ];
+    }
+
+    /**
+     * For an answer that came without a tool, which the service looks at before anyone reads it.
+     *
+     * @return array{insist: string|null, nothing_done: string|null}
+     */
+    public function guard(Turn $turn): array
+    {
+        $question = $this->question($turn);
+        $lastCard = Action::query()->whereIn('turn_id', Turn::query()->where('conversation_id', $turn->conversation_id)->select('id'))->latest()->first();
+        // "Was it done?" after a card that was confirmed: then it is true.
+        $mayBeTrue = $lastCard?->currentStatus() === ActionStatus::DONE && ! $this->prompt->isAboutChange($question);
+
+        return [
+            'insist' => $this->prompt->insistence($question),
+            'nothing_done' => $mayBeTrue ? null : __('assistant.nothing_done', locale: Words::languageOf($question)),
         ];
     }
 
