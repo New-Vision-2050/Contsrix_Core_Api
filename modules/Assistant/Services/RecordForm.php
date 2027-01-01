@@ -115,11 +115,11 @@ class RecordForm
             throw new NothingToChange(__('assistant_records.already_so'));
         }
 
+        $warning = $record->guard === null ? null : ($record->guard)($model === null ? 'add' : 'edit', $model, $params, $changed, $viewer);
+        // After the guard, whose reason says more.
         foreach ($requests as $to => $sent) {
             $this->assertOpen($record, $model === null ? 'add' : 'edit', self::url($to, (string) $model?->getKey(), $params), $sent);
         }
-
-        $warning = $record->guard === null ? null : ($record->guard)($model === null ? 'add' : 'edit', $model, $params, $changed, $viewer);
 
         return [
             'warning' => $warning,

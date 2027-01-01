@@ -76,7 +76,7 @@ class ToolRegistry
         $arguments = $tool instanceof WriteTool ? $this->actions->inChat($tool, $validator->validated(), $turn) : $validator->validated();
 
         if ($tool instanceof ChangeRecordTool) {
-            $arguments = $tool->ofItsKind($arguments, $viewer, fn (array $other) => $this->toolbox->allows($tool, $other));
+            $arguments = $tool->ofItsKind($arguments, $viewer, $this->actions->lastSaid($turn->conversation_id), fn (array $other) => $this->toolbox->allows($tool, $other));
         }
 
         // Checked again here, at the moment of the call.

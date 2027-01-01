@@ -1,6 +1,7 @@
 import { Backend, type TurnResult } from "./backend.ts";
 import { config } from "./config.ts";
 import { textOf } from "./files.ts";
+import { isGrounded } from "./grounds.ts";
 import { anthropicSession } from "./providers/anthropic.ts";
 import { askLocalModel, localSession } from "./providers/local.ts";
 import type { Session, TurnContext, UploadedFile } from "./providers/types.ts";
@@ -65,7 +66,12 @@ export async function runTurn(token: string, emit: (event: TurnEvent) => void, l
           session.insist(context.insist);
           continue;
         }
-        write(isClaim && context.nothing_done ? context.nothing_done : answer.text);
+        const isMadeUp = Boolean(context.facts) && !isGrounded(answer.text, context.messages.map((message) => message.content));
+        if (step === 1 && isMadeUp) {
+          session.insist(context.facts!.reminder);
+          continue;
+        }
+        write(isMadeUp ? context.facts!.not_found : isClaim && context.nothing_done ? context.nothing_done : answer.text);
       } else if (isFirst && answer.text !== "") {
         write(answer.text);
       }

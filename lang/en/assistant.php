@@ -120,4 +120,5 @@ return [
         'own_branches' => 'These are the requests of your branches only.',
     ],
     'nothing_done' => 'Nothing was changed. Any change that I can make first appears on a card where you press Confirm. If a card is showing, press Confirm or Cancel on it. If there is no card, this is not available from here.',
+    'not_found' => 'I did not find that. Write the name of the person or record you mean, and I will look it up.',
 ];
