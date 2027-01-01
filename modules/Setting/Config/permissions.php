@@ -8,6 +8,7 @@ return [
 
         // System Configuration
         'IDENTIFIER_LIST' => 'settings.program-settings*identifier.list',
+        'IDENTIFIER_ACTIVATE' => 'settings.program-settings*identifier.activate',
         'LOG_LIST' => 'settings.log*log.list',
 
         // Login Way Management
@@ -24,5 +25,10 @@ return [
         // Driver Management
         'DRIVER_VIEW' => 'settings.program-settings*driver.view',
         'DRIVER_UPDATE' => 'settings.program-settings*driver.update',
+
+        // Universities, qualifications and specializations
+        'ACADEMIC_DATA_CREATE' => 'settings.program-settings*academic-data.create',
+        'ACADEMIC_DATA_UPDATE' => 'settings.program-settings*academic-data.update',
+        'ACADEMIC_DATA_DELETE' => 'settings.program-settings*academic-data.delete',
     ]
 ];

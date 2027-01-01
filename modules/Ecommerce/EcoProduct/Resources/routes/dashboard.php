@@ -2,12 +2,20 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\Ecommerce\EcoProduct\Controllers\Dashboard\EcoProductDashboardController;
-use Modules\Ecommerce\EcoProduct\Controllers\EcoProductController;
 use Modules\RoleAndPermission\Enums\Permission;
+use Stancl\Tenancy\Middleware\InitializeTenancyByRequestData;
 
-Route::group(['middleware' => ['auth:api',\Stancl\Tenancy\Middleware\InitializeTenancyByRequestData::class], 'prefix' => 'dashboard/products'], function () {
+Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class], 'prefix' => 'dashboard/products'], function () {
     Route::get('/', [EcoProductDashboardController::class, 'index'])
-        ->permission(Permission::ECOMMERCE_PRODUCT_LIST());
+        ->permission(
+            Permission::ECOMMERCE_PRODUCT_LIST(),
+            Permission::ECOMMERCE_ORDER_CREATE(),
+            Permission::ECOMMERCE_ORDER_UPDATE(),
+            Permission::ECOMMERCE_DEAL_DAY_CREATE(),
+            Permission::ECOMMERCE_DEAL_DAY_UPDATE(),
+            Permission::ECOMMERCE_FEATURE_DEAL_CREATE(),
+            Permission::ECOMMERCE_FEATURE_DEAL_UPDATE(),
+        );
     Route::post('/', [EcoProductDashboardController::class, 'store'])
         ->permission(Permission::ECOMMERCE_PRODUCT_CREATE());
     Route::post('/export', [EcoProductDashboardController::class, 'export'])

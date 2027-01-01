@@ -1,28 +1,29 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Project\ProjectType\Controllers\ProjectTypeController;
-use Modules\Project\ProjectType\Controllers\ProjectDataSettingController;
-use Modules\Project\ProjectType\Controllers\AttachmentContractSettingController;
-use Modules\Project\ProjectType\Controllers\AttachmentTermsContractSettingController;
-use Modules\Project\ProjectType\Controllers\ContractorContractSettingController;
-use Modules\Project\ProjectType\Controllers\EmployeeContractSettingController;
-use Modules\Project\ProjectType\Controllers\DepartmentContractSettingController;
-use Modules\Project\ProjectType\Controllers\AttachmentCycleSettingController;
 use Modules\Project\ProjectType\Controllers\ArchiveLibrarySettingController;
-use Modules\Project\ProjectType\Controllers\RolesAndPermissionsSettingController;
-use Modules\Project\ProjectType\Controllers\ProjectSharingSettingController;
-use Modules\Project\ProjectType\Controllers\MaintenanceEmergencySettingController;
-use Modules\Project\ProjectType\Controllers\ContractorSettingController;
-use Modules\Project\ProjectType\Controllers\OrderPermitSettingController;
+use Modules\Project\ProjectType\Controllers\AttachmentContractSettingController;
+use Modules\Project\ProjectType\Controllers\AttachmentCycleSettingController;
+use Modules\Project\ProjectType\Controllers\AttachmentTermsContractSettingController;
 use Modules\Project\ProjectType\Controllers\ConstructionSettingController;
-use Modules\Project\ProjectType\Controllers\SafetyTaskSettingController;
+use Modules\Project\ProjectType\Controllers\ContractorContractSettingController;
+use Modules\Project\ProjectType\Controllers\ContractorSettingController;
+use Modules\Project\ProjectType\Controllers\DepartmentContractSettingController;
+use Modules\Project\ProjectType\Controllers\EmployeeContractSettingController;
+use Modules\Project\ProjectType\Controllers\MaintenanceEmergencySettingController;
+use Modules\Project\ProjectType\Controllers\OrderPermitSettingController;
+use Modules\Project\ProjectType\Controllers\ProjectDataSettingController;
 use Modules\Project\ProjectType\Controllers\ProjectManagementSettingController;
 use Modules\Project\ProjectType\Controllers\ProjectOrderPermitSettingController;
+use Modules\Project\ProjectType\Controllers\ProjectSharingSettingController;
+use Modules\Project\ProjectType\Controllers\ProjectTypeController;
+use Modules\Project\ProjectType\Controllers\RolesAndPermissionsSettingController;
+use Modules\Project\ProjectType\Controllers\SafetyTaskSettingController;
 use Modules\Project\ProjectType\Controllers\SchemaController;
 use Modules\RoleAndPermission\Enums\Permission;
+use Stancl\Tenancy\Middleware\InitializeTenancyByRequestData;
 
-Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\InitializeTenancyByRequestData::class]], function () {
+Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class]], function () {
     Route::get('/', [ProjectTypeController::class, 'index'])
         ->permission(Permission::PROJECT_TYPE_LIST());
     Route::get('/filter', [ProjectTypeController::class, 'getByFilter'])
@@ -36,18 +37,60 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::post('/export', [ProjectTypeController::class, 'export'])
         ->permission(Permission::PROJECT_TYPE_EXPORT());
     Route::get('/roots', [ProjectTypeController::class, 'getRootProjectTypes'])
-        ->permission(Permission::PROJECT_TYPE_LIST());
+        ->permission(
+            Permission::PROJECT_TYPE_LIST(),
+            Permission::PROJECT_TYPE_VIEW(),
+            Permission::PROJECT_MANAGEMENT_LIST(),
+            Permission::PROJECT_MANAGEMENT_VIEW(),
+            Permission::PROJECT_MANAGEMENT_CREATE(),
+            Permission::PROJECT_MANAGEMENT_UPDATE(),
+            Permission::CLIENT_REQUEST_LIST(),
+            Permission::CLIENT_REQUEST_VIEW(),
+            Permission::CLIENT_REQUEST_CREATE(),
+            Permission::CLIENT_REQUEST_UPDATE(),
+            Permission::TERM_SERVICE_SETTING_LIST(),
+            Permission::TERM_SETTING_LIST(),
+            Permission::TASK_DISTRIBUTION_SETTING_VIEW(),
+            Permission::TASK_DISTRIBUTION_SETTING_UPDATE(),
+        );
 
     Route::get('/schemas', [SchemaController::class, 'index']);
 
     Route::get('/{id}', [ProjectTypeController::class, 'show'])
         ->permission(Permission::PROJECT_TYPE_VIEW());
     Route::get('/{id}/children', [ProjectTypeController::class, 'getDirectChildren'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(
+            Permission::PROJECT_TYPE_VIEW(),
+            Permission::PROJECT_TYPE_LIST(),
+            Permission::PROJECT_MANAGEMENT_LIST(),
+            Permission::PROJECT_MANAGEMENT_VIEW(),
+            Permission::PROJECT_MANAGEMENT_CREATE(),
+            Permission::PROJECT_MANAGEMENT_UPDATE(),
+            Permission::CLIENT_REQUEST_LIST(),
+            Permission::CLIENT_REQUEST_VIEW(),
+            Permission::CLIENT_REQUEST_CREATE(),
+            Permission::CLIENT_REQUEST_UPDATE(),
+            Permission::TERM_SERVICE_SETTING_LIST(),
+            Permission::TERM_SETTING_LIST(),
+            Permission::TASK_DISTRIBUTION_SETTING_VIEW(),
+            Permission::TASK_DISTRIBUTION_SETTING_UPDATE(),
+        );
     Route::get('/{id}/schemas', [ProjectTypeController::class, 'getSchemas'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(
+            Permission::PROJECT_TYPE_VIEW(),
+            Permission::PROJECT_MANAGEMENT_LIST(),
+            Permission::PROJECT_MANAGEMENT_VIEW(),
+            Permission::PROJECT_MANAGEMENT_CREATE(),
+            Permission::PROJECT_MANAGEMENT_UPDATE(),
+        );
     Route::get('/{id}/second-level-schemas', [ProjectTypeController::class, 'getSecondLevelProjectTypeSchemas'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(
+            Permission::PROJECT_TYPE_VIEW(),
+            Permission::PROJECT_MANAGEMENT_LIST(),
+            Permission::PROJECT_MANAGEMENT_VIEW(),
+            Permission::PROJECT_MANAGEMENT_CREATE(),
+            Permission::PROJECT_MANAGEMENT_UPDATE(),
+        );
     Route::put('/{id}', [ProjectTypeController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
     Route::delete('/{id}', [ProjectTypeController::class, 'delete'])
@@ -76,7 +119,6 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
         ->permission(Permission::PROJECT_TYPE_VIEW());
     Route::put('/{projectTypeId}/contractor-contract-settings', [ContractorContractSettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
-
 
     // Employee Contract Settings routes
     Route::get('/{projectTypeId}/employee-contract-settings', [EmployeeContractSettingController::class, 'show'])
@@ -155,6 +197,6 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 
     // Schema routes
-//    Route::get('/schemas/{id}', [SchemaController::class, 'show'])
-//        ->permission(Permission::PROJECT_TYPE_VIEW());
+    //    Route::get('/schemas/{id}', [SchemaController::class, 'show'])
+    //        ->permission(Permission::PROJECT_TYPE_VIEW());
 });

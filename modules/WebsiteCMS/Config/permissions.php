@@ -104,6 +104,7 @@ return [
         'WEBSITE_CONTACT_MESSAGE_LIST' => 'website-cms.website-contact-message*website-contact-message.list',
         'WEBSITE_CONTACT_MESSAGE_UPDATE' => 'website-cms.website-contact-message*website-contact-message.update',
         'WEBSITE_CONTACT_MESSAGE_DELETE' => 'website-cms.website-contact-message*website-contact-message.delete',
+        'WEBSITE_CONTACT_MESSAGE_EXPORT' => 'website-cms.website-contact-message*website-contact-message.export',
 
     ]
 ];

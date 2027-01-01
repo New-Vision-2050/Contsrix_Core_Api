@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use Modules\Attendance\Controllers\AttendanceConstraintController;
 use Modules\RoleAndPermission\Enums\Permission;
+
 /*
 |--------------------------------------------------------------------------
 | Attendance Constraints API Routes
@@ -19,13 +20,13 @@ Route::middleware(['auth:api'])->prefix('attendance/constraints')->group(functio
     Route::get('/', [AttendanceConstraintController::class, 'index'])
         // Temporarily commented out for development
         // // ->middleware('permission:view_attendance_constraints')
-        ->permission(Permission::EMPLOYEE_ATTENDANCE_CONSTRAINTS_VIEW())
+        ->permission(Permission::EMPLOYEE_ATTENDANCE_CONSTRAINTS_VIEW(), Permission::REPORT_CREATE())
         ->name('attendance.constraints.index');
 
     Route::get('/list', [AttendanceConstraintController::class, 'list'])
         // Temporarily commented out for development
         // // ->middleware('permission:view_attendance_constraints')
-        ->permission(Permission::EMPLOYEE_ATTENDANCE_CONSTRAINTS_VIEW())
+        ->permission(Permission::EMPLOYEE_ATTENDANCE_CONSTRAINTS_VIEW(), Permission::PROFILE_EMPLOYMENT_INFO_UPDATE())
         ->name('attendance.constraints.list');
 
     Route::post('/', [AttendanceConstraintController::class, 'store'])
@@ -124,7 +125,7 @@ Route::middleware(['auth:api'])->prefix('attendance/constraints')->group(functio
     // Per-user additional constraint management
     Route::prefix('/users/{userId}/additional')->group(function () {
         Route::get('/', [AttendanceConstraintController::class, 'getUserAdditionalConstraints'])
-            ->permission(Permission::EMPLOYEE_ATTENDANCE_CONSTRAINTS_VIEW())
+            ->permission(Permission::EMPLOYEE_ATTENDANCE_CONSTRAINTS_VIEW(), Permission::PROFILE_EMPLOYMENT_INFO_VIEW(), Permission::PROFILE_EMPLOYMENT_INFO_UPDATE())
             ->name('attendance.constraints.user.additional.index');
 
         Route::post('/', [AttendanceConstraintController::class, 'assignUserConstraints'])

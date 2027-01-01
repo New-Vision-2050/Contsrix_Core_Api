@@ -30,7 +30,7 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
 //            ->permission(Permission::ORGANIZATION_BRANCH_VIEW(), Permission::ORGANIZATION_MANAGEMENT_VIEW());
 
         Route::post('/assign-users', [UserCanAccessManagementHierarchyController::class, 'assignUsers'])
-            ->permission(Permission::ORGANIZATION_BRANCH_UPDATE());
+            ->permission(Permission::ORGANIZATION_BRANCH_UPDATE(), Permission::COMPANY_PROFILE_BRANCH_UPDATE());
 
         Route::get('/branch/{managementHierarchyId}/users', [UserCanAccessManagementHierarchyController::class, 'getUsersByBranch']);
 //            ->permission(Permission::ORGANIZATION_BRANCH_VIEW(), Permission::ORGANIZATION_MANAGEMENT_VIEW());
@@ -63,10 +63,10 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     Route::post('/create-management-with-relations', [ManagementHierarchySettingController::class, 'createManagementWithLookupsForChoise']);
     Route::post('/create-department-with-relations', [ManagementHierarchySettingController::class, 'createDepartmentWithManagementsForDropDown']);
     Route::post('/create-department', [ManagementHierarchyController::class, 'createDepartment']);
-    Route::post('/update-branch/{id}', [ManagementHierarchyController::class, 'updateBranch'])->permission(Permission::ORGANIZATION_BRANCH_UPDATE());
+    Route::post('/update-branch/{id}', [ManagementHierarchyController::class, 'updateBranch'])->permission(Permission::ORGANIZATION_BRANCH_UPDATE(), Permission::COMPANY_PROFILE_BRANCH_UPDATE());
     Route::put('/update-management/{id}', [ManagementHierarchyController::class, 'updateManagement'])->permission(Permission::ORGANIZATION_MANAGEMENT_UPDATE());
 
-    Route::post('/make-branch-main/{id}', [ManagementHierarchyController::class, 'makeBranchMain'])->permission(Permission::ORGANIZATION_BRANCH_UPDATE());
+    Route::post('/make-branch-main/{id}', [ManagementHierarchyController::class, 'makeBranchMain'])->permission(Permission::ORGANIZATION_BRANCH_UPDATE(), Permission::COMPANY_PROFILE_BRANCH_UPDATE());
     Route::post('/', [ManagementHierarchyController::class, 'store']);
     Route::get('/{id}', [ManagementHierarchyController::class, 'show'])->permission(Permission::ORGANIZATION_BRANCH_VIEW() , Permission::ORGANIZATION_MANAGEMENT_VIEW());
     Route::put('/{id}', [ManagementHierarchyController::class, 'update'])->permission(Permission::ORGANIZATION_BRANCH_UPDATE());

@@ -23,7 +23,7 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
     Route::put('/{id}/status', [SubEntityController::class, 'updateStatus'])->permission(Permission::SUB_ENTITY_ACTIVATE());
 
     // super entity
-    Route::get('/super_entities/list', [SuperEntityController::class, 'index'])->permission(Permission::SUPER_ENTITY_LIST());
+    Route::get('/super_entities/list', [SuperEntityController::class, 'index'])->permission(Permission::SUPER_ENTITY_LIST(), Permission::SUB_ENTITY_CREATE());
     Route::get('/super_entities/default_attributes', [SuperEntityController::class, 'getDefaultAttributes']);
     Route::get('/super_entities/optional_attributes', [SuperEntityController::class, 'getOptionalAttributes']);
     Route::get('/super_entities/attributes/all', [SuperEntityController::class, 'getAllAttributesForSelection']);

@@ -12,6 +12,8 @@ use Modules\RoleAndPermission\Commands\SyncCompanyPermissionsCommand;
 use Modules\RoleAndPermission\Commands\SyncCompanyRolesCommand;
 use Modules\RoleAndPermission\Commands\ManageModulePermissionsCommand;
 use Modules\RoleAndPermission\Commands\PermissionsAuditCommand;
+use Modules\RoleAndPermission\Commands\PermissionsGapsCommand;
+use Modules\RoleAndPermission\Commands\PermissionsRestoreCommand;
 use Modules\RoleAndPermission\Commands\UpdatePermissionNamesCommand;
 use Modules\RoleAndPermission\Services\PermissionConfigService;
 
@@ -26,6 +28,8 @@ class RoleAndPermissionServiceProvider extends ModuleServiceProvider
         ManageModulePermissionsCommand::class,
         UpdatePermissionNamesCommand::class,
         PermissionsAuditCommand::class,
+        PermissionsGapsCommand::class,
+        PermissionsRestoreCommand::class,
     ];
 
     public static function getModuleName(): string

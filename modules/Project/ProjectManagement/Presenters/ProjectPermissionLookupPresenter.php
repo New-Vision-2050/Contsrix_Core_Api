@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Project\ProjectManagement\Presenters;
 
 use Illuminate\Support\Collection;
+use Modules\Project\ProjectManagement\Services\ProjectPermissionLabels;
 
 class ProjectPermissionLookupPresenter
 {
@@ -45,185 +46,11 @@ class ProjectPermissionLookupPresenter
         $groupedBySubmodule = collect($modified)->groupBy('submodule');
 
         foreach ($groupedBySubmodule as $submodule => $group) {
-            $categoryName = $this->getCategoryName($submodule);
-            $translatedSubmodule = $this->getSubmoduleName($submodule);
-            
-            if (!isset($result[$categoryName])) {
-                $result[$categoryName] = [];
-            }
-            
-            $result[$categoryName][$translatedSubmodule] = $group->values()->toArray();
+            $section = ProjectPermissionLabels::section((string) $submodule, app()->getLocale());
+            $result[$section][$section] = $group->values()->toArray();
         }
 
         return $result;
-    }
-
-    /**
-     * Get category name for submodule grouping
-     */
-    private function getCategoryName(string $submodule): string
-    {
-        $categories = [
-            'employee' => [
-                'ar' => 'إدارة الموظفين',
-                'en' => 'Employee Management',
-            ],
-            'archive-library' => [
-                'ar' => 'المكتبة الأرشيفية',
-                'en' => 'Archive Library',
-            ],
-            'archive-cycle' => [
-                'ar' => 'دورة الأرشيف',
-                'en' => 'Archive Cycle',
-            ],
-            'attachment-cycle-settings' => [
-                'ar' => 'إعدادات دورة المرفقات',
-                'en' => 'Attachment Cycle Settings',
-            ],
-            'archive-library-settings' => [
-                'ar' => 'إعدادات المكتبة الأرشيفية',
-                'en' => 'Archive Library Settings',
-            ],
-            'role' => [
-                'ar' => 'إدارة الأدوار',
-                'en' => 'Role Management',
-            ],
-            'project-share' => [
-                'ar' => 'مشاركة المشاريع',
-                'en' => 'Project Sharing',
-            ],
-            'roles-and-permissions-settings' => [
-                'ar' => 'إعدادات الأدوار والصلاحيات',
-                'en' => 'Roles and Permissions Settings',
-            ],
-            'project-sharing-settings' => [
-                'ar' => 'إعدادات مشاركة المشاريع',
-                'en' => 'Project Sharing Settings',
-            ],
-            'settings' => [
-                'ar' => 'الإعدادات',
-                'en' => 'Settings',
-            ],
-            'task' => [
-                'ar' => 'إدارة المهام',
-                'en' => 'Task Management',
-            ],
-            'budget' => [
-                'ar' => 'إدارة الميزانية',
-                'en' => 'Budget Management',
-            ],
-            'expense' => [
-                'ar' => 'إدارة المصروفات',
-                'en' => 'Expense Management',
-            ],
-            'report' => [
-                'ar' => 'التقارير',
-                'en' => 'Reports',
-            ],
-        ];
-
-        $locale = app()->getLocale();
-        return $categories[$submodule][$locale] ?? ucfirst(str_replace('-', ' ', $submodule));
-    }
-
-    /**
-     * Get translated submodule name
-     */
-    private function getSubmoduleName(string $submodule): string
-    {
-        $translations = [
-            'employee' => [
-                'ar' => 'الموظفين',
-                'en' => 'Employees',
-            ],
-            'archive-library' => [
-                'ar' => 'المكتبة الأرشيفية',
-                'en' => 'Archive Library',
-            ],
-            'archiveLibrary' => [
-                'ar' => 'المكتبة الأرشيفية',
-                'en' => 'Archive Library',
-            ],
-            'archive-cycle' => [
-                'ar' => 'دورة الأرشيف',
-                'en' => 'Archive Cycle',
-            ],
-            'archiveCycle' => [
-                'ar' => 'دورة الأرشيف',
-                'en' => 'Archive Cycle',
-            ],
-            'attachment-cycle-settings' => [
-                'ar' => 'إعدادات دورة المرفقات',
-                'en' => 'Attachment Cycle Settings',
-            ],
-            'attachmentCycleSettings' => [
-                'ar' => 'إعدادات دورة المرفقات',
-                'en' => 'Attachment Cycle Settings',
-            ],
-            'archive-library-settings' => [
-                'ar' => 'إعدادات المكتبة الأرشيفية',
-                'en' => 'Archive Library Settings',
-            ],
-            'archiveLibrarySettings' => [
-                'ar' => 'إعدادات المكتبة الأرشيفية',
-                'en' => 'Archive Library Settings',
-            ],
-            'project' => [
-                'ar' => 'المشروع',
-                'en' => 'Project',
-            ],
-            'settings' => [
-                'ar' => 'الإعدادات',
-                'en' => 'Settings',
-            ],
-            'role' => [
-                'ar' => 'الأدوار',
-                'en' => 'Roles',
-            ],
-            'project-share' => [
-                'ar' => 'مشاركة المشاريع',
-                'en' => 'Project Sharing',
-            ],
-            'projectShare' => [
-                'ar' => 'مشاركة المشاريع',
-                'en' => 'Project Sharing',
-            ],
-            'roles-and-permissions-settings' => [
-                'ar' => 'إعدادات الأدوار والصلاحيات',
-                'en' => 'Roles and Permissions Settings',
-            ],
-            'rolesAndPermissionsSettings' => [
-                'ar' => 'إعدادات الأدوار والصلاحيات',
-                'en' => 'Roles and Permissions Settings',
-            ],
-            'project-sharing-settings' => [
-                'ar' => 'إعدادات مشاركة المشاريع',
-                'en' => 'Project Sharing Settings',
-            ],
-            'projectSharingSettings' => [
-                'ar' => 'إعدادات مشاركة المشاريع',
-                'en' => 'Project Sharing Settings',
-            ],
-            'task' => [
-                'ar' => 'المهام',
-                'en' => 'Tasks',
-            ],
-            'budget' => [
-                'ar' => 'الميزانية',
-                'en' => 'Budget',
-            ],
-            'expense' => [
-                'ar' => 'المصروفات',
-                'en' => 'Expenses',
-            ],
-            'report' => [
-                'ar' => 'التقارير',
-                'en' => 'Reports',
-            ],
-        ];
-
-        $locale = app()->getLocale();
-        return $translations[$submodule][$locale] ?? ucfirst($submodule);
     }
 
     /**
