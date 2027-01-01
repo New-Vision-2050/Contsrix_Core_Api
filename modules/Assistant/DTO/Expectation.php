@@ -129,6 +129,7 @@ final readonly class Expectation
         [$wanted, $given] = array_map(fn (string $text) => implode(' ', array_map(Words::bare(...), explode(' ', trim($text)))), [$wanted, $given]);
 
         // "الياسمين" will do for "مجمع الياسمين": the server finds the one they mean.
-        return $given !== '' && (Str::contains(" {$given} ", " {$wanted} ") || str_contains(" {$wanted} ", " {$given} "));
+        // So it does without the "and" in "and Layla".
+        return $given !== '' && (Str::contains(" {$given} ", " {$wanted} ") || str_contains(" {$wanted} ", " {$given} ") || Words::withoutAnd($given) === $wanted);
     }
 }
