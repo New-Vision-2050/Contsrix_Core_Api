@@ -175,6 +175,11 @@ test("a fact that nobody wrote is looked up, and never shown", async () => {
   }
 });
 
+test("the ids of kinds stay out of what the user reads", async () => {
+  modelSteps = [[say("تقصد مقاول (project_contractor) أم مجلد؟"), usage]];
+  assert.deepEqual((await ask())[0], { type: "text", delta: "تقصد مقاول أم مجلد؟" });
+});
+
 test("a question back to a request for a change to a request for a change goes out as it is", async () => {
   insist = "تقدر";
   modelSteps = [[say("أي "), say("عميل؟"), usage]];

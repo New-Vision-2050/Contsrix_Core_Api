@@ -30,7 +30,7 @@ final class Contact
     public static function phone(?string $phone, string $said): ?string
     {
         $phone = preg_replace('/[^\d+]/', '', Words::plain($phone));
-        $digitsSaid = preg_replace('/\D/', '', Words::plain($said));
+        $digitsSaid = preg_replace('/\D/', '', Words::plain($said).implode(' ', Spoken::numbers($said)));
         $regions = array_unique(array_filter([tenant()?->country?->iso2, ...self::PHONE_REGIONS]));
 
         foreach ($phone === '' ? [] : $regions as $region) {

@@ -281,7 +281,7 @@ class RecordForm
         // "active": false
         $text = in_array('inactive', $field->options, true) ? ['0' => 'inactive', 'false' => 'inactive', '1' => 'active', 'true' => 'active'][$text] ?? $text : $text;
         // "Stop the project" where "inactive" is something else.
-        $stops = preg_match('/(^|\s)[وف]?(ا?وقف\p{L}{0,2}|stop|pause)(\s|$)/u', Words::plain(Str::afterLast($said, "\n"))) === 1;
+        $stops = preg_match('/(^|\s)[وف]?([انتي]?وقف\p{L}{0,2}|stop|pause)(\s|$)/u', Words::plain(Str::afterLast($said, "\n"))) === 1;
         $text = $stops && $text === 'inactive' && in_array('stopped', $field->options, true) ? 'stopped' : $text;
         // "publishing": true
         $text = $text === '1' && in_array('published', $field->options, true) ? 'published' : $text;

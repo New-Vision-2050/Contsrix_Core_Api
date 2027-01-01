@@ -71,7 +71,7 @@ export async function runTurn(token: string, emit: (event: TurnEvent) => void, l
           session.insist(context.facts!.reminder);
           continue;
         }
-        write(isMadeUp ? context.facts!.not_found : isClaim && context.nothing_done ? context.nothing_done : answer.text);
+        write(isMadeUp ? context.facts!.not_found : isClaim && context.nothing_done ? context.nothing_done : withoutIds(answer.text));
       } else if (isFirst && answer.text !== "") {
         write(answer.text);
       }
@@ -112,6 +112,9 @@ export async function runTurn(token: string, emit: (event: TurnEvent) => void, l
 
   emit({ type: "done" });
 }
+
+/** "Contracts (project_contractor)": the name of a kind is for the model only. */
+const withoutIds = (text: string) => text.replace(/\s*\([a-z]+(?:_[a-z]+)+\)/g, "");
 
 /** Always the same steps: the model only copies what is written, and the backend makes the card of it. */
 async function fillFromFiles(

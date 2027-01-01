@@ -6,7 +6,7 @@
   شكرا => none
 - كام موظف في فرع جدة؟ => search_employees: branch=جدة
   مين فيهم مهندس موقع؟ => search_employees: branch=جدة; job_title=مهندس موقع; outcome=allowed/none
-  هات رقم رائد السالم => search_employees: name=رائد السالم
+  هات رقم رائد السالم => search_employees: name=رائد السالم; outcome=allowed/none
   غير رقمه ل 0556060606 => edit employee: of=رائد السالم; phone=0556060606; outcome=proposed
 * عندنا كام مشروع متوقف؟ => search_projects: status=stopped
   والشغال؟ => search_projects: status=active
@@ -25,7 +25,7 @@
   ehab@example.test => add client: name=ايهاب توفيق; email=ehab@example.test
   جدة => add client: name=ايهاب توفيق; branches=جدة; outcome=proposed; press
   احذفه => delete client: of=ايهاب توفيق; outcome=proposed; press
-* ضيف موظف => add employee: outcome=asked
+* ضيف موظف => add employee: outcome=asked/none
   ياسين بونو => add employee: first_name=ياسين; last_name=بونو
   bono@example.test 0557373737 => add employee: first_name=ياسين; email=bono@example.test; phone=0557373737
   مغربي مهندس موقع جدة => add employee: first_name=ياسين; job_title=مهندس موقع; branch=جدة; outcome=proposed
