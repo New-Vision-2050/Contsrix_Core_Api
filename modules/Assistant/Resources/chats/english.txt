@@ -27,7 +27,7 @@
 - what coupons are there? => find_records: type=coupon
 * public holidays => find_records: type=public_holiday
 - add a new employee named Adam Scott => add employee: first_name=Adam; last_name=Scott; outcome=asked
-- please add client Blue Sky, phone 0559998887, email sky@example.test, branch فرع جدة => add client: name=Blue Sky; phone=0559998887; email=sky@example.test; outcome=proposed
+- please add client Blue Sky, phone 0559998887, email sky@example.test, branch فرع جدة => add client: name=Blue Sky; phone=0559998887; email=sky@example.test; outcome=asked
 - create a brand called Panasonic => add brand: name=Panasonic; outcome=proposed
 * create a folder named Invoices => add folder: name=Invoices; outcome=proposed
 - add contractor Alpha Build to project برج النخيل => add project_contractor: name=Alpha Build; project=برج النخيل; outcome=proposed

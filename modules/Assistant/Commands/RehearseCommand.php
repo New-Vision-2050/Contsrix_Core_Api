@@ -40,6 +40,8 @@ class RehearseCommand extends Command
     /** What one group needs from another comes first. */
     private const GROUPS = [HumanResources::class, People::class, Projects::class, InsideProjects::class, Store::class, Website::class, Forums::class];
 
+    private const MODEL_LOADS_FOR = 600;
+
     private const SETTING = [
         ['branch', ['name' => 'فرع جدة', 'phone' => '0550000002', 'email' => 'jeddah@botlab.test', 'country' => 'المملكة العربية السعودية', 'city' => 'Jeddah', 'manager' => 'مالك التجربة']],
         ['job_type', ['name' => 'وظائف هندسية']],
@@ -177,9 +179,23 @@ class RehearseCommand extends Command
         }
     }
 
+    /** A deploy that changes the model's settings starts it again, and it loads for minutes. */
+    private function waitForModel(Rehearsal $rehearsal): void
+    {
+        $from = now();
+        while (now()->diffInSeconds($from, true) < self::MODEL_LOADS_FOR) {
+            if ($rehearsal->say('هلا', null, $this->option('service'))['text'] !== 'failed') {
+                break;
+            }
+            sleep(15);
+        }
+        $this->line('Assistant: waited '.(int) now()->diffInSeconds($from, true).'s for the model');
+    }
+
     private function chats(Rehearsal $rehearsal): int
     {
         $failures = 0;
+        rescue(fn () => $this->waitForModel($rehearsal));
         $new = [':phone' => '055'.random_int(1000000, 9999999), ':email' => 'mahmoud'.now()->timestamp.'@botlab.test'];
         foreach (self::CHATS as $chat) {
             $answer = ['conversation' => null, 'card' => null];

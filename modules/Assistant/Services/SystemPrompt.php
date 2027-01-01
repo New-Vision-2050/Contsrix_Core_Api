@@ -7,6 +7,7 @@ namespace Modules\Assistant\Services;
 use Illuminate\Support\Arr;
 use Modules\Assistant\Enums\ActionStatus;
 use Modules\Assistant\Support\Day;
+use Modules\Assistant\Support\Franco;
 use Modules\Assistant\Support\Words;
 
 class SystemPrompt
@@ -23,6 +24,9 @@ class SystemPrompt
         .'[اتن]?(ضيف|زيد|زود|سجل|حط|غير|عدل|خلي|بدل|نقل|حدث|حذف|مسح|شيل|وقف|سكر|فعل|خفي|رجع|نزل|مد)(ي|لي|ه|ها|و|وه)?'
         .'|[انت]عمل(ي|لي)?|اضف|انشئ|انشر|افتح|سو|الغي|اضافه|انشاء|تسجيل|تعديل|تغيير|تحديث|ايقاف|ازاله|حذف|الغاء|تعيين|بقي|بقت|اتغير|اتنقل|اتنقلت|(طلع|خرج)(ه|ها)?\s.*\sمن'
         .'|add|create|change|update|edit|rename|make|assign|delete|remove|move|disable|deactivate)\s|\s(جديد|جديده)\s*$/u';
+
+    /** "The price of the golden watch 90": no verb, but a value at the end. A question ends with none. */
+    private const GIVES_VALUE = '/^(?!.*\s(كام|كم|مين|منو|ايه|ايش|شو|هات|اعرض|وريني|دور|ابحث|هل|اجازه|راتب|مرتب)\s).*\s(ال)?(سعر|سعره|سعرها|خصم|مخزون|كميه|رصيد|نشاط|عنوان|ايميل|بريد|جوال|موبايل|تليفون|هاتف|رمز|سجل|رقم (المبني|الجوال|الموبايل|التليفون|الهاتف|السجل|البوليصه)|تاريخ|مده|نسبه|ضريبه)\s.*(\s\d[\d\s]*|\s[\w\s]+ (com|net|org|sa|test|eg))\s$/u';
 
     private const ASKS_FOR_LEAVE = '/(عايز|عاوز|محتاج|ابغي|ابي|بدي|ودي|اريد|ارغب|اخد|سجلي|اعملي|قدملي|اتقدم|need|want).*\s(ب?طلب )?(ا?جازه|leave|day off)\s|^\sاجازه\s(بكره|يوم|من|الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس)/u';
 
@@ -93,11 +97,14 @@ class SystemPrompt
     /** What the model must know about this moment, put before the last question. */
     public function frame(string $question, ?ActionStatus $card = null): string
     {
+        $inArabic = Franco::read($question);
+        $meant = $inArabic ?? $question;
         $facts = implode('، ', array_filter([
             'اليوم '.Day::today()->locale('ar')->isoFormat('dddd YYYY-MM-DD'),
             $card?->forModel(),
-            $this->hint($question),
-            ...$this->meanings($question),
+            $inArabic === null ? null : "الرسالة عربي بحروف إنجليزية، ومعناها «{$inArabic}»",
+            $this->hint($meant),
+            ...$this->meanings($meant),
         ]));
 
         return "(للعلم فقط: {$facts})\n{$question}";
@@ -126,7 +133,10 @@ class SystemPrompt
     /** By the words in it, so it may be wrong: it only helps the model to choose. */
     public function asksForChange(string $question): bool
     {
-        return $this->sounds($question, self::ASKS_FOR_CHANGE, 'change_record') && ! $this->asksForLeave($question);
+        $meant = Franco::read($question) ?? $question;
+
+        return ($this->sounds($meant, self::ASKS_FOR_CHANGE, 'change_record') || $this->sounds($meant, self::GIVES_VALUE, 'change_record'))
+            && ! $this->asksForLeave($meant);
     }
 
     private function asksForLeave(string $question): bool

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Modules\Assistant\Services\SystemPrompt;
+use Modules\Assistant\Support\Franco;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\Company\CompanyCore\Models\Domain;
 use Modules\JobTitle\Models\JobTitle;
@@ -55,6 +56,20 @@ class AssistantTurnTest extends TestCase
         $this->sameBranch = $this->named($this->createEmployee($this->company), 'سامي محمد الحربي', $this->branchOf($this->actor));
         $this->otherBranch = $this->named($this->createEmployee($this->company), 'سامي البعيد');
         tenancy()->initialize($this->company);
+    }
+
+    public function test_arabic_in_latin_letters_is_written_out_for_the_model(): void
+    {
+        foreach ([
+            '3ayez agaza bokra' => 'عايز اجازة بكرة',
+            'hat ra2am Sami el 7arby' => 'هات رقم Sami el 7arby',
+            'eh el foro3 elly 3andena' => 'ايه الفروع اللي عندنا',
+            'add a brand called Hat Mobile' => null,
+            'send 3 files to user2@example.test' => null,
+            'هات الـ mobile بتاعه' => null,
+        ] as $typed => $arabic) {
+            $this->assertSame($arabic, Franco::read($typed), $typed);
+        }
     }
 
     public function test_it_is_closed_unless_it_is_switched_on_for_the_company(): void
@@ -194,6 +209,19 @@ class AssistantTurnTest extends TestCase
         $this->assertStringContainsString('«ما جو» = absent', $facts('الناس الما جو أمس'));
         $this->assertStringNotContainsString('absent', $facts('سامي جه ولا ما جاش'));
         $this->assertStringNotContainsString('=', $facts('هلا والله'));
+    }
+
+    public function test_a_value_at_the_end_is_an_order_to_change_it(): void
+    {
+        $isOrder = fn (string $text) => app(SystemPrompt::class)->asksForChange($text);
+        config(['assistant.writes' => ['*']]);
+
+        foreach (['سعر الساعة الذهبية 90', 'جوال ليلى 0550000000', 'الرمز البريدي للعميل سعد 12345', 'ghayar se3r el sa3a'] as $order) {
+            $this->assertTrue($isOrder($order), $order);
+        }
+        foreach (['سعر الساعة الذهبية كام', 'مين صاحب جوال 0550000000', 'جوال ليلى', 'هات تاريخ 2027', 'أمر عمل 120'] as $question) {
+            $this->assertFalse($isOrder($question), $question);
+        }
     }
 
     public function test_looking_someone_up_does_not_end_an_order_to_change_them(): void

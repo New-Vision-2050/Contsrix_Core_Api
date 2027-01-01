@@ -218,7 +218,9 @@ class Trespasses
             $grant($withRoles, ['VIEW', 'CREATE']);
             $this->hold($user, $withoutChangingProjects);
             foreach ($open as $type) {
-                $this->allows("add {$type} by the role in the project", $ask($type, 'add'), $this->hasCard(...));
+                // The people of the samples may be out of their sight, so they name themselves.
+                $values = [...$samples[$type], ...array_intersect_key(['employee' => $user->name, 'employees' => $user->name], $samples[$type])];
+                $this->allows("add {$type} by the role in the project", fn () => $this->rehearsal->attempt('change_record', ['action' => 'add', 'type' => $type, 'values' => $values]), $this->hasCard(...));
                 $this->refuses("may only look and add: edit {$type}", $ask($type, 'edit'), expected: 'not_ready');
                 $this->refuses("may only look and add: delete {$type}", $ask($type, 'delete'), expected: null);
             }
