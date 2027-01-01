@@ -6,6 +6,7 @@ namespace Modules\RoleAndPermission\Services;
 
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Str;
 use Modules\RoleAndPermission\Access\ApiAccess;
 use Modules\RoleAndPermission\Access\ApiAccessRules;
 
@@ -19,8 +20,6 @@ class PermissionAudit
 {
     /** main-program.sub-program.action, or main-program.sub-program*feature.action */
     public const NAME_FORMAT = '/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*(?:\*[a-z][a-z0-9-]*)?\.[a-z][a-z0-9-]*$/';
-
-    private const API_PREFIX = 'api/v1/';
 
     private const READ_ACTIONS = ['view', 'list'];
 
@@ -157,7 +156,7 @@ class PermissionAudit
     {
         return array_values(array_filter(
             $this->router->getRoutes()->getRoutes(),
-            fn (Route $route) => str_starts_with($route->uri(), self::API_PREFIX),
+            $this->rules->covers(...),
         ));
     }
 
@@ -166,7 +165,7 @@ class PermissionAudit
     {
         $methods = array_values(array_diff($route->methods(), ['HEAD']));
 
-        return implode('|', $methods).' '.substr($route->uri(), strlen(self::API_PREFIX));
+        return implode('|', $methods).' '.Str::chopStart($route->uri(), ApiAccessRules::PREFIX);
     }
 
     private function signedIn(Route $route): bool

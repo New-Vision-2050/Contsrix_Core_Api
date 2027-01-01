@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\CompanyUser\Controllers;
 
+use Modules\RoleAndPermission\Middleware\BriefUnless;
 use BasePackage\Shared\Presenters\Json;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
@@ -39,6 +40,9 @@ use Ramsey\Uuid\Uuid;
 
 class ClientController extends Controller
 {
+    /** What the forms of other screens get, see BriefUnless. */
+    private const BRIEF = ['id', 'name', 'branches', 'status', 'type', 'broker_id', 'broker', 'company_representative_name', 'company_name'];
+
     use PreDeclareComapnyAndBranchDependOnReqeuest;
     public function __construct(
         private ClientCRUDService $clientCRUDService,
@@ -57,14 +61,17 @@ class ClientController extends Controller
         );
 
 
-        return Json::items(ClientPresenter::collection($list['data'], CompanyUserRole::CLIENT->value), paginationSettings: $list['pagination']);
+        return Json::items(array_map(
+            fn (array $one) => BriefUnless::of($request, $one, self::BRIEF),
+            ClientPresenter::collection($list['data'], CompanyUserRole::CLIENT->value),
+        ), paginationSettings: $list['pagination']);
     }
 
 
     public function show(GetClientRequest $request): JsonResponse
     {
         $client = $this->clientCRUDService->show($request->route('id'));
-        return Json::item((new ClientPresenter($client))->getData());
+        return Json::item(BriefUnless::of($request, (new ClientPresenter($client))->getData(), self::BRIEF));
 
     }
 

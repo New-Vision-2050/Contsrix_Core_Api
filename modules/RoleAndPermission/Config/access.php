@@ -78,4 +78,8 @@ return [
         'PROFILE_EMPLOYMENT_INFO_UPDATE',
     ],
     'POST role_and_permissions/roles/{id}/assign-permissions' => 'ROLE_UPDATE',
+
+    // Routes of packages
+    'GET api/base-package' => 'closed',
+    'GET api/base-rabbitmq' => 'closed',
 ];

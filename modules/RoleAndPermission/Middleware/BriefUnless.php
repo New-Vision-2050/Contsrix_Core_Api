@@ -4,25 +4,25 @@ declare(strict_types=1);
 
 namespace Modules\RoleAndPermission\Middleware;
 
-use App\Http\Middleware\PermissionMiddleware;
 use Closure;
 use Illuminate\Http\Request;
-use Spatie\Permission\Exceptions\UnauthorizedException;
+use Modules\RoleAndPermission\Access\ApiAccess;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * `->permission(A, B)->middleware(BriefUnless::holds(A))`: a form of another screen (B) may call the route,
- * but only the route's own screen (A) gets the whole record. The controller asks `BriefUnless::isBrief()`.
+ * `->middleware(BriefUnless::holds(A))` on a route that forms of other screens (B) may call too: only the route's own
+ * screen (A) gets the whole record. The controller asks `isBrief()`, or answers with `of()`.
  */
 class BriefUnless
 {
     private const ATTRIBUTE = 'permission_brief_answer';
 
-    public function __construct(private readonly PermissionMiddleware $permissions) {}
+    public function __construct(private readonly ApiAccess $access) {}
 
-    public static function holds(string ...$permissions): string
+    /** @param  string  ...$rule  permissions, or any word of config/api_access.php */
+    public static function holds(string ...$rule): string
     {
-        return self::class.':'.implode('|', $permissions);
+        return self::class.':'.implode('|', $rule);
     }
 
     public static function isBrief(Request $request): bool
@@ -30,11 +30,29 @@ class BriefUnless
         return (bool) $request->attributes->get(self::ATTRIBUTE, false);
     }
 
-    public function handle(Request $request, Closure $next, string $permissions): Response
+    /**
+     * The record as it is, or with only these fields filled. The others stay, empty, so that a form doesn't miss them.
+     *
+     * @param  array<string, mixed>  $record
+     * @param  list<string>  $fields
+     * @return array<string, mixed>
+     */
+    public static function of(Request $request, array $record, array $fields): array
     {
-        try {
-            $this->permissions->handle($request, static fn (): Response => new Response, $permissions);
-        } catch (UnauthorizedException) {
+        if (! self::isBrief($request)) {
+            return $record;
+        }
+
+        foreach (array_diff(array_keys($record), $fields) as $field) {
+            $record[$field] = is_iterable($record[$field]) ? [] : null;
+        }
+
+        return $record;
+    }
+
+    public function handle(Request $request, Closure $next, string $rule): Response
+    {
+        if (! $this->access->allows($request, explode('|', $rule))) {
             $request->attributes->set(self::ATTRIBUTE, true);
         }
 

@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ClientRequest\Events;
 
-use Illuminate\Broadcasting\Channel;
-use Illuminate\Broadcasting\PrivateChannel;
+use App\Support\Broadcasting\LiveChannel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
@@ -22,11 +21,7 @@ class ClientRequestCreated implements ShouldBroadcastNow
 
     public function broadcastOn(): array
     {
-        return [
-            new PrivateChannel('client-request.' . $this->receiverUserId),
-            // Old public channel kept for clients (mobile) that have not moved to private yet.
-            new Channel('client-request.' . $this->receiverUserId),
-        ];
+        return LiveChannel::for('client-request.' . $this->receiverUserId);
     }
 
     public function broadcastAs(): string

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\RoleAndPermission\Access;
 
 use Illuminate\Routing\Route;
+use Illuminate\Support\Str;
 use Modules\User\Middleware\SupportManagersAccess;
 use RuntimeException;
 
@@ -15,12 +16,15 @@ class ApiAccessRules
 {
     public const PREFIX = 'api/v1/';
 
+    /** Everything that is an API, also of a package that puts its routes beside ours */
+    private const COVERED = 'api/';
+
     /** @var array<string, list<string>>|null */
     private ?array $rules = null;
 
     public function covers(Route $route): bool
     {
-        return str_starts_with($route->uri(), self::PREFIX);
+        return str_starts_with($route->uri(), self::COVERED);
     }
 
     /** The route asks for a permission itself, so the rules have nothing to add. */
@@ -42,10 +46,10 @@ class ApiAccessRules
         return $this->all()[$this->label($route)] ?? null;
     }
 
-    /** "GET company-users/employees" */
+    /** "GET company-users/employees", and "GET api/base-package" for a route outside api/v1 */
     public function label(Route $route): string
     {
-        return $route->methods()[0].' '.substr($route->uri(), strlen(self::PREFIX));
+        return $route->methods()[0].' '.Str::chopStart($route->uri(), self::PREFIX);
     }
 
     /** @return array<string, list<string>> */
@@ -68,5 +72,11 @@ class ApiAccessRules
         }
 
         return $rules;
+    }
+
+    /** False while the rules are switched off, see `enforced` in config/api_access.php. */
+    public function enforced(Route $route): bool
+    {
+        return config('api_access.enforced', true) || in_array($this->label($route), config('api_access.always_enforced', []), true);
     }
 }

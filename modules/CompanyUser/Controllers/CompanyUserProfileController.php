@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\CompanyUser\Controllers;
 
+use Modules\RoleAndPermission\Middleware\BriefUnless;
 use BasePackage\Shared\Presenters\Json;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
@@ -15,6 +16,7 @@ use Modules\Company\CompanyCore\Models\Company;
 use Modules\CompanyUser\Handlers\UpdateCompanyUserContactInfoHandler;
 use Modules\CompanyUser\Handlers\UpdateCompanyUserDataInfoHandler;
 use Modules\CompanyUser\Handlers\UpdateCompanyUserIdentityDataHandler;
+use Modules\CompanyUser\Models\CompanyUser;
 use Modules\CompanyUser\Presenters\CompanyContactInfoPresenter;
 use Modules\CompanyUser\Presenters\CompanyIdentityDataPresenter;
 use Modules\CompanyUser\Presenters\CompanyUserDataInfoPresenter;
@@ -34,6 +36,7 @@ use Modules\CompanyUser\Services\CompanyUserImageValidationService;
 use Modules\CompanyUser\Services\CompanyUserIUploadmageService;
 use Modules\CompanyUser\Services\CompanyUserWidgetService;
 use Modules\CompanyUser\Services\IdentityDataService;
+use Modules\CompanyUser\Services\IdentitySections;
 use Modules\CompanyUser\Services\SendOtpService;
 use Modules\CompanyUser\Services\ValidateOtpService;
 use Modules\CompanyUser\Services\VerifyCompanyUserContactInfoService;
@@ -81,7 +84,10 @@ class CompanyUserProfileController extends Controller
             ]),
         );
 
-        return Json::item($presenter->getData());
+        return Json::item(BriefUnless::of($request, $presenter->getData(), [
+            'id', 'global_id', 'user_id', 'name', 'nickname', 'job_title_id', 'job_title', 'status', 'branch', 'management',
+            'department', 'job_type', 'job_code', 'image_url', 'photo',
+        ]));
     }
 
     public function validatePhoto(UploadPhotoCompanyUserRequest $request): JsonResponse
@@ -218,9 +224,7 @@ class CompanyUserProfileController extends Controller
 
         $this->identityDataService->uploadFile($request, $command->global_id);
 
-        $presenter = new CompanyIdentityDataPresenter($item);
-
-        return Json::item($presenter->getData());
+        return Json::item($this->openIdentityData($item, 'UPDATE'));
     }
 
     public function showidentityData(GetCompanyUserRequest $request)
@@ -233,9 +237,22 @@ class CompanyUserProfileController extends Controller
             Uuid::fromString($userData->global_company_user_id),
         );
 
-        $presenter = new CompanyIdentityDataPresenter($user);
+        return Json::item($this->openIdentityData($user, 'VIEW'));
+    }
 
-        return Json::item($presenter->getData());
+    /**
+     * The sections that the caller may not open are left empty.
+     *
+     * @return array<string, mixed>
+     */
+    private function openIdentityData(CompanyUser $companyUser, string $action): array
+    {
+        $data = (new CompanyIdentityDataPresenter($companyUser))->getData();
+        foreach (app(IdentitySections::class)->closed(auth()->user(), array_keys($data), $action) as $field) {
+            $data[$field] = is_array($data[$field]) ? [] : null;
+        }
+
+        return $data;
     }
 
     public function widget(GetCompanyUserRequest $request): JsonResponse

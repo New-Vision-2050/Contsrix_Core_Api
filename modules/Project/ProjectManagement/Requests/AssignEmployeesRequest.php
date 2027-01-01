@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Project\ProjectManagement\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class AssignEmployeesRequest extends FormRequest
 {
@@ -14,7 +15,7 @@ class AssignEmployeesRequest extends FormRequest
             'project_id' => 'required|string|exists:projects,id',
             'user_ids' => 'required|array|min:1',
             'user_ids.*' => 'required|string|exists:users,id',
-            'project_role_id' => 'nullable|string|exists:project_roles,id',
+            'project_role_id' => ['nullable', 'string', Rule::exists('project_roles', 'id')->where('project_id', (string) $this->input('project_id'))],
             'company_id' => 'nullable|string|exists:companies,id',
         ];
     }

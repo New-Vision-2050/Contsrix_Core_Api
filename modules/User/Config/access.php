@@ -23,5 +23,7 @@ return [
     'POST users/test-notification' => 'closed',
     'POST users/test-silent-notification' => 'closed',
     'POST users/update-fcm-token' => 'self',
+    // The forms of the employees, clients and brokers tables open with it
+    'GET users/{id}' => ['USER_VIEW', 'USER_UPDATE', 'section:user.VIEW', 'section:user.UPDATE'],
     'GET users/{id}/audits' => ['own:id', 'LOG_LIST', 'group:profiles'],
 ];

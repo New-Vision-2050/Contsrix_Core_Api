@@ -26,6 +26,5 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
     // Admin
     Route::get('/', [AdvanceRequestController::class, 'index'])
         ->permission(Permission::ADVANCE_REQUEST_LIST());
-    Route::get('/{id}', [AdvanceRequestController::class, 'show'])
-        ->permission(Permission::ADVANCE_REQUEST_VIEW());
+    Route::get('/{id}', [AdvanceRequestController::class, 'show']);
 });

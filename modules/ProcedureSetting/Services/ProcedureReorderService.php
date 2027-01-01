@@ -59,6 +59,13 @@ class ProcedureReorderService
                     static fn ($q) => $q->whereNull('parent_id'),
                     static fn ($q) => $q->where('parent_id', $first->parent_id),
                 )
+                // The procedures of other projects keep their own order
+                ->when(
+                    $first->type === ProjectProcedureSetting::PROCEDURE_TYPE && $first->parent_id === null,
+                    static fn ($q) => $q->whereIn('id', ProjectProcedureSetting::query()->withoutGlobalScopes()->select('procedure_setting_id')
+                        ->whereIn('project_id', ProjectProcedureSetting::query()->withoutGlobalScopes()->select('project_id')
+                            ->whereIn('procedure_setting_id', $orderedIds))),
+                )
                 ->when($first->work_flow_id !== null, static fn ($q) => $q->where('work_flow_id', $first->work_flow_id))
                 ->orderBy('sort_order')
                 ->orderBy('id')

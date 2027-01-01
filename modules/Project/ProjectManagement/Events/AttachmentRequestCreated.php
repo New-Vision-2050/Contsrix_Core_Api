@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Project\ProjectManagement\Events;
 
-use Illuminate\Broadcasting\Channel;
+use App\Support\Broadcasting\LiveChannel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
@@ -28,9 +28,7 @@ class AttachmentRequestCreated implements ShouldBroadcast
      */
     public function broadcastOn(): array
     {
-        return [
-            new Channel('company.' . $this->attachmentRequest->sender_company_id),
-        ];
+        return LiveChannel::for('company.' . $this->attachmentRequest->sender_company_id);
     }
 
     /**

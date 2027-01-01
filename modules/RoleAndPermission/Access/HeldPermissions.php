@@ -74,15 +74,37 @@ class HeldPermissions
             && in_array($name[strlen($program)] ?? '', ['.', '*'], true);
     }
 
+    /**
+     * Tells the permissions that don't count for this user: the ones about all the companies, for a user of one of them.
+     *
+     * @return callable(string): bool
+     */
+    public static function namesOutsideCentral(User $user): callable
+    {
+        $isCentral = null;
+
+        return function (string $name) use ($user, &$isCentral): bool {
+            foreach (config('api_access.central_only') as $program) {
+                if (self::covers($program, $name)) {
+                    return ! ($isCentral ??= CompanyRecords::isOfCentralCompany($user));
+                }
+            }
+
+            return false;
+        };
+    }
+
     /** @param  callable(Permission): bool  $wanted */
     private function holds(User $user, callable $wanted): bool
     {
+        $outside = self::namesOutsideCentral($user);
         $roleIds = array_flip($user->roles->pluck('id')->map(strval(...))->all());
         $direct = array_flip($user->permissions->pluck('id')->map(strval(...))->all());
 
         return $this->registrar->getPermissions()->contains(
             fn (Permission $permission) => $permission->status
                 && $wanted($permission)
+                && ! $outside($permission->name)
                 && (isset($direct[(string) $permission->id])
                     || $permission->roles->contains(fn ($role) => isset($roleIds[(string) $role->id])))
         );

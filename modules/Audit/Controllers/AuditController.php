@@ -7,12 +7,15 @@ namespace Modules\Audit\Controllers;
 use BasePackage\Shared\Presenters\Json;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Modules\Audit\Handlers\DeleteAuditHandler;
 use Modules\Audit\Presenters\AuditPresenter;
 use Modules\Audit\Requests\DeleteAuditRequest;
 use Modules\Audit\Requests\GetAuditListRequest;
 use Modules\Audit\Requests\GetAuditRequest;
 use Modules\Audit\Services\AuditCRUDService;
+use Modules\RoleAndPermission\Access\AccessRecords;
+use Modules\RoleAndPermission\Access\ApiAccess;
 use OwenIt\Auditing\Models\Audit;
 use Ramsey\Uuid\Uuid;
 
@@ -21,6 +24,7 @@ class AuditController extends Controller
     public function __construct(
         private AuditCRUDService   $auditService,
         private DeleteAuditHandler $deleteAuditHandler,
+        private ApiAccess $access,
     )
     {
     }
@@ -30,7 +34,8 @@ class AuditController extends Controller
 
         $list = $this->auditService->list(
             (int)$request->get('page', 1),
-            (int)$request->get('per_page', 10)
+            (int)$request->get('per_page', 10),
+            $this->whose($request),
         );
         return Json::items(AuditPresenter::collection($list['data']), paginationSettings: $list['pagination']);
     }
@@ -86,5 +91,23 @@ class AuditController extends Controller
         $this->deleteAuditHandler->handle(Uuid::fromString($request->route('id')));
 
         return Json::deleted();
+    }
+
+    /**
+     * Everyone's activity is the log screen's. The profile screens show the activity of the person they are about, and the
+     * caller's own when they name nobody.
+     *
+     * @return array<int, callable>
+     */
+    private function whose(Request $request): array
+    {
+        $user = auth('api')->user();
+        if ($this->access->allows($request, ['LOG_LIST'])) {
+            return [];
+        }
+
+        $userIds = AccessRecords::valuesOf($request, ['user_id']) ?: [(string) $user->id];
+
+        return [[fn ($query) => $query->whereIn('user_id', $userIds)]];
     }
 }

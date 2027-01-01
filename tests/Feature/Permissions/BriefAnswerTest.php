@@ -25,7 +25,9 @@ class BriefAnswerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->company = $this->createCompany();
+        // The list is of the companies beside the central one
+        $this->createCompany();
+        $this->company = $this->createCentralCompany();
         $this->user = $this->createEmployee($this->company);
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\CompanyUser\Controllers;
 
+use Modules\RoleAndPermission\Middleware\BriefUnless;
 use BasePackage\Shared\Presenters\Json;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
@@ -35,6 +36,9 @@ use Ramsey\Uuid\Uuid;
 
 class BrokerController extends Controller
 {
+    /** What the forms of other screens get, see BriefUnless. */
+    private const BRIEF = ['id', 'name', 'branches', 'status', 'type', 'company_representative_name', 'company_name'];
+
     use PreDeclareComapnyAndBranchDependOnReqeuest;
 
     public function __construct(
@@ -56,7 +60,10 @@ class BrokerController extends Controller
         );
 
 
-        return Json::items(BrokerPresenter::collection($list['data'], CompanyUserRole::BROKER->value), paginationSettings: $list['pagination']);
+        return Json::items(array_map(
+            fn (array $one) => BriefUnless::of($request, $one, self::BRIEF),
+            BrokerPresenter::collection($list['data'], CompanyUserRole::BROKER->value),
+        ), paginationSettings: $list['pagination']);
     }
 
 
@@ -67,7 +74,7 @@ class BrokerController extends Controller
         );
 
 
-        return Json::item((new BrokerPresenter($broker, CompanyUserRole::BROKER->value))->getData());
+        return Json::item(BriefUnless::of($request, (new BrokerPresenter($broker, CompanyUserRole::BROKER->value))->getData(), self::BRIEF));
     }
 
 

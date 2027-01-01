@@ -132,7 +132,7 @@ class ProjectRoleController extends Controller
             $permissionIds = isset($validated['permission_ids']) ? $validated['permission_ids'] : null;
             unset($validated['permission_ids']);
 
-            $role = $this->service->updateRole($id, $validated, $permissionIds);
+            $role = $this->service->updateRole((string) $request->route('project_id'), $id, $validated, $permissionIds);
 
             return Json::item($role);
         } catch (\Exception $e) {
@@ -144,7 +144,7 @@ class ProjectRoleController extends Controller
     {
         try {
             $id = $request->route('id');
-            $this->service->deleteRole($id);
+            $this->service->deleteRole((string) $request->route('project_id'), $id);
 
             return Json::deleted();
         } catch (\Exception $e) {
@@ -162,7 +162,7 @@ class ProjectRoleController extends Controller
                 'permission_ids.*' => 'uuid|exists:project_permissions,id',
             ]);
 
-            $role = $this->service->assignPermissions($id, $validated['permission_ids']);
+            $role = $this->service->assignPermissions((string) $request->route('project_id'), $id, $validated['permission_ids']);
 
             return Json::item($role);
         } catch (\Exception $e) {
@@ -180,7 +180,7 @@ class ProjectRoleController extends Controller
                 'permission_ids.*' => 'uuid|exists:project_permissions,id',
             ]);
 
-            $role = $this->service->syncPermissions($id, $validated['permission_ids']);
+            $role = $this->service->syncPermissions((string) $request->route('project_id'), $id, $validated['permission_ids']);
 
             return Json::item($role);
         } catch (\Exception $e) {

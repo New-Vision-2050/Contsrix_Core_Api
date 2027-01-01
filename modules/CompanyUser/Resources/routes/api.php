@@ -1,5 +1,6 @@
 <?php
 
+use Modules\RoleAndPermission\Middleware\BriefUnless;
 use Illuminate\Support\Facades\Route;
 use Modules\CompanyUser\Controllers\CompanyUserController;
 use Modules\CompanyUser\Controllers\CompanyUserProfileController;
@@ -8,10 +9,12 @@ use Modules\RoleAndPermission\Enums\Permission;
 
 Route::group(['middleware' => ['auth:api',\Stancl\Tenancy\Middleware\InitializeTenancyByRequestData::class]], function () {
     Route::group(["prefix"=>"brokers"],function (){
-        Route::get('/', [\Modules\CompanyUser\Controllers\BrokerController::class, 'index']);
+        Route::get('/', [\Modules\CompanyUser\Controllers\BrokerController::class, 'index'])
+            ->middleware(BriefUnless::holds('section:broker.LIST', 'section:broker.VIEW', Permission::USER_LIST(), Permission::USER_VIEW()));
         Route::get('/widgets', [\Modules\CompanyUser\Controllers\BrokerController::class, 'widgets']);
 
-        Route::get('/{id}', [\Modules\CompanyUser\Controllers\BrokerController::class, 'show']);
+        Route::get('/{id}', [\Modules\CompanyUser\Controllers\BrokerController::class, 'show'])
+            ->middleware(BriefUnless::holds('section:broker.LIST', 'section:broker.VIEW', Permission::USER_LIST(), Permission::USER_VIEW()));
         Route::post('/', [\Modules\CompanyUser\Controllers\BrokerController::class, 'store']);
         Route::post('/export', [\Modules\CompanyUser\Controllers\BrokerController::class, 'export']);
         Route::post('/{id}', [\Modules\CompanyUser\Controllers\BrokerController::class, 'update']);
@@ -24,7 +27,8 @@ Route::group(['middleware' => ['auth:api',\Stancl\Tenancy\Middleware\InitializeT
     });
 
     Route::group(["prefix"=>"employees"],function (){
-        Route::get('/', [\Modules\CompanyUser\Controllers\EmployeeController::class, 'index']);
+        Route::get('/', [\Modules\CompanyUser\Controllers\EmployeeController::class, 'index'])
+            ->middleware(BriefUnless::holds('section:employee.LIST', 'section:employee.VIEW', Permission::USER_LIST(), Permission::USER_VIEW()));
         Route::post('/', [\Modules\CompanyUser\Controllers\EmployeeController::class, 'store']);
         Route::post('/{id}', [\Modules\CompanyUser\Controllers\EmployeeController::class, 'update']);
         Route::patch('/{id}/status', [\Modules\CompanyUser\Controllers\EmployeeController::class, 'changeStatus']);
@@ -32,10 +36,12 @@ Route::group(['middleware' => ['auth:api',\Stancl\Tenancy\Middleware\InitializeT
     });
 
     Route::group(["prefix"=>"clients"],function (){
-        Route::get('/', [\Modules\CompanyUser\Controllers\ClientController::class, 'index']);
+        Route::get('/', [\Modules\CompanyUser\Controllers\ClientController::class, 'index'])
+            ->middleware(BriefUnless::holds('section:client.LIST', 'section:client.VIEW', Permission::USER_LIST(), Permission::USER_VIEW()));
         Route::get('/widgets', [\Modules\CompanyUser\Controllers\ClientController::class, 'getWidgets']);
 
-        Route::get('/{id}', [\Modules\CompanyUser\Controllers\ClientController::class, 'show']);
+        Route::get('/{id}', [\Modules\CompanyUser\Controllers\ClientController::class, 'show'])
+            ->middleware(BriefUnless::holds('section:client.LIST', 'section:client.VIEW', Permission::USER_LIST(), Permission::USER_VIEW()));
         Route::post('/company', [\Modules\CompanyUser\Controllers\ClientController::class, 'createClientCompany']);
         Route::post('/', [\Modules\CompanyUser\Controllers\ClientController::class, 'store']);
         Route::post('/export', [\Modules\CompanyUser\Controllers\ClientController::class, 'export']);
@@ -53,17 +59,18 @@ Route::group(['middleware' => ['auth:api',\Stancl\Tenancy\Middleware\InitializeT
     Route::get('/roles', [CompanyUserController::class, 'roles']);
     //Route::post('/export', [CompanyUserController::class, 'export'])->name('company-users.export');
 
-    Route::get('/profile/{id?}', [CompanyUserProfileController::class, 'profile']);
+    Route::get('/profile/{id?}', [CompanyUserProfileController::class, 'profile'])
+        ->middleware(BriefUnless::holds('own:id', 'group:profiles', 'section:user.VIEW', 'section:user.UPDATE', Permission::USER_VIEW()));
     Route::post('/validate-photo/{id?}', [CompanyUserProfileController::class, 'validatePhoto']);
     Route::post('/upload-photo/{user_id?}', [CompanyUserProfileController::class, 'uploadPhoto']);
     Route::put('/data-info/{id?}', [CompanyUserProfileController::class, 'updateDataInfo']);
     Route::put('/contact-info/{id?}', [CompanyUserProfileController::class, 'updateContactInformation'])->permission(Permission::USER_PROFILE_CONTACT_UPDATE());
-    Route::post('/identity-data/{id?}', [CompanyUserProfileController::class, 'identityData'])->permission(Permission::USER_PROFILE_IDENTITY_UPDATE());
+    Route::post('/identity-data/{id?}', [CompanyUserProfileController::class, 'identityData']);
     Route::post('/send-otp/{id?}', [CompanyUserProfileController::class, 'sendOtp']);
     Route::post('/validate-otp/{id?}', [CompanyUserProfileController::class, 'validateOtp']);
     Route::get('/show-data-info/{id?}', [CompanyUserProfileController::class, 'showDataInfo']);
     Route::get('/show-contact-information/{id?}', [CompanyUserProfileController::class, 'showContactInformation'])->permission(Permission::USER_PROFILE_CONTACT_VIEW());
-    Route::get('/show-identity-data/{id?}', [CompanyUserProfileController::class, 'showidentityData'])->permission(Permission::USER_PROFILE_IDENTITY_VIEW());
+    Route::get('/show-identity-data/{id?}', [CompanyUserProfileController::class, 'showidentityData']);
 
 
     Route::get('/widget/user/{id}', [CompanyUserProfileController::class, 'widget']);
