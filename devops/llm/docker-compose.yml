@@ -2,7 +2,7 @@
 #
 # One copy for the whole server (dev and production share it), in its own compose project, so a
 # backend deploy never restarts it. It has no published port and its network has no way out: only
-# the assistant service can reach it, and it can't send anything anywhere.
+# the assistant service and the gateway can reach it, and it can't send anything anywhere.
 name: constrix-llm
 
 services:
@@ -53,6 +53,8 @@ services:
             - --cache-ram
             - "1024"
             - --no-webui
+            # Tells the gateway who is waiting, so it can step aside.
+            - --metrics
         volumes:
             - models:/models:ro
         # Production runs on this machine too: the model gets half the cores at most, and the last
@@ -72,6 +74,45 @@ services:
         networks:
             - llm
 
+    # Lets other projects of the company ask the model, each with its own key. It is not part of the
+    # dashboard and knows nothing about it. Without keys it answers nobody.
+    gateway:
+        image: node:24-alpine
+        restart: unless-stopped
+        working_dir: /app
+        command: ["node", "src/main.ts"]
+        user: node
+        environment:
+            MODEL_URL: http://model:8080
+            GATEWAY_KEYS: ${GATEWAY_KEYS:-}
+            # A new version of its code starts a new container.
+            GATEWAY_VERSION: ${GATEWAY_VERSION:-}
+        volumes:
+            - ./gateway/src:/app/src:ro
+            - ./gateway/package.json:/app/package.json:ro
+        cpus: 0.5
+        mem_limit: 256m
+        read_only: true
+        cap_drop: [ALL]
+        security_opt: ["no-new-privileges:true"]
+        healthcheck:
+            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+            interval: 15s
+            timeout: 3s
+            retries: 5
+        labels:
+            - "traefik.enable=true"
+            - "traefik.http.routers.model-gateway.rule=Host(`${GATEWAY_HOST:-localhost}`) && PathPrefix(`/v1/`)"
+            - "traefik.http.routers.model-gateway.priority=1000"
+            - "traefik.http.routers.model-gateway.entrypoints=https"
+            - "traefik.http.routers.model-gateway.tls.certresolver=letsencrypt"
+            - "traefik.http.routers.model-gateway.tls=true"
+            - "traefik.http.services.model-gateway.loadbalancer.server.port=8080"
+            - "traefik.docker.network=traefik_network"
+        networks:
+            - llm
+            - traefik_network
+
 volumes:
     models:
         name: constrix-llm-models
@@ -81,4 +122,6 @@ networks:
     # Created by deploy.sh, because the backend's compose project joins it too.
     llm:
         name: constrix_llm
+        external: true
+    traefik_network:
         external: true
