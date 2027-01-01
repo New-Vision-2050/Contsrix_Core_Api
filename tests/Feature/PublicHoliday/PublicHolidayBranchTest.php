@@ -46,6 +46,18 @@ class PublicHolidayBranchTest extends TestCase
             public bool $initialized = false;
             public $tenant = null;
         });
+        $app->instance('auth', new class {
+            /** Nobody is signed in */
+            public function guard(): object
+            {
+                return new class {
+                    public function user(): null
+                    {
+                        return null;
+                    }
+                };
+            }
+        });
         $app->instance(\Illuminate\Contracts\Bus\Dispatcher::class, new \Illuminate\Support\Testing\Fakes\BusFake(new \Illuminate\Bus\Dispatcher($app)));
         $app->boot();
 
