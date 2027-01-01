@@ -20,6 +20,11 @@ final class Day
         return CarbonImmutable::now(getTimeZoneBranchByRequest());
     }
 
+    public static function forPeople(string $day): string
+    {
+        return CarbonImmutable::parse($day)->locale(app()->getLocale())->isoFormat('dddd D MMMM');
+    }
+
     public static function resolve(string $day): string
     {
         return match ($day) {

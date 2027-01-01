@@ -104,10 +104,10 @@ class AssistantTurnTest extends TestCase
     public function test_tools_follow_the_permissions_of_the_user(): void
     {
         $token = $this->send('مين غايب؟')->json('payload.stream_token');
-        $this->assertSame([], $this->service($token)->getJson('/api/v1/assistant/turn')->assertOk()->json('tools'));
-
         // The model asks anyway.
-        $this->tool($token, 'get_attendance', ['day' => 'today'])->assertOk()->assertJsonPath('error', 'not_allowed');
+        $this->tool($token, 'get_attendance', ['day' => 'today'])->assertOk()->assertJsonPath('error', 'not_allowed')
+            ->assertJsonPath('answer', 'حسابك ليس لديه صلاحية عرض الحضور والانصراف. اطلبها من مدير النظام لو تحتاجها.')
+            ->assertJsonMissingPath('rows');
         $this->tool($token, 'drop_users', [])->assertOk()->assertJsonPath('error', 'not_allowed');
         $this->assertSame(
             ['drop_users' => 'refused', 'get_attendance' => 'refused'],
@@ -115,8 +115,44 @@ class AssistantTurnTest extends TestCase
         );
 
         $this->grant($this->actor, Permission::USER_LIST());
-        $names = collect($this->service($token)->getJson('/api/v1/assistant/turn')->json('tools'))->pluck('name')->all();
-        $this->assertSame(['search_employees'], $names);
+        $this->tool($token, 'search_employees', [])->assertOk()->assertJsonMissingPath('error');
+    }
+
+    public function test_the_model_gets_the_same_text_in_front_of_every_question(): void
+    {
+        $this->travelTo('2026-12-31 12:00:00');
+        $shared = $this->withHeaders(['X-Assistant-Secret' => 'test-secret'])->getJson('/api/v1/assistant/prompt')->assertOk()->json();
+        $this->assertCount(6, $shared['tools']);
+        $turn = $this->service($this->send('مين غايب؟')->json('payload.stream_token'))->getJson('/api/v1/assistant/turn')->json();
+
+        $this->assertSame([$shared['system'], $shared['tools']], [$turn['system'], $turn['tools']]);
+        $this->assertSame([['role' => 'user', 'content' => "[الخميس 2026-12-31]\nمين غايب؟"]], $turn['messages']);
+
+        $this->flushHeaders()->getJson('/api/v1/assistant/prompt')->assertUnauthorized();
+    }
+
+    public function test_the_server_writes_the_answer_for_our_own_model(): void
+    {
+        $this->grant($this->actor, Permission::EMPLOYEE_ATTENDANCE_VIEW());
+        $this->travelTo('2026-12-31 12:00:00');
+        $this->attendance($this->sameBranch, '2026-12-31', ['is_absent' => 1]);
+        $token = $this->send('مين غايب؟')->json('payload.stream_token');
+
+        $this->assertSame(
+            "الغائبون يوم الخميس 31 ديسمبر: 1\nسامي محمد الحربي، Branch، غائب\nاليوم لم ينته بعد، والغياب يكتمل تسجيله في آخر اليوم.",
+            $this->tool($token, 'get_attendance', ['day' => 'today', 'status' => 'absent'])->json('answer'),
+        );
+        $this->assertStringEndsWith('لا توجد نتائج.', $this->tool($token, 'get_attendance', ['day' => 'yesterday'])->json('answer'));
+        $this->finish($token);
+
+        $token = $this->send('Who is absent?')->json('payload.stream_token');
+        $this->assertStringStartsWith('Absent on Thursday 31 December: 1', $this->tool($token, 'get_attendance', ['day' => 'today', 'status' => 'absent'])->json('answer'));
+        $this->finish($token);
+
+        // A model outside writes its own answer, from the fields it may see.
+        config(['assistant.provider' => 'anthropic']);
+        $token = $this->send('مين غايب؟')->json('payload.stream_token');
+        $this->tool($token, 'get_attendance', ['day' => 'today'])->assertOk()->assertJsonMissingPath('answer');
     }
 
     public function test_employees_come_from_the_users_branches_only(): void

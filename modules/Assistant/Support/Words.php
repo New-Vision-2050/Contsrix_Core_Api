@@ -12,6 +12,18 @@ final class Words
         return in_array(trim((string) $name), ['me', 'أنا', 'انا'], true);
     }
 
+    /** @param  array<int|string, string|null>  $parts */
+    public static function join(array $parts): string
+    {
+        return implode(app()->getLocale() === 'ar' ? '، ' : ', ', array_filter($parts, filled(...)));
+    }
+
+    /** The language to answer in: the one of the question. */
+    public static function languageOf(string $text): string
+    {
+        return preg_match('/\p{Arabic}/u', $text) ? 'ar' : 'en';
+    }
+
     /**
      * Each word on its own: "سامي الحربي" also finds "سامي محمد الحربي".
      *

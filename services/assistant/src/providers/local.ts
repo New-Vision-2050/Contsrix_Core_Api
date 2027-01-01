@@ -1,5 +1,5 @@
 import { config } from "../config.ts";
-import type { Session, Step, ToolCall, TurnContext } from "./types.ts";
+import type { Prompt, Session, Step, ToolCall, TurnContext } from "./types.ts";
 
 type Message = {
   role: "system" | "user" | "assistant" | "tool";
@@ -18,10 +18,13 @@ type Chunk = {
   usage?: { prompt_tokens: number; completion_tokens: number } | null;
 };
 
+/** llama.cpp's own numbers: tokens it remembered, tokens it had to read, and how long that took. */
+export type Timings = { cache_n: number; prompt_n: number; prompt_ms: number };
+
 /** A model on our own server, behind llama.cpp's OpenAI-compatible API. */
 export function localSession(context: TurnContext): Session {
-  const messages: Message[] = [{ role: "system", content: context.system }, ...context.messages];
-  const tools = context.tools.map((tool) => ({ type: "function", function: tool }));
+  const messages: Message[] = [{ role: "system", content: context.system }, ...context.messages.flatMap(asPlayed)];
+  const tools = toolsOf(context);
 
   return {
     model: config.local.model,
@@ -75,13 +78,7 @@ export function localSession(context: TurnContext): Session {
       messages.push({
         role: "assistant",
         content: text,
-        ...(toolCalls.length > 0 && {
-          tool_calls: toolCalls.map((call) => ({
-            id: call.id,
-            type: "function" as const,
-            function: { name: call.name, arguments: JSON.stringify(call.arguments) },
-          })),
-        }),
+        ...(toolCalls.length > 0 && { tool_calls: toolCalls.map(asRequested) }),
       });
 
       return {
@@ -99,6 +96,50 @@ export function localSession(context: TurnContext): Session {
       }
     },
   };
+}
+
+/** An old answer that came from tools: first the calls, then what they gave. */
+function asPlayed({ role, content, calls }: TurnContext["messages"][number], index: number): Message[] {
+  if (!calls?.length) return [{ role, content }];
+  const [first, ...others] = calls.map((call, position) => ({ ...call, id: `old_${index}_${position}` }));
+  return [
+    { role: "assistant", content: "", tool_calls: [first!, ...others].map(asRequested) },
+    { role: "tool", tool_call_id: first!.id, content },
+    ...others.map((call): Message => ({ role: "tool", tool_call_id: call.id, content: "" })),
+  ];
+}
+
+function asRequested(call: ToolCall) {
+  return { id: call.id, type: "function" as const, function: { name: call.name, arguments: JSON.stringify(call.arguments) } };
+}
+
+function toolsOf(prompt: Prompt) {
+  return prompt.tools.map((tool) => ({ type: "function", function: tool }));
+}
+
+/**
+ * Makes the model read the part that all questions share, and keep it. Takes half a minute on a
+ * CPU the first time, and almost nothing when the model still has it.
+ */
+export async function warmLocalModel(prompt: Prompt): Promise<Timings> {
+  const response = await fetch(`${config.local.url}/v1/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(240_000),
+    body: JSON.stringify({
+      messages: [
+        { role: "system", content: prompt.system },
+        { role: "user", content: "هلا" },
+      ],
+      ...(prompt.tools.length > 0 && { tools: toolsOf(prompt) }),
+      temperature: 0,
+      max_tokens: 1,
+      cache_prompt: true,
+      chat_template_kwargs: { enable_thinking: false },
+    }),
+  });
+  if (!response.ok) throw new Error(`local model answered ${response.status}`);
+  return ((await response.json()) as { timings: Timings }).timings;
 }
 
 /** Broken JSON becomes an empty call; the backend refuses it and tells the model what is missing. */

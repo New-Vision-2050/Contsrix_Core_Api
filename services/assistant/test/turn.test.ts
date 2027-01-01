@@ -7,6 +7,7 @@ type Recorded = { url: string; method: string; headers: IncomingMessage["headers
 let requests: Recorded[] = [];
 let modelSteps: object[][] = [];
 let tokenIsValid = true;
+let toolResult: object = {};
 
 /** Plays the backend and the model server. */
 const fake = createServer(async (request: IncomingMessage, response: ServerResponse) => {
@@ -16,12 +17,18 @@ const fake = createServer(async (request: IncomingMessage, response: ServerRespo
   requests.push({ url, method: request.method ?? "", headers: request.headers, body: raw ? JSON.parse(raw) : null });
 
   if (url === "/v1/chat/completions") {
+    if (!requests.at(-1)!.body.stream) return void response.end(JSON.stringify({ timings: { cache_n: 0, prompt_n: 1, prompt_ms: 1 } }));
     const events = modelSteps.shift() ?? [];
     const text = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") + "data: [DONE]\n\n";
     // Cut in odd places: Arabic letters and lines must survive it.
     const bytes = Buffer.from(text);
     for (let i = 0; i < bytes.length; i += 7) response.write(bytes.subarray(i, i + 7));
     response.end();
+    return;
+  }
+  if (url === "/api/v1/assistant/prompt") {
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(JSON.stringify({ provider: "local", system: "قواعد", tools: [] }));
     return;
   }
   if (!tokenIsValid) return void response.writeHead(401).end();
@@ -37,7 +44,7 @@ const fake = createServer(async (request: IncomingMessage, response: ServerRespo
       }),
     );
   } else {
-    response.end(JSON.stringify(url.includes("/tools/") ? { total: 1, rows: [{ name: "ليلى" }] } : { ok: true }));
+    response.end(JSON.stringify(url.includes("/tools/") ? toolResult : { ok: true }));
   }
 });
 
@@ -46,9 +53,10 @@ let close = () => {};
 before(async () => {
   await new Promise<void>((resolve) => fake.listen(0, "127.0.0.1", resolve));
   const fakeUrl = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
-  Object.assign(process.env, { PORT: "0", BACKEND_URL: fakeUrl, LOCAL_MODEL_URL: fakeUrl, ASSISTANT_SERVICE_SECRET: "s" });
+  Object.assign(process.env, { PORT: "0", WARM_EVERY_MS: "3600000", BACKEND_URL: fakeUrl, LOCAL_MODEL_URL: fakeUrl, ASSISTANT_SERVICE_SECRET: "s" });
   const { server } = await import("../src/main.ts");
   if (!server.listening) await new Promise((resolve) => server.once("listening", resolve));
+  while (!requests.some((request) => request.url === "/v1/chat/completions")) await new Promise((resolve) => setTimeout(resolve, 5));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   close = () => {
     for (const running of [server, fake]) {
@@ -62,6 +70,7 @@ beforeEach(() => {
   requests = [];
   modelSteps = [];
   tokenIsValid = true;
+  toolResult = { total: 1, rows: [{ name: "ليلى" }] };
 });
 
 const say = (content: string) => ({ choices: [{ delta: { content } }] });
@@ -93,6 +102,17 @@ test("runs a tool through the backend and streams the answer", async () => {
   const second = requests.filter((request) => request.url === "/v1/chat/completions")[1]!;
   assert.deepEqual(second.body.messages.at(-1), { role: "tool", tool_call_id: "c1", content: '{"total":1,"rows":[{"name":"ليلى"}]}' });
   assert.deepEqual(finished(), { status: "done", text: "ليلى غايبة", model: "local", input_tokens: 20, output_tokens: 10, cost_usd: 0 });
+});
+
+test("an answer written by the backend goes out without asking the model again", async () => {
+  toolResult = { total: 1, rows: [{ name: "ليلى" }], answer: "الغائبون: 1\nليلى" };
+  modelSteps = [callTool("c1")];
+
+  const events = await ask();
+
+  assert.deepEqual(events, [{ type: "tool", name: "get_attendance" }, { type: "text", delta: "الغائبون: 1\nليلى" }, { type: "done" }]);
+  assert.equal(requests.filter((request) => request.url === "/v1/chat/completions").length, 1);
+  assert.equal(finished().text, "الغائبون: 1\nليلى");
 });
 
 test("stops a model that never answers", async () => {

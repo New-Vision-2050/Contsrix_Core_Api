@@ -7,6 +7,7 @@ namespace Modules\Assistant\Services;
 use App\Support\Permission\PermissionCheck;
 use Illuminate\Support\Facades\Validator;
 use Modules\Assistant\Contracts\Tool;
+use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Enums\ToolOutcome;
 use Modules\Assistant\Models\Event;
@@ -22,22 +23,28 @@ class ToolRegistry
     /** @param list<Tool> $tools */
     public function __construct(private readonly array $tools) {}
 
-    /** @return list<array{name: string, description: string, parameters: array<string, mixed>}> */
-    public function availableToCurrentUser(): array
+    /**
+     * All tools, whoever asks: one text for everyone stays ready in the model server's memory. Who
+     * may use a tool is decided in call(), which answers with a clear "not allowed".
+     *
+     * @return list<array{name: string, description: string, parameters: array<string, mixed>}>
+     */
+    public function definitions(): array
     {
-        return array_values(array_map(
+        return array_map(
             fn (Tool $tool) => [
                 'name' => $tool->name(),
                 'description' => $tool->description(),
                 'parameters' => $tool->parameters(),
             ],
-            array_filter($this->tools, fn (Tool $tool) => $this->isAllowed($tool)),
-        ));
+            $this->tools,
+        );
     }
 
     /**
      * @param  array<string, mixed>  $arguments
-     * @return array<string, mixed> what the model reads
+     * @return array<string, mixed> what the model reads. With "answer", that text goes to the user
+     *                              as it is and the model is not asked again.
      */
     public function call(string $name, array $arguments, Turn $turn, Viewer $viewer): array
     {
@@ -61,7 +68,11 @@ class ToolRegistry
         if ($tool === null || ! $this->isAllowed($tool)) {
             $record(ToolOutcome::REFUSED, $tool === null ? 'unknown tool' : 'missing permission');
 
-            return ['error' => 'not_allowed', 'message' => 'المستخدم ليس لديه صلاحية لهذا الطلب.'];
+            return [
+                'error' => 'not_allowed',
+                'message' => 'المستخدم ليس لديه صلاحية لهذا الطلب.',
+                ...($tool === null ? [] : $this->answer($viewer, __('assistant.no_permission', ['what' => __("assistant.what.{$name}")]))),
+            ];
         }
 
         $validator = Validator::make($arguments, $tool->rules());
@@ -77,7 +88,11 @@ class ToolRegistry
             report($e);
             $record(ToolOutcome::FAILED, $e::class);
 
-            return ['error' => 'failed', 'message' => 'حصل خطأ في قراءة البيانات.'];
+            return [
+                'error' => 'failed',
+                'message' => 'حصل خطأ في قراءة البيانات.',
+                ...$this->answer($viewer, __('assistant.failed', ['what' => __("assistant.what.{$name}")])),
+            ];
         }
 
         $record(ToolOutcome::ALLOWED, null, $result->total, $validator->validated());
@@ -88,7 +103,40 @@ class ToolRegistry
             $result->rows,
         );
 
-        return ['total' => $result->total, 'shown' => count($rows), ...$result->summary, 'rows' => $rows];
+        return [
+            'total' => $result->total,
+            'shown' => count($rows),
+            ...$result->summary,
+            ...($result->note === null ? [] : ['note' => __("assistant.note.{$result->note}")]),
+            'rows' => $rows,
+            ...$this->answer($viewer, $this->write($tool, $validator->validated(), $result)),
+        ];
+    }
+
+    /**
+     * Our own model is too slow to read the rows and write them out again, so the server does it.
+     *
+     * @return array{answer?: string}
+     */
+    private function answer(Viewer $viewer, string $text): array
+    {
+        return $viewer->leavesServer ? [] : ['answer' => $text];
+    }
+
+    /** @param  array<string, mixed>  $arguments */
+    private function write(Tool $tool, array $arguments, ToolResult $result): string
+    {
+        $shown = count($result->rows);
+
+        return implode("\n", array_filter([
+            $tool->heading($arguments, $result),
+            $result->total > $shown && $shown > 0
+                ? __('assistant.first_rows', ['shown' => $shown, 'total' => $result->total])
+                : null,
+            ...array_map(fn (array $row) => $tool->line($row), $result->rows),
+            $shown === 0 ? __('assistant.nothing') : null,
+            $result->note === null ? null : __("assistant.note.{$result->note}"),
+        ]));
     }
 
     private function isAllowed(Tool $tool): bool

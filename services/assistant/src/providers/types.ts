@@ -4,12 +4,16 @@ export type ToolDefinition = {
   parameters: Record<string, unknown>;
 };
 
-export type TurnContext = {
+/** The same for every user and every question, so the model server keeps it in memory. */
+export type Prompt = {
   provider: string;
-  max_steps: number;
   system: string;
   tools: ToolDefinition[];
-  messages: { role: "user" | "assistant"; content: string }[];
+};
+
+export type TurnContext = Prompt & {
+  max_steps: number;
+  messages: { role: "user" | "assistant"; content: string; calls?: Omit<ToolCall, "id">[] }[];
 };
 
 export type ToolCall = { id: string; name: string; arguments: Record<string, unknown> };

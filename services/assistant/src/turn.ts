@@ -44,7 +44,14 @@ export async function runTurn(token: string, emit: (event: TurnEvent) => void, s
       const results = [];
       for (const call of answer.toolCalls) {
         emit({ type: "tool", name: call.name });
-        results.push({ call, content: await backend.tool(call, signal) });
+        results.push({ call, ...(await backend.tool(call, signal)) });
+      }
+      const answers = results.map((result) => result.answer).filter((written) => written !== undefined);
+      if (answers.length === results.length) {
+        const delta = answers.join("\n\n");
+        text += delta;
+        emit({ type: "text", delta });
+        break;
       }
       session.addToolResults(results);
     }
