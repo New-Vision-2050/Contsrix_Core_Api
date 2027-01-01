@@ -38,6 +38,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'domain.tenant' => \App\Http\Middleware\DomainToTenantMiddleware::class,
             'tenant.compatibility' => TenantCompatibilityMiddleware::class,
             'token.ability' => CheckTokenAbility::class,
+            'employee.permission' => \Modules\CompanyUser\Middleware\EmployeePermissionMiddleware::class,
         ]);
         $middleware->append(\App\Http\Middleware\Localization::class);
         $middleware->append(\App\Http\Middleware\TenancePermision::class);

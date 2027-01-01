@@ -93,7 +93,7 @@ class EmployeeCRUDService
 
     public function update(UpdateEmployeeDTO $updateEmployeeDTO)
     {
-        $userInCompany  = $this->userRepository->getUserById($updateEmployeeDTO->getId());
+        $userInCompany = $this->userRepository->getManageableUser((string) $updateEmployeeDTO->getId(), CompanyUserRole::EMPLOYEE);
 
         $this->userRepository->updateEmployee($userInCompany , $updateEmployeeDTO->toArray());
 
@@ -103,7 +103,7 @@ class EmployeeCRUDService
 
     public function changeStatus(string $userId, int $status): User
     {
-        $user = $this->userRepository->getUserById($userId);
+        $user = $this->userRepository->getManageableUser($userId, CompanyUserRole::EMPLOYEE);
 
         return $this->userRepository->updateStatus($user, (string) CompanyUserRole::EMPLOYEE->value, $status);
     }

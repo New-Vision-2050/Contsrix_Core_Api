@@ -66,23 +66,10 @@ class TenantCompatibilityMiddleware
 
         $user = auth('api')->user();
 
-        // Get tenant ID from X-Tenant header (set by DomainToTenantMiddleware)
-        $tenantId = $request->header('X-Tenant');
-
-        // If no tenant header, allow request to proceed
-        if (!$tenantId) {
-            return $next($request);
-        }
-
-        // Check if user's company_id matches the tenant
-        if ($user->company_id != $tenantId) {
-            // Auto-initialize tenant to user's company_id instead of forbidden
-            $request->headers->set('X-Tenant', $user->company_id);
-
-//            // Also update company_id in request data if it's not a GET request
-//            if ($request->method() !== 'GET' && empty($request->get('company_id'))) {
-//                $request->merge(['company_id' => $user->company_id]);
-//            }
+        // A signed-in user always works inside their own company. Set the header even when the
+        // client sent none: without it, tenancy falls back to a value from the URL.
+        if ($user->company_id && $request->header('X-Tenant') != $user->company_id) {
+            $request->headers->set('X-Tenant', (string) $user->company_id);
         }
 
         return $next($request);
@@ -101,7 +88,8 @@ class TenantCompatibilityMiddleware
         foreach ($this->excludedRoutes as $excludedRoute) {
             // Handle wildcard routes
             if (str_ends_with($excludedRoute, '/*')) {
-                $prefix = rtrim($excludedRoute, '/*');
+                // Keep the slash, so "public/*" does not also match "public-holidays".
+                $prefix = substr($excludedRoute, 0, -1);
                 if (str_starts_with($path, $prefix)) {
                     return true;
                 }
