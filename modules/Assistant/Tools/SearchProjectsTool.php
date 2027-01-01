@@ -83,9 +83,12 @@ class SearchProjectsTool implements Tool
                 ->orWhereHas('employees', fn ($employees) => $employees->where('user_id', (string) $user->id)));
         }
 
-        foreach (Words::patterns($arguments['name'] ?? null) as $word) {
-            $query->where('name', 'like', $word);
+        $named = fn (string $name) => tap(clone $query, fn ($projects) => array_map(fn (string $word) => $projects->where('name', 'like', $word), Words::patterns($name)));
+        // "Who has Palm Tower": the model gives the project for its manager.
+        if (blank($arguments['name'] ?? null) && filled($arguments['manager_name'] ?? null) && ! Words::meanTheUser($arguments['manager_name']) && $named($arguments['manager_name'])->exists()) {
+            $arguments = [...$arguments, 'name' => $arguments['manager_name'], 'manager_name' => null];
         }
+        $query = $named($arguments['name'] ?? '');
         $manager = $arguments['manager_name'] ?? null;
         if (Words::meanTheUser($manager)) {
             $query->where('manager_id', (string) $user->id);
