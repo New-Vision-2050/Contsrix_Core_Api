@@ -278,9 +278,10 @@ class ChangeRecordTool implements WriteTool
             $params[$within->param] = Picker::pick($within->lookup->names($viewer, [], $wanted), $wanted, $within->label(), $needs)
                 ?? throw NotReady::needs($needs);
         }
-        if ($this->pointsAtIt($name, $said, $record->lookup->names($viewer, $params, $name))) {
+        if (blank($name) || $this->pointsAtIt($name, $said, $record->lookup->names($viewer, $params, $name))) {
+            $text = Words::plain(blank($name) ? Str::afterLast($said, "\n") : $said);
             $mentioned = $record->lookup->names($viewer, $params, null)
-                ->filter(fn (string $title) => $title !== '' && str_contains(Words::plain($said), Words::plain($title)));
+                ->filter(fn (string $title) => $title !== '' && str_contains($text, Words::plain($title)));
             $name = $mentioned->count() === 1 ? $mentioned->first() : null;
         }
         $id = Picker::pick($record->lookup->names($viewer, $params, $name), $name, $record->label(), $needs);

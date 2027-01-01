@@ -117,6 +117,9 @@ class ExamineCommand extends Command
         foreach ($chat['messages'] as [$said, $expected, $wanted]) {
             try {
                 $answer = $rehearsal->say($said, $conversation, $this->option('service'));
+                if ($answer['card'] !== null && $answer['calls'] !== []) {
+                    $answer['calls'][array_key_last($answer['calls'])]['shown'] = implode(' ', array_column($answer['card']['lines'] ?? [], 'value'));
+                }
                 $failure = $expected->missedIn($answer['calls'], $answer['card'] !== null);
                 if ($failure === null && $expected->isPressed) {
                     $failure = $rehearsal->confirm($answer['card']['id'] ?? '');

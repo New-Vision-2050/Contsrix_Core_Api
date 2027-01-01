@@ -70,6 +70,9 @@ class RecordForm
             // The API has no rule for what is in its address.
             $isNeeded = $field->isNeeded || in_array($field->param, $this->inUrl($endpoint), true);
             if ($isNeeded && $model === null && $given === null && blank($params[$field->param])) {
+                $params[$field->param] = $this->mentioned($field, $params, $viewer, $said);
+            }
+            if ($isNeeded && $model === null && $given === null && blank($params[$field->param])) {
                 $needs[] = $this->question($field, $params, $viewer);
                 $asked[] = $field->param;
             }
@@ -123,6 +126,25 @@ class RecordForm
             'params' => $savesMain ? [...$main, ...array_intersect_key($params, array_flip($this->inUrl($endpoint)))] : null,
             'own_routes' => $ownRoutes,
         ];
+    }
+
+    /**
+     * "Add a group in the staff forum": the model may leave the forum out.
+     *
+     * @param  array<string, mixed>  $params
+     * @return int|string|null the only choice that the last message names
+     */
+    private function mentioned(Field $field, array $params, Viewer $viewer, string $said): int|string|null
+    {
+        if ($field->kind !== FieldKind::LOOKUP) {
+            return null;
+        }
+        $question = Words::plain(Str::afterLast($said, "\n"));
+        $named = $field->lookup->names($viewer, $params, null)->filter(
+            fn (?string $name) => mb_strlen(Words::plain($name)) > 2 && preg_match('/(^|\s)[وفبل]?'.preg_quote(Words::plain($name), '/').'(\s|$)/u', $question),
+        );
+
+        return $named->count() === 1 ? $named->keys()->first() : null;
     }
 
     /** @return array<string, mixed> param => value, as the screen would load it */

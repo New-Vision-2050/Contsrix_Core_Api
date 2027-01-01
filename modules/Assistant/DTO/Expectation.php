@@ -56,7 +56,7 @@ final readonly class Expectation
     }
 
     /**
-     * @param  list<array{tool: string, arguments: array<string, mixed>, outcome: string}>  $calls
+     * @param  list<array{tool: string, arguments: array<string, mixed>, outcome: string, shown?: string}>  $calls
      * @return string|null what is wrong
      */
     public function missedIn(array $calls, bool $hasCard): ?string
@@ -97,6 +97,10 @@ final readonly class Expectation
             $value = $given[$key] ?? null;
             $text = is_bool($value) ? ($value ? 'true' : 'false') : implode(' ', Arr::flatten([$value]));
             $isRight = $wanted === null ? $text === '' : Arr::first($wanted, fn (string $one) => self::isSame($one, $text)) !== null;
+            // The server found it in the message itself.
+            if (! $isRight && $wanted !== null && $text === '' && $key !== 'outcome') {
+                $isRight = Arr::first($wanted, fn (string $one) => self::isSame($one, $call['shown'] ?? '')) !== null;
+            }
             if (! $isRight) {
                 return "{$key} is «{$text}»".($wanted === null ? '' : ' and not «'.implode('/', $wanted).'»');
             }
