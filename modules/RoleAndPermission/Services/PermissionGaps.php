@@ -44,6 +44,39 @@ class PermissionGaps
         return $gaps;
     }
 
+    /**
+     * People who hold any of the first permissions and none of the second ones.
+     *
+     * @param  array<string, array{list<string>, list<string>}>  $pairs  label => [keys they hold, keys they may miss]
+     * @return array<string, array{people: int, missing: int}>
+     */
+    public function pairs(array $pairs, ?int $activeDays = null): array
+    {
+        $holders = $this->holders($activeDays);
+        $config = (array) config('permissions.permissions', []);
+        $people = function (array $keys) use ($holders, $config): array {
+            $all = [];
+            foreach ($keys as $key) {
+                $name = $config[$key] ?? throw new \InvalidArgumentException("No permission has the key {$key}.");
+                $all += $holders[$name] ?? [];
+            }
+
+            return $all;
+        };
+
+        return array_map(function (array $pair) use ($people) {
+            $held = $people($pair[0]);
+
+            return ['people' => count($held), 'missing' => count(array_diff_key($held, $people($pair[1])))];
+        }, $pairs);
+    }
+
+    /** How many people hold any permission at all. */
+    public function everyone(?int $activeDays = null): int
+    {
+        return count(array_replace([], ...array_values($this->holders($activeDays))));
+    }
+
     /** @return array<string, array<string, true>> permission name => the people who hold it, through a role or directly */
     private function holders(?int $activeDays): array
     {
