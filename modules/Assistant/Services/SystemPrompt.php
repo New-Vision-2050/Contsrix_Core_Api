@@ -59,6 +59,7 @@ class SystemPrompt
         '/\s(?:ال)?مجاز(ون|ين)\s/u' => '«مجاز$1» = على إجازة، من get_leaves',
         '/^\s(?:مين|منو|من هو|من)\s(ماسك|ماسكه|(?:ال)?مس[وؤ]+ل)\s/u' => '«$1» عن مشروع = مديره، من search_projects',
         '/\s(ال)?احياء\s/u' => '«أحياء» المشروع = project_district',
+        '/^\s(?:ال)?(رقم|عنوان|سعر|ايميل|مدير|اسم|تليفون|جوال) (.+) الجديده?\s\S/u' => '«الجديد» هو $1 وليس السجل: edit للسجل الموجود «$2»',
         '/\sمش(?:اريع|روع).*\s(واقف|واقفه|موقف|موقوف|موقوفه|متوقفه)\s/u' => '«$1» للمشروع = stopped',
     ];
 
@@ -216,7 +217,7 @@ class SystemPrompt
 
     private function sounds(string $question, string $like, string $tool): bool
     {
-        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
+        $words = strtr(' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ', Spoken::numbers($question));
 
         return array_intersect(['*', $tool], config('assistant.writes')) !== [] && ! preg_match(self::NOT_FOR_TOOLS, $words) && preg_match($like, $words);
     }
