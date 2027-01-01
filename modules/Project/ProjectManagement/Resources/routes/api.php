@@ -262,10 +262,8 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
 
         // Site status types (dynamic schema for maintenance & emergency)
         Route::prefix('site-status-types')->group(function () {
-            Route::get('/', [ProjectNotificationSiteStatusTypeController::class, 'index'])
-                ->permission(Permission::PROJECT_NOTIFICATION_LIST(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_LIST(), Permission::PROJECT_MANAGEMENT_VIEW());
-            Route::get('/with-keys', [ProjectNotificationSiteStatusTypeController::class, 'indexWithKeys'])
-                ->permission(Permission::PROJECT_NOTIFICATION_LIST(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_LIST(), Permission::PROJECT_MANAGEMENT_VIEW(), Permission::PROJECT_TYPE_LIST());
+            Route::get('/', [ProjectNotificationSiteStatusTypeController::class, 'index']);
+            Route::get('/with-keys', [ProjectNotificationSiteStatusTypeController::class, 'indexWithKeys']);
             Route::post('/', [ProjectNotificationSiteStatusTypeController::class, 'store'])
                 ->permission(Permission::PROJECT_NOTIFICATION_CREATE(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_CREATE());
             Route::get('/{id}', [ProjectNotificationSiteStatusTypeController::class, 'show'])

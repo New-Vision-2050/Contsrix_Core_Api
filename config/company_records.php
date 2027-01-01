@@ -8,6 +8,9 @@
  * are all empty is shared by every company. A new table with one of these columns has to be added here, and a test says so.
  */
 return [
+    // A switch of its own: API_ACCESS_ENFORCED leaves this check on
+    'enforced' => (bool) env('COMPANY_RECORDS_ENFORCED', true),
+
     // Where each column leads. "*" is a record of any table.
     'links' => [
         'company_id' => 'companies',
