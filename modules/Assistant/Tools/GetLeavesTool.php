@@ -29,7 +29,7 @@ class GetLeavesTool implements Tool
 
     public function description(): string
     {
-        return 'يرجع طلبات إجازات الموظفين. من في إجازة في يوم معين: أرسل day مع status=approved.';
+        return 'يرجع طلبات إجازات الموظفين. من في إجازة في يوم معين: أرسل day مع status=approved. لو السؤال لم يذكر يوماً فلا ترسل day.';
     }
 
     public function parameters(): array
