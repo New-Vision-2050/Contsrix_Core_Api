@@ -7,13 +7,16 @@ namespace Modules\Assistant\Providers;
 use BasePackage\Shared\Module\ModuleServiceProvider;
 use Illuminate\Support\Facades\Route;
 use Modules\Assistant\Commands\ReportCommand;
-use Modules\Assistant\Services\ToolRegistry;
+use Modules\Assistant\Services\Toolbox;
+use Modules\Assistant\Tools\AddEmployeeTool;
 use Modules\Assistant\Tools\GetAttendanceTool;
 use Modules\Assistant\Tools\GetLeavesTool;
+use Modules\Assistant\Tools\RequestLeaveTool;
 use Modules\Assistant\Tools\SearchClientRequestsTool;
 use Modules\Assistant\Tools\SearchEmployeesTool;
 use Modules\Assistant\Tools\SearchProjectsTool;
 use Modules\Assistant\Tools\SearchTasksTool;
+use Modules\Assistant\Tools\UpdateEmployeeTool;
 
 class AssistantServiceProvider extends ModuleServiceProvider
 {
@@ -25,6 +28,9 @@ class AssistantServiceProvider extends ModuleServiceProvider
         SearchProjectsTool::class,
         SearchTasksTool::class,
         SearchClientRequestsTool::class,
+        RequestLeaveTool::class,
+        AddEmployeeTool::class,
+        UpdateEmployeeTool::class,
     ];
 
     public static function getModuleName(): string
@@ -42,8 +48,9 @@ class AssistantServiceProvider extends ModuleServiceProvider
     {
         $this->registerConfig();
         $this->registerRoutes();
-        $this->app->bind(ToolRegistry::class, fn ($app) => new ToolRegistry(
+        $this->app->bind(Toolbox::class, fn ($app) => new Toolbox(
             array_map(fn (string $tool) => $app->make($tool), self::TOOLS),
+            config('assistant.writes'),
         ));
     }
 

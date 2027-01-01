@@ -7,6 +7,7 @@ namespace Modules\Assistant\Controllers;
 use BasePackage\Shared\Presenters\Json;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controller;
+use Modules\Assistant\Models\Action;
 use Modules\Assistant\Models\Conversation;
 use Modules\Assistant\Models\Message;
 use Modules\Assistant\Requests\SendMessageRequest;
@@ -45,6 +46,7 @@ class ConversationController extends Controller
     public function show(string $id): JsonResponse
     {
         $conversation = $this->turns->conversationOf(auth()->user(), $id);
+        $actions = Action::query()->where('conversation_id', $conversation->id)->get()->keyBy('turn_id');
 
         return Json::item([
             ...$this->present($conversation),
@@ -53,6 +55,7 @@ class ConversationController extends Controller
                 'role' => $message->role,
                 'text' => $message->content,
                 'created_at' => $message->created_at?->toIso8601String(),
+                'card' => $message->role === 'assistant' ? $actions->get($message->turn_id)?->present() : null,
             ])->all(),
         ]);
     }

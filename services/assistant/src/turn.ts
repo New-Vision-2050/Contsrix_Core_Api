@@ -6,6 +6,7 @@ import type { Session, TurnContext } from "./providers/types.ts";
 export type TurnEvent =
   | { type: "text"; delta: string }
   | { type: "tool"; name: string }
+  | { type: "card"; card: unknown }
   | { type: "done" }
   | { type: "error"; code: "expired" | "failed" };
 
@@ -13,7 +14,7 @@ function sessionFor(context: TurnContext): Session {
   return context.provider === "anthropic" ? anthropicSession(context) : localSession(context);
 }
 
-/** Answers one question: ask the model, run the reads it asks for through the backend, repeat. */
+/** Answers one question: ask the model, run the tools it asks for through the backend, repeat. */
 export async function runTurn(token: string, emit: (event: TurnEvent) => void, signal: AbortSignal): Promise<void> {
   const backend = new Backend(token);
   const context = await backend.context(signal);
@@ -44,7 +45,9 @@ export async function runTurn(token: string, emit: (event: TurnEvent) => void, s
       const results = [];
       for (const call of answer.toolCalls) {
         emit({ type: "tool", name: call.name });
-        results.push({ call, ...(await backend.tool(call, signal)) });
+        const { card, ...output } = await backend.tool(call, signal);
+        if (card) emit({ type: "card", card });
+        results.push({ call, ...output });
       }
       const answers = results.map((result) => result.answer).filter((written) => written !== undefined);
       if (answers.length === results.length) {

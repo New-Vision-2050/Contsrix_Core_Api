@@ -1,0 +1,349 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Assistant;
+
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Modules\Company\CompanyCore\Models\Company;
+use Modules\Company\CompanyCore\Models\Domain;
+use Modules\JobTitle\Models\JobTitle;
+use Modules\RoleAndPermission\Enums\Permission;
+use Modules\User\Models\User;
+use Spatie\Permission\PermissionRegistrar;
+use Symfony\Component\Mailer\SentMessage;
+use Tests\Support\CreatesCompanies;
+use Tests\Support\TalksToAssistant;
+use Tests\TestCase;
+
+/**
+ * The assistant changes nothing by itself: it shows a card, and the user's own login confirms it.
+ */
+class AssistantActionsTest extends TestCase
+{
+    use CreatesCompanies;
+    use DatabaseTransactions;
+    use TalksToAssistant;
+
+    private const SAID = 'ضيف موظف اسمه خالد العمري ايميله khaled@example.test وجواله 0501234567 سعودي محاسب';
+
+    private const EMPLOYEE = [
+        'first_name' => 'خالد', 'last_name' => 'العمري', 'email' => 'khaled@example.test',
+        'phone' => '0501234567', 'nationality' => 'SA', 'job_title' => 'محاسب',
+    ];
+
+    private Company $company;
+
+    private User $actor;
+
+    private User $colleague;
+
+    private User $owner;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (! Schema::hasTable('assistant_actions')) {
+            $this->markTestSkipped('Database tables missing.');
+        }
+
+        config(['mail.default' => 'array']);
+        $this->switchOnAssistant(writes: ['*']);
+        $this->company = $this->createCompany();
+        $this->actor = $this->named($this->createEmployee($this->company), 'مدير الفرع');
+        $this->colleague = $this->named($this->createEmployee($this->company), 'سامي محمد الحربي', $this->branchOf($this->actor));
+        DB::table('management_hierarchies')->where('id', $this->branchOf($this->actor))->update(['name' => 'الرياض']);
+        $this->owner = $this->createEmployee($this->company);
+        DB::table('users')->where('company_id', $this->company->id)->update(['is_owner' => DB::raw("id = '{$this->owner->id}'")]);
+        $this->mainManagement((int) $this->branchOf($this->actor));
+        Domain::query()->create(['domain' => Str::random(8).'.example.test', 'company_id' => $this->company->id]);
+        tenancy()->initialize($this->company);
+        foreach (['general_manager' => 'مدير عام', 'x' => 'محاسب'] as $type => $name) {
+            JobTitle::query()->create(['name' => ['ar' => $name, 'en' => $name], 'type' => $type, 'job_type_id' => (string) Str::uuid()]);
+        }
+        app()->setLocale('ar');
+    }
+
+    public function test_an_employee_is_added_only_after_the_card_is_confirmed(): void
+    {
+        $this->grant($this->actor, Permission::USER_CREATE());
+
+        $card = $this->propose(self::SAID, 'add_employee', self::EMPLOYEE)->json('card');
+        $this->assertSame(['pending', 'إضافة موظف'], [$card['status'], $card['title']]);
+        $this->assertSame(
+            ['خالد العمري', 'khaled@example.test', '+966 501234567', 'المملكة العربية السعودية', 'محاسب', 'الرياض'],
+            array_column($card['lines'], 'value'),
+        );
+        $this->assertStringContainsString('khaled@example.test', $card['warning']);
+        $this->assertDatabaseMissing('users', ['email' => 'khaled@example.test']);
+
+        $this->confirm($card['id'])->assertOk()->assertJsonPath('payload.status', 'done')
+            ->assertJsonPath('payload.message', 'تمت إضافة الموظف وأُرسلت له رسالة الدعوة.');
+        $user = User::query()->where('email', 'khaled@example.test')->sole();
+        $this->assertSame([(string) $this->company->id, 'خالد العمري', '+966501234567'], [(string) $user->company_id, $user->name, $user->phone]);
+        $this->assertSame([$this->branchOf($this->actor), false], [$this->branchOf($user), (bool) $user->is_owner]);
+        $this->assertCount(1, $this->mailTo('khaled@example.test'));
+
+        // A second press changes nothing.
+        $this->confirm($card['id'])->assertOk()->assertJsonPath('payload.status', 'done');
+        $this->assertCount(1, $this->mailTo('khaled@example.test'));
+        $this->assertSame(['confirmed', 'proposed'], $this->outcomes('add_employee'));
+    }
+
+    public function test_it_asks_for_everything_that_is_missing_at_once(): void
+    {
+        $this->grant($this->actor, Permission::USER_CREATE());
+
+        // The phone and email are the model's own invention: the user never wrote them.
+        $answer = $this->propose('ضيف موظف اسمه خالد', 'add_employee', [
+            'first_name' => 'خالد', 'email' => 'khaled@example.test', 'phone' => '0501234567', 'job_title' => 'طيار',
+        ])->assertJsonMissingPath('card')->json('answer');
+
+        foreach (['الاسم الأخير', 'البريد', 'الجوال', 'الجنسية', '«طيار» غير موجود. المتاح: '] as $expected) {
+            $this->assertStringContainsString($expected, $answer);
+        }
+        $this->assertStringNotContainsString('الفرع', $answer);
+
+        $this->assertStringContainsString('مسجل من قبل', $this->propose(
+            str_replace('khaled@example.test', $this->colleague->email, self::SAID), 'add_employee', ['email' => $this->colleague->email] + self::EMPLOYEE,
+        )->json('answer'));
+        // Without an owner, the next user would become one.
+        DB::table('users')->where('id', $this->owner->id)->update(['is_owner' => 0]);
+        $this->assertStringContainsString('ليس لها مالك', $this->propose(self::SAID, 'add_employee', self::EMPLOYEE)->json('answer'));
+        $this->assertDatabaseMissing('assistant_actions', ['user_id' => $this->actor->id]);
+    }
+
+    public function test_the_permission_is_checked_for_the_card_and_again_for_the_change(): void
+    {
+        $this->propose(self::SAID, 'add_employee', self::EMPLOYEE)->assertJsonPath('error', 'not_allowed')
+            ->assertJsonPath('answer', 'حسابك ليس لديه صلاحية إضافة موظف. اطلبها من مدير النظام لو تحتاجها.')
+            ->assertJsonMissingPath('card');
+
+        $this->grant($this->actor, Permission::USER_CREATE());
+        $id = $this->propose(self::SAID, 'add_employee', self::EMPLOYEE)->json('card.id');
+        DB::table('model_has_roles')->where('model_uuid', $this->actor->id)->delete();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->confirm($id)->assertOk()->assertJsonPath('payload.status', 'failed');
+        $this->assertDatabaseMissing('users', ['email' => 'khaled@example.test']);
+        $this->assertSame(['proposed', 'refused', 'refused'], $this->outcomes('add_employee'));
+    }
+
+    public function test_only_the_users_own_login_can_confirm(): void
+    {
+        $this->grant($this->actor, Permission::USER_CREATE());
+        $token = $this->send(self::SAID)->json('payload.stream_token');
+        $id = $this->tool($token, 'add_employee', self::EMPLOYEE)->json('card.id');
+
+        $this->service($token)->postJson("/api/v1/assistant/actions/{$id}/confirm")->assertUnauthorized();
+
+        $this->app['auth']->forgetGuards();
+        $this->grant($this->colleague, Permission::USER_CREATE());
+        $this->flushHeaders()->actingAs($this->colleague->fresh(), 'api')->withHeaders(['X-Tenant' => (string) $this->company->id])
+            ->postJson("/api/v1/assistant/actions/{$id}/confirm")->assertNotFound();
+
+        $this->assertDatabaseHas('assistant_actions', ['id' => $id, 'status' => 'pending']);
+        $this->assertDatabaseMissing('users', ['email' => 'khaled@example.test']);
+    }
+
+    public function test_a_cancelled_replaced_or_old_card_does_nothing(): void
+    {
+        $this->grant($this->actor, Permission::USER_UPDATE());
+        $stop = ['employee_name' => 'سامي', 'status' => 'inactive'];
+
+        $cancelled = $this->propose('وقف سامي', 'update_employee', $stop)->json('card.id');
+        $this->dashboard()->postJson("/api/v1/assistant/actions/{$cancelled}/cancel")->assertJsonPath('payload.status', 'cancelled');
+        $this->confirm($cancelled)->assertJsonPath('payload.status', 'cancelled');
+
+        $token = $this->send('وقف سامي')->json('payload.stream_token');
+        $replaced = $this->tool($token, 'update_employee', $stop)->json('card.id');
+        $this->tool($token, 'update_employee', $stop)->assertJsonPath('error', 'not_allowed')->assertJsonMissingPath('card');
+        $this->finish($token);
+        $conversation = DB::table('assistant_actions')->where('id', $replaced)->value('conversation_id');
+        $token = $this->dashboard()->postJson('/api/v1/assistant/messages', ['text' => 'وقف سامي', 'conversation_id' => $conversation])->json('payload.stream_token');
+        $old = $this->tool($token, 'update_employee', $stop)->json('card.id');
+        $this->confirm($replaced)->assertJsonPath('payload.status', 'cancelled');
+
+        $this->travel(11)->minutes();
+        $this->confirm($old)->assertJsonPath('payload.status', 'expired');
+        $this->assertSame('1', $this->statusOf($this->colleague));
+    }
+
+    public function test_an_employee_is_moved_and_stopped_unless_the_record_changed_meanwhile(): void
+    {
+        $this->grant($this->actor, Permission::USER_UPDATE());
+        $jeddah = $this->branch('جدة');
+        DB::table('users_can_access_management_hierarchies')->insert([
+            'id' => (string) Str::uuid(), 'user_id' => $this->actor->id, 'management_hierarchy_id' => $jeddah,
+        ]);
+
+        $card = $this->propose('انقل سامي لجدة ووقفه', 'update_employee', ['employee_name' => 'سامي', 'branch' => 'جده', 'status' => 'inactive'])->json('card');
+        $this->assertSame(
+            [['الفرع', 'الرياض', 'جدة'], ['الحالة', 'نشط', 'غير نشط']],
+            array_map(fn (array $line) => [$line['label'], $line['before'], $line['value']], array_slice($card['lines'], 1)),
+        );
+        DB::table('company_users_companies')->where('global_company_user_id', $this->colleague->global_company_user_id)->update(['status' => '0']);
+        $this->confirm($card['id'])->assertJsonPath('payload.status', 'failed')
+            ->assertJsonPath('payload.message', 'البيانات تغيرت بعد ظهور الكارت، فلم يُنفذ شيء. اطلبها من جديد.');
+        $this->assertNotSame((string) $jeddah, $this->branchOf($this->colleague));
+
+        $id = $this->propose('انقل سامي لجدة', 'update_employee', ['employee_name' => 'سامي', 'branch' => 'جدة'])->json('card.id');
+        $this->confirm($id)->assertJsonPath('payload.status', 'done');
+        $this->assertSame([(string) $jeddah, '0'], [$this->branchOf($this->colleague), $this->statusOf($this->colleague)]);
+    }
+
+    public function test_employees_out_of_reach_can_not_be_changed(): void
+    {
+        $this->grant($this->actor, Permission::USER_UPDATE());
+        $this->named($this->createEmployee($this->company), 'كريم البعيد');
+        $this->named($this->createEmployee($this->company), 'سامي محمد الزهراني', $this->branchOf($this->actor));
+        $this->branch('جدة');
+        tenancy()->initialize($this->company);
+
+        $cases = [
+            'لم أجد موظفاً باسم «كريم»' => ['employee_name' => 'كريم', 'status' => 'inactive'],
+            'أكثر من موظف' => ['employee_name' => 'سامي محمد', 'status' => 'inactive'],
+            'لا يمكن تعديل حسابك' => ['employee_name' => 'مدير الفرع', 'status' => 'inactive'],
+            '«جدة» غير موجود' => ['employee_name' => 'سامي الحربي', 'branch' => 'جدة'],
+            'فلا يوجد ما يتغير' => ['employee_name' => 'سامي الحربي', 'status' => 'active'],
+        ];
+        foreach ($cases as $expected => $arguments) {
+            config(['assistant.daily_turns_per_user' => 50]);
+            $this->assertStringContainsString($expected, (string) $this->propose('عدل', 'update_employee', $arguments)->assertJsonMissingPath('card')->json('answer'));
+        }
+    }
+
+    public function test_a_user_requests_their_own_leave(): void
+    {
+        $this->travelTo('2027-01-03 12:00:00'); // a Sunday
+        $this->assignPolicy('سنوية', days: 21);
+        $this->assignPolicy('مرضية', days: 5);
+
+        $this->assertStringContainsString(
+            'نوع الإجازة، من: ',
+            $this->propose('عايز إجازة من الثلاثاء', 'request_leave', ['start' => 'tuesday'])->json('answer'),
+        );
+
+        $card = $this->propose('عايز إجازة سنوية 3 أيام من الثلاثاء عشان السفر', 'request_leave', [
+            'leave_type' => 'سنوية', 'start' => 'tuesday', 'days' => 3, 'reason' => 'السفر',
+        ])->json('card');
+        $this->assertSame(
+            ['سنوية', 'الثلاثاء 5 يناير 2027', 'الخميس 7 يناير 2027', '3', '21', 'السفر'],
+            array_column($card['lines'], 'value'),
+        );
+        $this->confirm($card['id'])->assertJsonPath('payload.status', 'done');
+        $this->assertDatabaseHas('leave_requests', [
+            'user_id' => $this->actor->id, 'start_date' => '2027-01-05', 'end_date' => '2027-01-07', 'total_days' => 3, 'reason' => 'السفر',
+        ]);
+
+        $this->assertSame('لديك طلب إجازة آخر في نفس الأيام.', $this->propose('إجازة الأربعاء', 'request_leave', [
+            'leave_type' => 'سنوية', 'start' => 'wednesday', 'reason' => 'راحة',
+        ])->json('answer'));
+        $this->assertSame('الرصيد لا يكفي: طلبت 6 يوم والمتاح 5 يوم.', $this->propose('إجازة مرضية', 'request_leave', [
+            'leave_type' => 'مرضية', 'start' => '2027-02-01', 'end' => '2027-02-06', 'reason' => 'تعب',
+        ])->json('answer'));
+    }
+
+    public function test_changes_are_switched_on_one_by_one_and_never_for_a_model_outside(): void
+    {
+        $this->grant($this->actor, Permission::USER_CREATE());
+        $tools = fn () => array_column($this->withHeaders(['X-Assistant-Secret' => 'test-secret'])->getJson('/api/v1/assistant/prompt')->json('tools'), 'name');
+
+        config(['assistant.writes' => ['request_leave']]);
+        $this->assertSame(['request_leave'], array_values(array_intersect(['request_leave', 'add_employee', 'update_employee'], $tools())));
+        $this->propose(self::SAID, 'add_employee', self::EMPLOYEE)->assertJsonPath('error', 'not_allowed')->assertJsonMissingPath('card');
+
+        config(['assistant.writes' => ['*'], 'assistant.provider' => 'anthropic']);
+        $this->propose(self::SAID, 'add_employee', self::EMPLOYEE)->assertJsonPath('error', 'not_allowed')->assertJsonMissingPath('card');
+        $this->assertDatabaseMissing('assistant_actions', ['user_id' => $this->actor->id]);
+    }
+
+    public function test_the_chat_keeps_the_card_and_the_model_hears_how_it_ended(): void
+    {
+        $this->grant($this->actor, Permission::USER_UPDATE());
+        $turn = $this->send('وقف سامي')->json('payload');
+        $card = $this->tool($turn['stream_token'], 'update_employee', ['employee_name' => 'سامي', 'status' => 'inactive'])->json('card');
+        $this->service($turn['stream_token'])->postJson('/api/v1/assistant/turn/finish', ['status' => 'done', 'text' => 'راجع الكارت']);
+        $this->confirm($card['id'])->assertJsonPath('payload.status', 'done');
+
+        $messages = $this->dashboard()->getJson("/api/v1/assistant/conversations/{$turn['conversation_id']}")->json('payload.messages');
+        $this->assertSame([null, 'done'], [$messages[0]['card'], $messages[1]['card']['status']]);
+
+        $token = $this->dashboard()->postJson('/api/v1/assistant/messages', ['text' => 'تمام؟', 'conversation_id' => $turn['conversation_id']])->json('payload.stream_token');
+        $context = $this->service($token)->getJson('/api/v1/assistant/turn');
+        $this->assertStringContainsString('أكد المستخدم الكارت الأخير وتم تنفيذه', $context->json('messages.2.content'));
+        $this->assertSame('update_employee', $context->json('messages.1.calls.0.name'));
+        $this->assertStringNotContainsString($card['id'], $context->content());
+    }
+
+    /** @param  array<string, mixed>  $arguments */
+    private function propose(string $said, string $tool, array $arguments): TestResponse
+    {
+        $token = $this->send($said)->assertOk()->json('payload.stream_token');
+        $response = $this->tool($token, $tool, $arguments)->assertOk();
+        $this->finish($token);
+
+        return $response;
+    }
+
+    private function confirm(string $id): TestResponse
+    {
+        return $this->dashboard()->postJson("/api/v1/assistant/actions/{$id}/confirm");
+    }
+
+    /** @return list<string> */
+    private function outcomes(string $tool): array
+    {
+        return DB::table('assistant_events')->where('tool', $tool)->where('user_id', $this->actor->id)->orderBy('outcome')->pluck('outcome')->all();
+    }
+
+    /** @return list<SentMessage> */
+    private function mailTo(string $address): array
+    {
+        return Mail::mailer()->getSymfonyTransport()->messages()
+            ->filter(fn (SentMessage $message) => $message->getEnvelope()->getRecipients()[0]->getAddress() === $address)
+            ->all();
+    }
+
+    private function statusOf(User $user): string
+    {
+        return (string) DB::table('company_users_companies')->where('global_company_user_id', $user->global_company_user_id)->value('status');
+    }
+
+    private function branch(string $name): int
+    {
+        $id = DB::table('management_hierarchies')->insertGetId(['name' => $name, 'company_id' => $this->company->id, 'type' => 'branch']);
+        $this->mainManagement($id);
+
+        return $id;
+    }
+
+    private function mainManagement(int $branchId): void
+    {
+        DB::table('management_hierarchies')->insert([
+            'name' => 'إدارة', 'company_id' => $this->company->id, 'type' => 'management', 'parent_id' => $branchId, 'is_main' => 1,
+        ]);
+    }
+
+    private function assignPolicy(string $name, int $days): void
+    {
+        $type = (string) Str::uuid();
+        $policy = (string) Str::uuid();
+        Schema::withoutForeignKeyConstraints(function () use ($name, $days, $type, $policy) {
+            DB::table('leave_types')->insert(['id' => $type, 'name' => $name, 'is_deduct_from_balance' => 1, 'requires_attachment' => 0, 'company_id' => $this->company->id]);
+            DB::table('leave_policies')->insert([
+                'id' => $policy, 'name' => $name, 'leave_type_id' => $type, 'total_days' => $days, 'company_id' => $this->company->id,
+                'day_calculation_type' => 'calendar', 'entitlement_type' => 'upfront', 'allow_exceed_balance' => 0,
+            ]);
+            DB::table('user_leave_policies')->insert([
+                'id' => (string) Str::uuid(), 'user_id' => $this->actor->id, 'leave_policy_id' => $policy, 'company_id' => $this->company->id,
+            ]);
+        });
+    }
+}

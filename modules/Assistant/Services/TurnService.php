@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Assistant\Enums\ToolOutcome;
 use Modules\Assistant\Enums\TurnStatus;
+use Modules\Assistant\Models\Action;
 use Modules\Assistant\Models\Conversation;
 use Modules\Assistant\Models\Event;
 use Modules\Assistant\Models\Message;
@@ -80,7 +81,7 @@ class TurnService
 
         $calls = Event::query()
             ->whereIn('turn_id', $messages->where('role', 'assistant')->pluck('turn_id'))
-            ->whereIn('outcome', [ToolOutcome::ALLOWED, ToolOutcome::REFUSED])
+            ->whereIn('outcome', [ToolOutcome::ALLOWED, ToolOutcome::REFUSED, ToolOutcome::ASKED, ToolOutcome::PROPOSED])
             ->orderBy('created_at')
             ->get(['turn_id', 'tool', 'arguments'])
             ->groupBy('turn_id');
@@ -98,9 +99,11 @@ class TurnService
             ->values()
             ->all();
 
+        $lastCard = Action::query()->whereIn('turn_id', $messages->pluck('turn_id'))->latest()->first();
+
         return [
             ...array_slice($history, 0, -1),
-            ['role' => 'user', 'content' => $this->prompt->frame($this->question($turn))],
+            ['role' => 'user', 'content' => $this->prompt->frame($this->question($turn), $lastCard?->currentStatus())],
         ];
     }
 

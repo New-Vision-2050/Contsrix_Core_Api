@@ -1,0 +1,146 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Assistant\Services;
+
+use Illuminate\Support\Facades\Validator;
+use Modules\Assistant\Contracts\WriteTool;
+use Modules\Assistant\DTO\Viewer;
+use Modules\Assistant\Enums\ActionStatus;
+use Modules\Assistant\Enums\ToolOutcome;
+use Modules\Assistant\Exceptions\NotReady;
+use Modules\Assistant\Models\Action;
+use Modules\Assistant\Models\Message;
+use Modules\Assistant\Models\Turn;
+use Modules\Assistant\Support\Words;
+use Modules\User\Models\User;
+use Throwable;
+
+/**
+ * Changes, from the card to the result. The model can only put a card in front of the user: the
+ * routes that confirm one need the user's own login, and the model never learns the card's id.
+ */
+class ActionService
+{
+    public function __construct(
+        private readonly AssistantAccess $access,
+        private readonly Toolbox $toolbox,
+        private readonly EventLog $log,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $arguments  validated
+     *
+     * @throws NotReady
+     */
+    public function propose(WriteTool $tool, array $arguments, Turn $turn, Viewer $viewer): Action
+    {
+        $proposal = $tool->prepare($arguments, $viewer, $this->said($turn->conversation_id));
+
+        // One open card per chat: a new one replaces the one before.
+        Action::query()->where('conversation_id', $turn->conversation_id)
+            ->where('status', ActionStatus::PENDING)
+            ->update(['status' => ActionStatus::CANCELLED]);
+
+        return Action::query()->create([
+            'company_id' => $turn->company_id,
+            'user_id' => $turn->user_id,
+            'conversation_id' => $turn->conversation_id,
+            'turn_id' => $turn->id,
+            'tool' => $tool->name(),
+            'status' => ActionStatus::PENDING,
+            'arguments' => $arguments,
+            'card' => [
+                'title' => __("assistant.action.{$tool->name()}"),
+                'lines' => $proposal->lines,
+                'warning' => $proposal->warning,
+            ],
+            'fingerprint' => $proposal->fingerprint(),
+            'expires_at' => now()->addSeconds(config('assistant.action_ttl_seconds')),
+        ]);
+    }
+
+    public function confirm(User $user, string $id): Action
+    {
+        $action = $this->actionOf($user, $id);
+
+        // Only one request gets past this line, however often the button was pressed.
+        $started = Action::query()->whereKey($action->id)
+            ->where('status', ActionStatus::PENDING)->where('expires_at', '>', now())
+            ->update(['status' => ActionStatus::RUNNING]);
+        if (! $started) {
+            return $action->refresh();
+        }
+
+        // The result is written in the language of the card.
+        app()->setLocale(Words::languageOf($action->card['title']));
+        $startedAt = microtime(true);
+        [$status, $outcome, $message, $reason] = $this->run($action, $user);
+        $action->update(['status' => $status, 'message' => mb_substr($message, 0, 500)]);
+        $this->log->write($action, $action->tool, $outcome, $action->arguments, $startedAt, $reason);
+
+        return $action;
+    }
+
+    public function cancel(User $user, string $id): Action
+    {
+        $action = $this->actionOf($user, $id);
+        $cancelled = Action::query()->whereKey($action->id)
+            ->where('status', ActionStatus::PENDING)
+            ->update(['status' => ActionStatus::CANCELLED]);
+
+        if ($cancelled) {
+            $this->log->write($action, $action->tool, ToolOutcome::CANCELLED, $action->arguments, microtime(true));
+        }
+
+        return $action->refresh();
+    }
+
+    /**
+     * Everything is checked again: minutes may have passed since the card was written.
+     *
+     * @return array{0: ActionStatus, 1: ToolOutcome, 2: string, 3: string|null}
+     */
+    private function run(Action $action, User $user): array
+    {
+        $refuse = fn (ToolOutcome $outcome, string $message, string $reason) => [ActionStatus::FAILED, $outcome, $message, $reason];
+
+        $tool = $this->toolbox->find($action->tool);
+        if (! $tool instanceof WriteTool || ! $this->access->isOpenFor($user)) {
+            return $refuse(ToolOutcome::REFUSED, __('assistant.action_failed'), 'switched off');
+        }
+        if (! $this->toolbox->allows($tool)) {
+            return $refuse(ToolOutcome::REFUSED, $this->toolbox->refusal($tool), 'missing permission');
+        }
+
+        try {
+            $viewer = $this->access->viewer($user, 'local');
+            $arguments = Validator::make($action->arguments, $tool->rules())->validate();
+            $proposal = $tool->prepare($arguments, $viewer, $this->said($action->conversation_id));
+            if (! hash_equals($action->fingerprint, $proposal->fingerprint())) {
+                return $refuse(ToolOutcome::REFUSED, __('assistant.changed'), 'changed since the card');
+            }
+
+            return [ActionStatus::DONE, ToolOutcome::CONFIRMED, $tool->execute($proposal->payload, $viewer), null];
+        } catch (NotReady $e) {
+            return $refuse(ToolOutcome::REFUSED, $e->getMessage(), 'not possible any more');
+        } catch (Throwable $e) {
+            // Its message can hold a database error, so the user gets a fixed sentence.
+            report($e);
+
+            return $refuse(ToolOutcome::FAILED, __('assistant.action_failed'), $e::class);
+        }
+    }
+
+    private function actionOf(User $user, string $id): Action
+    {
+        return Action::query()->where('user_id', $user->id)->where('company_id', $user->company_id)->findOrFail($id);
+    }
+
+    private function said(string $conversationId): string
+    {
+        return Message::query()->where('conversation_id', $conversationId)->where('role', 'user')
+            ->orderBy('position')->pluck('content')->implode("\n");
+    }
+}

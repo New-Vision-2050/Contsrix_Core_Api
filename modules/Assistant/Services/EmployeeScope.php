@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Services;
 
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Modules\Assistant\DTO\Viewer;
+use Modules\Assistant\Exceptions\NotReady;
 use Modules\Assistant\Support\Words;
+use Modules\Company\ManagementHierarchy\Models\ManagementHierarchy;
 use Modules\CompanyUser\Enum\CompanyUserRole;
+use Modules\RoleAndPermission\Models\Permission as PermissionModel;
+use Modules\SubEntity\Models\SubEntity;
 use Modules\User\Models\User;
 
 /**
@@ -49,6 +55,60 @@ class EmployeeScope
         }
 
         return $query;
+    }
+
+    /**
+     * The dashboard opens an employees screen with the permission of its sidebar section
+     * ("DYNAMIC.{slug}_LIST"), or with the permission of the users screen.
+     *
+     * @param  string  $action  LIST, CREATE or UPDATE
+     * @return list<string>
+     */
+    public function permissions(string $action, string $usersPermission): array
+    {
+        $sections = SubEntity::query()
+            ->whereHas('registrationForm', fn ($form) => $form->where('company_user_role_map', CompanyUserRole::EMPLOYEE->value))
+            ->pluck('slug')
+            ->filter()
+            ->map(fn (string $slug) => "DYNAMIC.{$slug}_{$action}");
+
+        return [$usersPermission, ...PermissionModel::query()->whereIn('key', $sections)->pluck('name')->all()];
+    }
+
+    /**
+     * The branches this user may put an employee in.
+     *
+     * @return Collection<int, string> id => name
+     */
+    public function branches(Viewer $viewer): Collection
+    {
+        return ManagementHierarchy::query()
+            ->where('company_id', $viewer->user->company_id)
+            ->where('type', 'branch')
+            ->when($viewer->branchIds !== null, fn ($query) => $query->whereIn('id', $viewer->branchIds))
+            ->orderBy('name')
+            ->pluck('name', 'id');
+    }
+
+    /** An employee belongs to a management. Saving one in a branch without a main management fails. */
+    public function assertTakesEmployees(int|string $branchId, string $name, Viewer $viewer): void
+    {
+        $hasMainManagement = ManagementHierarchy::query()
+            ->where(['company_id' => $viewer->user->company_id, 'parent_id' => $branchId, 'type' => 'management', 'is_main' => 1])
+            ->exists();
+
+        throw_unless($hasMainManagement, new NotReady(__('assistant.employee.branch_not_ready', ['branch' => $name])));
+    }
+
+    /** @return array<string, Closure> for with(): what statusOf() reads */
+    public function withCompanyRow(): array
+    {
+        return ['companyUserCompanies' => fn ($companies) => $this->asEmployee($companies)];
+    }
+
+    public function statusOf(User $employee): string
+    {
+        return (string) $employee->companyUserCompanies->first()?->getRawOriginal('status') === '1' ? 'active' : 'inactive';
     }
 
     /** One row per company and role: a person can also be a client, or work for another company. */

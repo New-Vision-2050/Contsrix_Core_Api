@@ -7,22 +7,9 @@ namespace Modules\Assistant\Contracts;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
 
-interface Tool
+/** Reads something. */
+interface Tool extends Definition
 {
-    public function name(): string;
-
-    /** Read by the model. */
-    public function description(): string;
-
-    /** @return array<string, mixed> JSON schema, read by the model */
-    public function parameters(): array;
-
-    /** @return array<string, mixed> Laravel rules. The schema only guides the model, these decide. */
-    public function rules(): array;
-
-    /** @return list<string> the user needs one of them, the same ones the screen asks for */
-    public function permissions(): array;
-
     /**
      * Every field that may reach the model. A field that is not here is dropped, so a new column
      * can't leak by accident.
