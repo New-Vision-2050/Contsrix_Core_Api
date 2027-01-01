@@ -71,12 +71,11 @@ class People
         ], detail: Lookups::aboutEmployee(...), permissions: [
             'edit' => fn () => $this->employees->permissions('UPDATE', Permission::USER_UPDATE()),
             'delete' => fn () => $this->employees->permissions('DELETE', Permission::USER_DELETE()),
-            'PATCH company-users/employees/{id}/status' => fn () => $this->employees->permissions('UPDATE', Permission::USER_UPDATE()),
+            'PATCH company-users/employees/{id}/status' => $this->switching(CompanyUserRole::EMPLOYEE),
             $job => [Permission::PROFILE_EMPLOYMENT_INFO_UPDATE()],
         ], buttons: [
-            'status' => [Permission::SUB_ENTITY_UPDATE()],
             ...array_fill_keys(['phone', 'email', 'other_phone'], [Permission::USER_PROFILE_CONTACT_UPDATE()]),
-        ], sharedParams: ['status', 'branch_id'], deleteParams: ['role_id' => CompanyUserRole::EMPLOYEE->value], guard: $this->guardEmployee(...), adder: $this->addEmployee);
+        ], alone: ['status'], sharedParams: ['status', 'branch_id'], deleteParams: ['role_id' => CompanyUserRole::EMPLOYEE->value], guard: $this->guardEmployee(...), adder: $this->addEmployee);
     }
 
     /** @return list<Field> of "PUT contactinfos/{id}", which wants the phone and the email in every request */
@@ -191,8 +190,14 @@ class People
             'edit' => $permission('UPDATE', Permission::USER_UPDATE()),
             'delete' => $permission('DELETE', Permission::USER_DELETE()),
             'list' => $permission('LIST', Permission::USER_LIST()),
-            "PATCH {$path}/{id}/status" => $permission('UPDATE', Permission::USER_UPDATE()),
-        ], buttons: ['status' => [Permission::SUB_ENTITY_UPDATE()]]);
+            "PATCH {$path}/{id}/status" => $this->switching($role),
+        ], alone: ['status']);
+    }
+
+    /** What the switch on the screen asks for, any of them. The route takes USER_UPDATE too, but the screen doesn't. */
+    private function switching(CompanyUserRole $role): Closure
+    {
+        return fn () => $this->employees->permissions('ACTIVATE', Permission::SUB_ENTITY_UPDATE(), $role);
     }
 
     /** People who have this role in the viewer's company, and in the branches that the viewer may see. */
