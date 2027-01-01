@@ -81,9 +81,9 @@ final readonly class Field
         return new self($name, $param ?? $name, FieldKind::DATE, read: $read, default: $default);
     }
 
-    public static function monthDay(string $name, string $param): self
+    public static function monthDay(string $name, string $param, mixed $default = null): self
     {
-        return new self($name, $param, FieldKind::MONTH_DAY);
+        return new self($name, $param, FieldKind::MONTH_DAY, default: $default);
     }
 
     /** @param  array<int|string, string>  $options  a list means that the value is its own label key */

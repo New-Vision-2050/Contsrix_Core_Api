@@ -23,15 +23,20 @@ class SystemPrompt
     private const ASKS_FOR_CHANGE = '/\s[وفب]?(ال)?('
         .'[اتن]?(ضيف|زيد|زود|سجل|حط|غير|عدل|خلي|بدل|نقل|حدث|حذف|مسح|شيل|وقف|سكر|فعل|خفي|رجع|نزل|مد)(ي|لي|ه|ها|و|وه)?'
         .'|[انت]عمل(ي|لي)?|اضف|انشئ|انشر|افتح|سو|الغي|اضافه|انشاء|تسجيل|تعديل|تغيير|تحديث|ايقاف|ازاله|حذف|الغاء|تعيين|بقي|بقت|اتغير|اتنقل|اتنقلت|(طلع|خرج)(ه|ها)?\s.*\sمن'
-        .'|add|create|change|update|edit|rename|make|assign|delete|remove|move|disable|deactivate)\s|\s(جديد|جديده)\s*$/u';
+        .'|add|create|change|update|edit|rename|make|assign|delete|remove|move|disable|deactivate)\s/u';
 
-    /** "The price of the golden watch 90": no verb, but a value at the end. A question ends with none. */
-    private const GIVES_VALUE = '/^(?!.*\s(كام|كم|مين|منو|ايه|ايش|شو|هات|اعرض|وريني|دور|ابحث|هل|اجازه|راتب|مرتب)\s).*\s(ال)?(سعر|سعره|سعرها|خصم|مخزون|كميه|رصيد|نشاط|عنوان|ايميل|بريد|جوال|موبايل|تليفون|هاتف|رمز|سجل|رقم (المبني|الجوال|الموبايل|التليفون|الهاتف|السجل|البوليصه)|تاريخ|مده|نسبه|ضريبه)\s.*(\s\d[\d\s]*|\s[\w\s]+ (com|net|org|sa|test|eg))\s$/u';
+    /** "A new request from Mahmoud": what to make, and no verb. */
+    private const ASKS_FOR_NEW = '/\s(جديد|جديده)\s*$|^\s(?!في |فيه |هل )\S+(\s\S+)?\s(جديد|جديده)\s(من|اسمه|اسمها|باسم)\s/u';
+
+    /** "The price of the golden watch 90": no verb, but a value at the end, or "the manager of ... is called ...". A question has neither. */
+    private const GIVES_VALUE = '/^(?!.*\s(كام|كم|مين|منو|ايه|ايش|شو|هات|اعرض|وريني|دور|ابحث|هل|اجازه|راتب|مرتب)\s).*\s(ال)?(سعر|سعره|سعرها|خصم|مخزون|كميه|رصيد|قيمه|قيمته|قيمتها|نشاط|عنوان|ايميل|بريد|جوال|موبايل|تليفون|هاتف|رمز|سجل|رقم (المبني|الجوال|الموبايل|التليفون|الهاتف|السجل|البوليصه)|تاريخ|مده|نسبه|ضريبه)\s.*(\s(صفر|\d[\d\s]*)(\s(ريال|جنيه|درهم|دينار|يوم|شهر|سنه|ساعه))?|\s[\w\s]+ (com|net|org|sa|test|eg))\s$|^\s(ال)?(مس[وؤ]ول|مدير|مهندس|مقاول|استشاري)\s(?!.*\s(كام|كم|مين|منو|ايه|ايش|شو|هل|ازاي)\s).*\s(في|عند|ب\S+)\s.*\s(اسمه|اسمها|بقي|يبقي)\s[^؟?]+$/u';
 
     private const ASKS_FOR_LEAVE = '/(عايز|عاوز|محتاج|ابغي|ابي|بدي|ودي|اريد|ارغب|اخد|سجلي|اعملي|قدملي|اتقدم|need|want).*\s(ب?طلب )?(ا?جازه|leave|day off)\s|^\sاجازه\s(بكره|يوم|من|الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس)/u';
 
     /** "Can you move Layla?" The model says what it can't do, when it should do it. */
     private const ASKED_AS_QUESTION = '/^\s*(لو سمحت |طب |هو |يا ريت )?(ممكن|ينفع|تعرف|بتعرف|تقدر|بتقدر|اقدر|فيك|فيني|يمديك|can (you|i|we)|could (you|i|we)|would you)\s(?!سوال|سؤال|اسال|اعرف|تقول|تعرفني|اشوف)/u';
+
+    private const ASKS_HOW = '/\s(ازاي|كيف|شلون|how)\s/u';
 
     /** Said in plain words in the rules: there is no tool for these. */
     private const NOT_FOR_TOOLS = '/\s(مين|منو|كام|كم|ازاي)\s.*جازه|(احذف|امسح|وقف|delete)\s(كل|جميع|all)\s|غير (ال)?نشط|راتب|رواتب|مرتب|باسورد|كلمه السر|صلاحي|ادمن|كود الت|كود الد|password|salar|permission/u';
@@ -112,6 +117,9 @@ class SystemPrompt
             ...$this->meanings($meant),
         ]));
 
+        // "امسححح": the model reads the word only without the extra letters.
+        $question = preg_replace('/(\p{Arabic})\1{2,}/u', '$1', $question);
+
         return "(للعلم فقط: {$facts})\n{$question}";
     }
 
@@ -131,9 +139,27 @@ class SystemPrompt
             preg_match(self::ASKS_FOR_PAY, Words::plain($question)) === 1 => 'الرواتب والبدلات ليست متاحة لك، لا معرفتها ولا تغييرها: قل له ذلك باختصار ولا تستدعِ أي أداة',
             $this->asksForLeave($question) => 'لو يطلب إجازة لنفسه استدعِ request_leave بما كتبه ولا تسأله أنت',
             $this->asksForChange($question) && preg_match(self::ASKED_AS_QUESTION, Words::plain($question)) === 1 => 'يقصد نفّذ، وأنت تقدر: استدعِ change_record الآن بما كتبه',
+            $this->sounds($question, self::ASKS_FOR_NEW, 'change_record') && ! $this->sounds($question, self::ASKS_FOR_CHANGE, 'change_record') => 'يريد تسجيل واحد جديد وليس البحث: استدعِ change_record بـ add وبما كتبه',
+            $this->asksForChange($question) && ! $this->sounds($question, self::ASKS_FOR_CHANGE, 'change_record') => 'كتب قيمة جديدة ليحفظها وليس سؤالاً: استدعِ change_record بـ edit وبالقيمة التي كتبها',
             $this->asksForChange($question) => 'لو الرسالة تطلب إضافة أو تعديلاً أو حذفاً استدعِ change_record بما كتبه ولا تسأله أنت',
             default => null,
         };
+    }
+
+    /** What the model hears when it only talks about a change that was asked for. */
+    public function insistence(string $question): ?string
+    {
+        return $this->asksForChange($question) && ! preg_match(self::ASKS_HOW, ' '.Words::plain(Franco::read($question) ?? $question).' ')
+            ? 'نفّذ الآن: استدعِ change_record بما كتبه. هي تضيف وتعدل وتحذف كل الأنواع المكتوبة في type، مثل المنتج ومخزونه والمجلد وموظفي المشروع، والمستخدم هو من يؤكد بعدها. فقط لو طلبه ليس من هذه الأنواع قل باختصار إنه غير متاح من هنا، ولا تقل إنك نفذت شيئاً'
+            : null;
+    }
+
+    /** About permissions too, which no tool changes. */
+    public function isAboutChange(string $question): bool
+    {
+        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
+
+        return preg_match(self::ASKS_FOR_CHANGE, $words) || preg_match(self::NOT_FOR_TOOLS, $words);
     }
 
     /** By the words in it, so it may be wrong: it only helps the model to choose. */
@@ -141,7 +167,7 @@ class SystemPrompt
     {
         $meant = Franco::read($question) ?? $question;
 
-        return ($this->sounds($meant, self::ASKS_FOR_CHANGE, 'change_record') || $this->sounds($meant, self::GIVES_VALUE, 'change_record'))
+        return ($this->sounds($meant, self::ASKS_FOR_CHANGE, 'change_record') || $this->sounds($meant, self::ASKS_FOR_NEW, 'change_record') || $this->sounds($meant, self::GIVES_VALUE, 'change_record'))
             && ! $this->asksForLeave($meant);
     }
 

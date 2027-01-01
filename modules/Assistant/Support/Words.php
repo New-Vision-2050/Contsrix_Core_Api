@@ -54,7 +54,7 @@ final class Words
     /** The language to answer in: the one of the question. */
     public static function languageOf(string $text): string
     {
-        return preg_match('/\p{Arabic}/u', $text) ? 'ar' : 'en';
+        return preg_match('/\p{Arabic}/u', $text) || Franco::read($text) !== null ? 'ar' : 'en';
     }
 
     /**

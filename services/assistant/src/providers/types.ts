@@ -33,6 +33,10 @@ export type Schema = { properties?: Record<string, unknown>; required?: string[]
 
 export type TurnContext = Prompt & {
   max_steps: number;
+  /** Said to the model when the message asks for a change and the model only talks about it. */
+  insist?: string | null;
+  /** What the user reads when the model says that it changed something, and it changed nothing. */
+  nothing_done?: string | null;
   /** Files that came with the last message. */
   files?: UploadedFile[] | null;
   messages: { role: "user" | "assistant"; content: string; calls?: Omit<ToolCall, "id">[] }[];
@@ -54,4 +58,6 @@ export interface Session {
   readonly model: string;
   next(onText: (delta: string) => void, signal: AbortSignal): Promise<Step>;
   addToolResults(results: { call: ToolCall; content: string }[]): void;
+  /** Forgets the last answer and asks the question again, with this after it. */
+  insist(reminder: string): void;
 }

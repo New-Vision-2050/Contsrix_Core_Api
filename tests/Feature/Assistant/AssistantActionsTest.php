@@ -448,6 +448,12 @@ class AssistantActionsTest extends TestCase
         $this->assertStringContainsString('أكد المستخدم الكارت الأخير وتم تنفيذه', $context->json('messages.2.content'));
         $this->assertSame('change_record', $context->json('messages.1.calls.0.name'));
         $this->assertStringNotContainsString($card['id'], $context->content());
+        // "It was done" is true after a confirmed card, unless something else is asked for.
+        $this->assertSame([null, null], [$context->json('insist'), $context->json('nothing_done')]);
+        $this->service($token)->postJson('/api/v1/assistant/turn/finish', ['status' => 'done', 'text' => 'تمام']);
+        $token = $this->dashboard()->postJson('/api/v1/assistant/messages', ['text' => 'غير صلاحيات ليلى خليها أدمن'])->json('payload.stream_token');
+        $context = $this->service($token)->getJson('/api/v1/assistant/turn');
+        $this->assertSame([null, __('assistant.nothing_done', locale: 'ar')], [$context->json('insist'), $context->json('nothing_done')]);
     }
 
     /** @return array<string, mixed> */
