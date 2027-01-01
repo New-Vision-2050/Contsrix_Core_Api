@@ -21,7 +21,9 @@ use Modules\Process\Enums\ProcessStatus;
 use Modules\Process\Enums\ProcessStepStatus;
 use Modules\Process\Models\Process;
 use Modules\Process\Models\ProcessStep;
+use Modules\RoleAndPermission\Enums\Permission;
 use Modules\User\Models\User;
+use Tests\Support\CreatesCompanies;
 use Tests\TestCase;
 
 /**
@@ -41,7 +43,7 @@ use Tests\TestCase;
  */
 final class EmployeeTaskReportEndpointTest extends TestCase
 {
-    use DatabaseTransactions;
+    use CreatesCompanies, DatabaseTransactions;
 
     private Company $company;
     private User $admin;
@@ -78,6 +80,7 @@ final class EmployeeTaskReportEndpointTest extends TestCase
         $this->admin         = User::factory()->create(['company_id' => $this->company->id]);
         $this->employee      = User::factory()->create(['company_id' => $this->company->id]);
         $this->otherEmployee = User::factory()->create(['company_id' => $this->company->id]);
+        $this->grant($this->admin, Permission::EMPLOYEE_TASK_REPORT_VIEW());
     }
 
     // ---------------------------------------------------------------------

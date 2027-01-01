@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Company\CompanyCore\Controllers\CompanyController;
 use Modules\Company\CompanyCore\Controllers\CompanyProfileController;
 use Modules\RoleAndPermission\Enums\Permission;
+use Modules\RoleAndPermission\Middleware\BriefUnless;
 use Stancl\Tenancy\Middleware\InitializeTenancyByRequestData;
 
 Route::get('/company-by-host', [CompanyController::class, 'getCompanyByHost'])->name('companies.company-by-host');
@@ -15,7 +16,9 @@ Route::middleware(['auth:api'])->group(function () {
 });
 
 Route::middleware(['auth:api', InitializeTenancyByRequestData::class])->group(function () {
-    Route::get('/', [CompanyController::class, 'index'])->name('companies.index')->permission(Permission::COMPANY_LIST());
+    Route::get('/', [CompanyController::class, 'index'])->name('companies.index')
+        ->permission(Permission::COMPANY_LIST(), Permission::USER_LIST(), Permission::USER_CREATE())
+        ->middleware(BriefUnless::holds(Permission::COMPANY_LIST()));
     Route::get('/clients', [CompanyController::class, 'getClientCompanies'])->name('companies.clients')->permission(
         Permission::COMPANY_LIST(),
         Permission::PROJECT_MANAGEMENT_LIST(),
@@ -74,16 +77,7 @@ Route::middleware(['auth:api', InitializeTenancyByRequestData::class])->group(fu
         Route::get('company-legal-data', [CompanyProfileController::class, 'getCompanyLegalData'])->permission(Permission::COMPANY_VIEW(), Permission::COMPANY_PROFILE_LEGAL_DATA_VIEW(), Permission::COMPANY_PROFILE_BRANCH_VIEW());
         Route::get('company-address', [CompanyProfileController::class, 'getCompanyAddress'])->permission(Permission::COMPANY_VIEW(), Permission::COMPANY_PROFILE_ADDRESS_VIEW(), Permission::COMPANY_PROFILE_BRANCH_VIEW());
         Route::get('company-official-documents', [CompanyProfileController::class, 'getCompanyOfficialDocuments'])->permission(Permission::COMPANY_VIEW(), Permission::COMPANY_PROFILE_OFFICIAL_DOCUMENT_VIEW(), Permission::COMPANY_PROFILE_BRANCH_VIEW());
-        Route::get('company-branches', [CompanyProfileController::class, 'getCompanyBranches'])->permission(
-            Permission::COMPANY_VIEW(),
-            Permission::COMPANY_PROFILE_BRANCH_LIST(),
-            Permission::COMPANY_PROFILE_BRANCH_VIEW(),
-            Permission::ORGANIZATION_BRANCH_VIEW(),
-            Permission::ORGANIZATION_MANAGEMENT_VIEW(),
-            Permission::ORGANIZATION_DEPARTMENT_VIEW(),
-            Permission::ORGANIZATION_USERS_VIEW(),
-            Permission::HUMAN_RESOURCES_PROCEDURES_VIEW(),
-        );
+        Route::get('company-branches', [CompanyProfileController::class, 'getCompanyBranches']);
 
     });
 });

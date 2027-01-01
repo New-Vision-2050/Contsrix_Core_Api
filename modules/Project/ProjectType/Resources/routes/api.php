@@ -57,7 +57,7 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
     Route::get('/schemas', [SchemaController::class, 'index']);
 
     Route::get('/{id}', [ProjectTypeController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::get('/{id}/children', [ProjectTypeController::class, 'getDirectChildren'])
         ->permission(
             Permission::PROJECT_TYPE_VIEW(),
@@ -78,6 +78,8 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
     Route::get('/{id}/schemas', [ProjectTypeController::class, 'getSchemas'])
         ->permission(
             Permission::PROJECT_TYPE_VIEW(),
+            Permission::PROJECT_TYPE_CREATE(),
+            Permission::PROJECT_TYPE_UPDATE(),
             Permission::PROJECT_MANAGEMENT_LIST(),
             Permission::PROJECT_MANAGEMENT_VIEW(),
             Permission::PROJECT_MANAGEMENT_CREATE(),
@@ -86,6 +88,8 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
     Route::get('/{id}/second-level-schemas', [ProjectTypeController::class, 'getSecondLevelProjectTypeSchemas'])
         ->permission(
             Permission::PROJECT_TYPE_VIEW(),
+            Permission::PROJECT_TYPE_CREATE(),
+            Permission::PROJECT_TYPE_UPDATE(),
             Permission::PROJECT_MANAGEMENT_LIST(),
             Permission::PROJECT_MANAGEMENT_VIEW(),
             Permission::PROJECT_MANAGEMENT_CREATE(),
@@ -98,101 +102,101 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
 
     // Project Data Settings routes
     Route::get('/{projectTypeId}/data-settings', [ProjectDataSettingController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::put('/{projectTypeId}/data-settings', [ProjectDataSettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 
     // Attachment Contract Settings routes
     Route::get('/{projectTypeId}/attachment-contract-settings', [AttachmentContractSettingController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::put('/{projectTypeId}/attachment-contract-settings', [AttachmentContractSettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 
     // Attachment Terms Contract Settings routes
     Route::get('/{projectTypeId}/attachment-terms-contract-settings', [AttachmentTermsContractSettingController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::put('/{projectTypeId}/attachment-terms-contract-settings', [AttachmentTermsContractSettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 
     // Contractor Contract Settings routes
     Route::get('/{projectTypeId}/contractor-contract-settings', [ContractorContractSettingController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::put('/{projectTypeId}/contractor-contract-settings', [ContractorContractSettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 
     // Employee Contract Settings routes
     Route::get('/{projectTypeId}/employee-contract-settings', [EmployeeContractSettingController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::put('/{projectTypeId}/employee-contract-settings', [EmployeeContractSettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 
     // Department Contract Settings routes
     Route::get('/{projectTypeId}/department-contract-settings', [DepartmentContractSettingController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::put('/{projectTypeId}/department-contract-settings', [DepartmentContractSettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 
     // Attachment Cycle Settings routes
     Route::get('/{projectTypeId}/attachment-cycle-settings', [AttachmentCycleSettingController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::put('/{projectTypeId}/attachment-cycle-settings', [AttachmentCycleSettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 
     // Archive Library Settings routes
     Route::get('/{projectTypeId}/archive-library-settings', [ArchiveLibrarySettingController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::put('/{projectTypeId}/archive-library-settings', [ArchiveLibrarySettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 
     // Roles and Permissions Settings routes
     Route::get('/{projectTypeId}/roles-and-permissions-settings', [RolesAndPermissionsSettingController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::put('/{projectTypeId}/roles-and-permissions-settings', [RolesAndPermissionsSettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 
     // Project Sharing Settings routes
     Route::get('/{projectTypeId}/project-sharing-settings', [ProjectSharingSettingController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::put('/{projectTypeId}/project-sharing-settings', [ProjectSharingSettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 
     // Maintenance and Emergency Settings routes
     Route::get('/{projectTypeId}/maintenance-emergency-settings', [MaintenanceEmergencySettingController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::put('/{projectTypeId}/maintenance-emergency-settings', [MaintenanceEmergencySettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 
     // Contractor Settings routes
     Route::get('/{projectTypeId}/contractor-settings', [ContractorSettingController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::put('/{projectTypeId}/contractor-settings', [ContractorSettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 
     // Feature visibility settings
     Route::get('/{projectTypeId}/construction-settings', [ConstructionSettingController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::put('/{projectTypeId}/construction-settings', [ConstructionSettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 
     Route::get('/{projectTypeId}/safety-task-settings', [SafetyTaskSettingController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::put('/{projectTypeId}/safety-task-settings', [SafetyTaskSettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 
     Route::get('/{projectTypeId}/project-management-settings', [ProjectManagementSettingController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::put('/{projectTypeId}/project-management-settings', [ProjectManagementSettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 
     // Explicit alias for the existing general order-permit setting.
     Route::get('/{projectTypeId}/project-order-permit-settings', [ProjectOrderPermitSettingController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::put('/{projectTypeId}/project-order-permit-settings', [ProjectOrderPermitSettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 
     // Order Permit Settings routes
     Route::get('/{projectTypeId}/order-permit-settings', [OrderPermitSettingController::class, 'show'])
-        ->permission(Permission::PROJECT_TYPE_VIEW());
+        ->permission(Permission::PROJECT_TYPE_VIEW(), Permission::PROJECT_TYPE_UPDATE());
     Route::put('/{projectTypeId}/order-permit-settings', [OrderPermitSettingController::class, 'update'])
         ->permission(Permission::PROJECT_TYPE_UPDATE());
 

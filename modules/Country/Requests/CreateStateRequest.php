@@ -8,7 +8,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Ramsey\Uuid\Uuid;
 use Modules\Country\DTO\CreateCountryDTO;
 
-class CreateCountryRequest extends FormRequest
+class CreateStateRequest extends FormRequest
 {
     public function rules(): array
     {

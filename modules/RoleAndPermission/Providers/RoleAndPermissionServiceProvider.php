@@ -8,6 +8,7 @@ use Illuminate\Routing\Route as IlluminateRoute;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use BasePackage\Shared\Module\ModuleServiceProvider;
+use Modules\RoleAndPermission\Access\ApiAccessRules;
 use Modules\RoleAndPermission\Commands\SyncCompanyPermissionsCommand;
 use Modules\RoleAndPermission\Commands\SyncCompanyRolesCommand;
 use Modules\RoleAndPermission\Commands\ManageModulePermissionsCommand;
@@ -15,6 +16,7 @@ use Modules\RoleAndPermission\Commands\PermissionsAuditCommand;
 use Modules\RoleAndPermission\Commands\PermissionsGapsCommand;
 use Modules\RoleAndPermission\Commands\PermissionsRestoreCommand;
 use Modules\RoleAndPermission\Commands\UpdatePermissionNamesCommand;
+use Modules\RoleAndPermission\Middleware\EnforceApiAccess;
 use Modules\RoleAndPermission\Services\PermissionConfigService;
 
 class RoleAndPermissionServiceProvider extends ModuleServiceProvider
@@ -47,6 +49,25 @@ class RoleAndPermissionServiceProvider extends ModuleServiceProvider
 //        });
 
         static::registerRouteMacros();
+        $this->app->booted(fn () => $this->closeApiRoutes());
+    }
+
+    /**
+     * Every API route ends with the access check, whatever its own file says: no permission and no rule, no answer.
+     * It is added to the routes, and not to the `api` group, because it has to run after the company is known. Cached
+     * routes already have it.
+     */
+    private function closeApiRoutes(): void
+    {
+        if ($this->app->routesAreCached()) {
+            return;
+        }
+
+        foreach ($this->app['router']->getRoutes()->getRoutes() as $route) {
+            if (str_starts_with($route->uri(), ApiAccessRules::PREFIX)) {
+                $route->middleware(EnforceApiAccess::class);
+            }
+        }
     }
 
     /**
@@ -73,6 +94,7 @@ class RoleAndPermissionServiceProvider extends ModuleServiceProvider
     public function register(): void
     {
         $this->registerConfig(); // Moved here to load before routes
+        $this->app->singleton(ApiAccessRules::class);
         $this->registerRoutes();
     }
 

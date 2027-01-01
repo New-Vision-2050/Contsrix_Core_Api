@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\UserInfo\EmploymentContract\Controllers;
 
+use Modules\RoleAndPermission\Middleware\BriefUnless;
 use BasePackage\Shared\Presenters\Json;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
@@ -44,6 +45,9 @@ class EmploymentContractController extends Controller
                 'message' => null,
                 'payload' => null,
             ]);
+        }
+        if (BriefUnless::isBrief($request)) {
+            return Json::item(['working_hours' => $item->working_hours]);
         }
         $presenter = new EmploymentContractPresenter($item);
 

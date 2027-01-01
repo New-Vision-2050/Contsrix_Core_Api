@@ -3,9 +3,11 @@
 namespace App\Http\Middleware;
 
 use Closure;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Spatie\Permission\Exceptions\UnauthorizedException;
 use Spatie\Permission\PermissionRegistrar;
 use Spatie\Permission\Middleware\PermissionMiddleware as SpatiePermissionMiddleware;
+use Modules\RoleAndPermission\Access\SeesWhatItChanges;
 use Modules\RoleAndPermission\Models\Permission;
 use Modules\Subscription\Package\Models\CompanyPermissionLimit;
 use Modules\RoleAndPermission\Repositories\PermissionRepository;
@@ -52,10 +54,7 @@ class PermissionMiddleware extends SpatiePermissionMiddleware
             throw UnauthorizedException::notLoggedIn();
         }
 
-        if (auth()->check() && auth()->user()->email == 'admin@constrix-nv.com') {
-            $isSuperAdmin = 1;
-        }
-        if (auth()->check() && auth()->user()->hasRole('super-admin') && tenant("is_central_company")) {
+        if (self::isSuperAdmin(auth()->user())) {
             $isSuperAdmin = 1;
         }
 
@@ -66,13 +65,11 @@ class PermissionMiddleware extends SpatiePermissionMiddleware
         // Check if user has any of the permissions (OR logic)
 
         if (!$isSuperAdmin) {
-            $activePermissions = [];
-            foreach ($permissions as $perm) {
-                $permissionModel = $this->findPermission($perm);
-                if ($permissionModel && $permissionModel->status) {
-                    $activePermissions[] = $perm;
-                }
-            }
+            $wanted = array_flip(SeesWhatItChanges::names($permissions));
+            $activePermissions = app(PermissionRegistrar::class)->getPermissions()
+                ->filter(fn (Permission $one) => $one->status && isset($wanted[$one->name]))
+                ->pluck('name')
+                ->all();
 
 // Check if user has any of the ACTIVE permissions (OR logic)
             if (empty($activePermissions) || !$user->canAny($activePermissions)) {
@@ -154,6 +151,13 @@ class PermissionMiddleware extends SpatiePermissionMiddleware
         }
 
         return $next($request);
+    }
+
+    /** Needs no permission: the system's own account, and a super admin inside the central company. */
+    public static function isSuperAdmin(Authenticatable $user): bool
+    {
+        return $user->email == 'admin@constrix-nv.com'
+            || ($user->hasRole('super-admin') && tenant('is_central_company'));
     }
 
     /**
