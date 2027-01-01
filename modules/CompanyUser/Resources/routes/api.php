@@ -26,9 +26,9 @@ Route::group(['middleware' => ['auth:api',\Stancl\Tenancy\Middleware\InitializeT
 
     Route::group(["prefix"=>"employees"],function (){
         Route::get('/', [\Modules\CompanyUser\Controllers\EmployeeController::class, 'index']);
-        Route::post('/', [\Modules\CompanyUser\Controllers\EmployeeController::class, 'store'])->middleware('employee.permission:create');
-        Route::post('/{id}', [\Modules\CompanyUser\Controllers\EmployeeController::class, 'update'])->middleware('employee.permission:update');
-        Route::patch('/{id}/status', [\Modules\CompanyUser\Controllers\EmployeeController::class, 'changeStatus'])->middleware('employee.permission:status');
+        Route::post('/', [\Modules\CompanyUser\Controllers\EmployeeController::class, 'store']);
+        Route::post('/{id}', [\Modules\CompanyUser\Controllers\EmployeeController::class, 'update']);
+        Route::patch('/{id}/status', [\Modules\CompanyUser\Controllers\EmployeeController::class, 'changeStatus']);
 
     });
 

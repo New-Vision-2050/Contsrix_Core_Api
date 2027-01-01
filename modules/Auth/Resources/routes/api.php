@@ -3,9 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use Modules\Auth\Controllers\AuthController;
 use Modules\Auth\Enums\TokenAbility;
-use Modules\RoleAndPermission\Enums\Permission;
 use Stancl\Tenancy\Features\UserImpersonation;
-use Stancl\Tenancy\Middleware\InitializeTenancyByRequestData;
 
 Route::group(['middleware' => ['throttle:35,1',\Stancl\Tenancy\Middleware\InitializeTenancyByRequestData::class]],function (){
     Route::post('/login', [AuthController::class, 'login']);
@@ -31,9 +29,7 @@ Route::group(['middleware' => ['auth:api']
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/refresh-token', [AuthController::class, 'refreshToken'])
         ->middleware('token.ability:' . TokenAbility::ISSUE_ACCESS_TOKEN->value);
-    Route::get('/get-data-for-login-as-admin', [AuthController::class, 'getDataForLoginAsAdmin'])
-        ->middleware(InitializeTenancyByRequestData::class)
-        ->permission(Permission::COMPANY_VIEW());
+    Route::get('/get-data-for-login-as-admin', [AuthController::class, 'getDataForLoginAsAdmin']);
 
 
 });

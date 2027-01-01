@@ -39,9 +39,6 @@ return [
     |
     */
 
-    // Password of the admin account made by the seeders. Empty = a random one, set it with "forgot password".
-    'seed_admin_password' => env('SEED_ADMIN_PASSWORD'),
-
     'debug' => (bool)env('APP_DEBUG', false),
 
     /*

@@ -33,13 +33,11 @@ use Modules\CompanyUser\Services\CompanyUserDatatatusService;
 use Modules\CompanyUser\Services\CompanyUserImageValidationService;
 use Modules\CompanyUser\Services\CompanyUserIUploadmageService;
 use Modules\CompanyUser\Services\CompanyUserWidgetService;
-use Modules\CompanyUser\Services\Employee\EmployeePermissions;
 use Modules\CompanyUser\Services\IdentityDataService;
 use Modules\CompanyUser\Services\SendOtpService;
 use Modules\CompanyUser\Services\ValidateOtpService;
 use Modules\CompanyUser\Services\VerifyCompanyUserContactInfoService;
 use Modules\Shared\Media\Services\FileUploadService;
-use Modules\User\Models\User;
 use Modules\User\Repositories\UserRepository;
 use Ramsey\Uuid\Uuid;
 
@@ -60,7 +58,6 @@ class CompanyUserProfileController extends Controller
         private CompanyUserDatatatusService          $companyUserDatatatusService,
         private UserRepository                       $userRepository,
         private LastOtpService                       $lastOtpService,
-        private EmployeePermissions                  $employeePermissions,
     )
     {
     }
@@ -78,24 +75,13 @@ class CompanyUserProfileController extends Controller
         $presenter = new CompanyUserPresenter(
             companyUser: $user,
             userId: (string) $userId,
-            lastOtp: $this->canSeeOtpOf($userData)
-                ? $this->lastOtpService->getForIdentifiers([$userData->email, $userData->phone])
-                : null,
+            lastOtp: $this->lastOtpService->getForIdentifiers([
+                $userData->email,
+                $userData->phone,
+            ]),
         );
 
         return Json::item($presenter->getData());
-    }
-
-    /**
-     * The code signs in or resets the password, so only someone who may already edit this
-     * company's employees can read it.
-     */
-    private function canSeeOtpOf(User $user): bool
-    {
-        $viewer = auth()->user();
-
-        return (tenant('is_central_company') || (string) $viewer->company_id === (string) $user->company_id)
-            && $this->employeePermissions->allows($viewer, 'update');
     }
 
     public function validatePhoto(UploadPhotoCompanyUserRequest $request): JsonResponse

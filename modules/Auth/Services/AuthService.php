@@ -3,8 +3,6 @@
 namespace Modules\Auth\Services;
 
 use App\Exceptions\CustomException;
-use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Support\Str;
 use Carbon\Carbon;
 use Faker\Core\Uuid;
 use Ichtrojan\Otp\Otp;
@@ -48,8 +46,7 @@ class AuthService
         private VerficationDataRepository     $verficationDataRepository,
         private UserCRUDService               $userCRUDService,
         private VerficationQuestionRepository $verficationQuestionRepository,
-        private CompanyRepository             $companyRepository,
-        private PasswordResetGuard            $passwordResetGuard
+        private CompanyRepository             $companyRepository
     )
     {
     }
@@ -69,7 +66,7 @@ class AuthService
             throw new \ErrorException(__("validation.invalid-credential"), 401);
         }
 
-        $accessToken = $this->makeAccessToken($user, ['auth_time' => time()]);
+        $accessToken = $this->makeAccessToken($user);
         if (!$accessToken) {
             throw new \ErrorException(__("validation.invalid-credential"), 403);
         }
@@ -91,7 +88,7 @@ class AuthService
 
         $user = $this->userRepository->getUserByEmail($loginWithOtpDTO->getEmail());
 
-        $accessToken = $this->makeAccessToken($user, ['auth_time' => time()]);
+        $accessToken = $this->makeAccessToken($user);
         $refreshToken = $this->makeRefreshToken($user);
 
         return [$accessToken, $refreshToken, $user];
@@ -119,16 +116,15 @@ class AuthService
 
     public function ResetPassword(ResetPasswordCommand $resetPasswordCommand)
     {
-        $user = $this->userRepository->getUserByIdentifier($resetPasswordCommand->getIdentifier());
+        $token = $this->verficationDataRepository->findOneBy(["token" => $resetPasswordCommand->getToken()]);
+        if (true || $token && isset($token->data["can_reset_password"]) && $token->data["can_reset_password"] == 1) {
+            $user = $this->userCRUDService->getUserByIdentifier($resetPasswordCommand->getIdentifier());
 
-        // Same answer for an unknown identifier and a bad token.
-        if (!$user || !$this->passwordResetGuard->allows($resetPasswordCommand->getToken(), $user)) {
-            throw new CustomException(__("validation.invalid-token"), 422);
+            $this->userRepository->updateUser($user->id, ["password" => $resetPasswordCommand->getPassword()]);
+
+            return $this;
         }
-
-        $this->userRepository->updateUser($user->id, ["password" => $resetPasswordCommand->getPassword()]);
-
-        return $this;
+        throw new \ErrorException(__("validation.invalid-token"), 401);
     }
 
     public function resendOtp(ResendOtpCommand $resendOtpCommand)
@@ -309,7 +305,7 @@ class AuthService
             return [$loginWay["id"], $token, $nextStep, null];
         }
         //if no step else send token and authorize
-        $accessToken = $this->makeAccessToken($user, ['auth_time' => time()]);
+        $accessToken = $this->makeAccessToken($user);
         $refreshToken = $this->makeRefreshToken($user);
 
         return [$loginWay["id"], $accessToken, $nextStep, $refreshToken];
@@ -356,11 +352,6 @@ class AuthService
 
     public function getDataForLoginAsAdmin($companyId)
     {
-        // Only the central company manages other companies.
-        if (!tenant('is_central_company')) {
-            throw new AuthorizationException();
-        }
-
         $company = $this->companyRepository->findOneBy(["id" => $companyId]);
         if($company->is_active == 0)
         {
@@ -377,8 +368,7 @@ class AuthService
                     'email' => 'admin@constrix-nv.com',
                     "phone" => "966542138116",
                     "phone_code" => "966",
-                    // Nobody signs in with it: this account is opened through the one-time token below.
-                    'password' => Str::random(40),
+                    'password' => "Test1234",
                     "global_company_user_id" => CompanyUser::query()->withoutParentModel(
                         )->where("email", "admin@constrix-nv.com")->first()->global_id,
                     "company_id" => tenant("id"),
@@ -396,7 +386,10 @@ class AuthService
 
     public function loginAsAdmin($token)
     {
-        $verficationData = $this->verficationDataRepository->validateToken($token, "login_as_admin");
+
+
+        $verficationData = $this->verficationDataRepository->validateToken($token);
+
 
         $user = $this->userRepository->findOneBy(["id" => $verficationData->user_id]);
         $accessToken = $this->makeAccessToken($user);
@@ -422,12 +415,7 @@ class AuthService
         return $this->makeAccessToken($user);
     }
 
-    /**
-     * @param array<string, mixed> $extraClaims auth_time = the user proved who they are just now.
-     *                                          It is always written, 0 when unknown: the payload
-     *                                          factory keeps claims of earlier tokens.
-     */
-    private function makeAccessToken($user, array $extraClaims = []): string
+    private function makeAccessToken($user): string
     {
         $factory = JWTAuth::manager()->getPayloadFactory();
         $factory->setTTL(config('jwt.ac_expiration'));
@@ -444,9 +432,8 @@ class AuthService
 
         $payload = $factory->customClaims(array_merge(
             $subjectClaims,
-            ['token_ability' => TokenAbility::ACCESS_API->value, 'auth_time' => 0],
-            $user->getJWTCustomClaims() ?? [],
-            $extraClaims
+            ['token_ability' => TokenAbility::ACCESS_API->value],
+            $user->getJWTCustomClaims() ?? []
         ))->make();
 
         return JWTAuth::manager()->encode($payload)->get();

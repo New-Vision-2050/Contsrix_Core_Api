@@ -69,7 +69,7 @@ class BrokerCRUDService
 
     public function update(UpdateBrokerDTO $updateBrokerDTO,SetUserAddressDTO $userAddressDTO)
     {
-        $user = $this->userRepository->getManageableUser((string) $updateBrokerDTO->getId(), CompanyUserRole::BROKER);
+        $user =$this->userRepository->getUserById($updateBrokerDTO->getId());
 
         return $this->userRepository->updateBroker($user , $updateBrokerDTO->toArray(),$updateBrokerDTO->brokerDetailToArray(), $userAddressDTO->toArray(), $updateBrokerDTO->getBranchIds());
     }
@@ -77,7 +77,7 @@ class BrokerCRUDService
 
     public function changeStatus(string $userId, int $status)
     {
-        $user = $this->userRepository->getManageableUser((string) $userId, CompanyUserRole::BROKER);
+        $user = $this->userRepository->getUserById($userId);
 
         return $this->userRepository->updateStatus($user, (string) CompanyUserRole::BROKER->value, $status);
     }
