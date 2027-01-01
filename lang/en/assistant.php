@@ -15,6 +15,7 @@ return [
         'choose' => ':label, one of: :choices',
         'unknown' => ':label: ":wanted" was not found. Available: :choices',
         'several' => ':label: more than one matches ":wanted". Write the full name: :choices',
+        'same_name' => ':label: more than one has the same name ":wanted". Rename one of them, or do this from its screen.',
     ],
     'action' => [
         'request_leave' => 'Request leave',

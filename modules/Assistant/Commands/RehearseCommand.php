@@ -96,7 +96,10 @@ class RehearseCommand extends Command
         ], $catalog, $rehearsal);
 
         $only = $this->option('only');
-        $failures = ($only === 'chats' ? 0 : $this->records($catalog, $rehearsal)) + ($only === 'records' ? 0 : $this->chats($rehearsal));
+        $failures = ($only === 'chats' ? 0 : $this->records($catalog, $rehearsal)) + ($only === 'records' ? 0 : $rehearsal->leavingNothing(
+            array_map($catalog->find(...), ['project_contractor', 'brand', 'client']),
+            fn () => $this->chats($rehearsal),
+        ));
         // They would count as today's questions of the account.
         Turn::query()->withoutTenancy()->where('user_id', $owner->id)->update(['created_at' => now()->subDays(2)]);
         $failures === 0 && $only === null && Cache::forever('assistant:rehearsed', $this->version());

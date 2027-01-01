@@ -38,6 +38,7 @@ final class Picker
         $needs[] = __('assistant.need.'.match (true) {
             $words === [] => 'choose',
             $matches->isEmpty() => 'unknown',
+            $matches->unique()->count() === 1 => 'same_name',
             default => 'several',
         }, [
             'label' => $label,

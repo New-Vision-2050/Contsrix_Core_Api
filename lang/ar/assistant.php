@@ -15,6 +15,7 @@ return [
         'choose' => ':label، من: :choices',
         'unknown' => ':label: «:wanted» غير موجود. المتاح: :choices',
         'several' => ':label: أكثر من واحد بهذا الاسم «:wanted». اكتب الاسم كاملاً: :choices',
+        'same_name' => ':label: فيه أكثر من واحد بالاسم نفسه «:wanted». غيّر اسم واحد منهم أو نفذها من شاشته.',
     ],
     'action' => [
         'request_leave' => 'تقديم طلب إجازة',

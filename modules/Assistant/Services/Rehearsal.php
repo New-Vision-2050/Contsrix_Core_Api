@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Services;
 
+use Closure;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\Eloquent\Model;
@@ -153,6 +154,25 @@ class Rehearsal
         $this->kept = [];
 
         return array_merge(...$failures);
+    }
+
+    /**
+     * Removes what the chats added and did not delete, so the next run does not find two with one name.
+     *
+     * @param  list<Record>  $records
+     */
+    public function leavingNothing(array $records, Closure $do): mixed
+    {
+        $before = array_map($this->ids(...), $records);
+        try {
+            return $do();
+        } finally {
+            foreach ($records as $at => $record) {
+                foreach (array_diff($this->ids($record), $before[$at]) as $id) {
+                    rescue(fn () => $this->find($record, $id)->delete(), report: false);
+                }
+            }
+        }
     }
 
     /** What its screen never deletes, and what a rehearsal that broke off has left. */
