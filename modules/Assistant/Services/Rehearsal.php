@@ -46,6 +46,8 @@ class Rehearsal
         'project_sub_type: edit parent: also changed column.path',
         'project: delete: لا يمكن حذف المشروع لأنه يحتوي على',
         'term: edit parent: also changed column.path',
+        'document_requirement: edit repetition: also changed column.repetition_interval_type',
+        'maintenance_notification: edit contractor: also changed column.contractor_name',
     ];
 
     private Viewer $viewer;
@@ -86,6 +88,20 @@ class Rehearsal
             $above = null;
             foreach (['', ' سكنية', ' سكنية كبيرة'] as $level) {
                 $above = ProjectType::query()->create(['name' => $name.$level, 'parent_id' => $above?->id, 'company_id' => $this->company(), 'is_active' => 1]);
+            }
+        }
+    }
+
+    /** As in the settings of a project type: a project shows no tabs before that. */
+    public function openTabs(): void
+    {
+        $types = ProjectType::query()->where('company_id', $this->company())->whereHas('parent', fn ($parent) => $parent->whereNotNull('parent_id'))->get();
+        foreach ($types as $type) {
+            foreach (['employeeContractSetting', 'attachmentCycleSetting', 'archiveLibrarySetting'] as $tab) {
+                $type->{$tab}()->updateOrCreate([], ['is_all_data_visible' => 1]);
+            }
+            foreach (['contractorSetting', 'constructionSetting', 'safetyTaskSetting', 'maintenanceEmergencySetting', 'projectManagementSetting', 'projectOrderPermitSetting'] as $tab) {
+                $type->{$tab}()->updateOrCreate([], ['is_shown' => 1]);
             }
         }
     }
@@ -200,7 +216,7 @@ class Rehearsal
                 $failures[] = "add: {$field->name} was not saved";
             }
         }
-        foreach ($record->offered('edit') as $field) {
+        foreach (isset($record->routes['edit']) ? $record->offered('edit') : [] as $field) {
             $failure = $this->edit($record, $field, $ids[1]);
             $failure === null || $failures[] = "edit {$field->name}: {$failure}";
         }
@@ -390,6 +406,7 @@ class Rehearsal
             // Not every type of a real company has the levels that a project needs.
             $field->name === 'project_type' && $names->contains('مباني') => $number === 3 ? 'طرق' : 'مباني',
             str_ends_with($field->name, 'url') || $field->name === 'link' => "https://example.test/{$record->type}/{$id}",
+            $field->name === 'time' => "1{$number}:30",
             $field->kind === FieldKind::TEXT => "اختبار {$record->type} {$field->name} {$id}",
             $field->kind === FieldKind::EMAIL => str_replace('_', '', "{$record->type}.{$field->name}{$id}@example.test"),
             $field->kind === FieldKind::PHONE => $this->phone("{$record->type}{$field->name}{$number}"),

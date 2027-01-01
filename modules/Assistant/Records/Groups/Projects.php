@@ -12,12 +12,12 @@ use Modules\Assistant\Records\Field;
 use Modules\Assistant\Records\Lookup;
 use Modules\Assistant\Records\Lookups;
 use Modules\Assistant\Records\Record;
+use Modules\Assistant\Services\ProjectAccess;
 use Modules\Assistant\Support\Words;
 use Modules\ClientRequest\Models\ClientRequest;
 use Modules\ClientRequest\Models\ClientRequestReceiverFrom;
 use Modules\ClientRequest\Models\ClientRequestService;
 use Modules\ClientRequest\Models\ClientRequestType;
-use Modules\Project\ProjectManagement\Models\ProjectManagement;
 use Modules\Project\ProjectType\Models\OrderPermitProcedure;
 use Modules\Project\ProjectType\Models\OrderPermitTask;
 use Modules\Project\ProjectType\Models\ProjectDistrict;
@@ -32,21 +32,21 @@ use Modules\TermServiceSetting\Models\TermServiceSetting;
 /** Projects and their settings, the folders, and the requests of clients. */
 class Projects
 {
-    public function __construct(private readonly Lookups $lookups, private readonly People $people) {}
+    public function __construct(private readonly Lookups $lookups, private readonly People $people, private readonly ProjectAccess $access) {}
 
     /** @return list<Record> */
     public function records(): array
     {
         $ofCompany = fn (string $model) => fn (Viewer $viewer) => $model::query()->where('company_id', $viewer->user->company_id);
-        $project = new Lookup($this->projects(...));
+        $project = new Lookup($this->access->projects(...));
         $projectType = $this->lookups->own(ProjectType::class);
         $ofProject = fn (string $model) => fn (Viewer $viewer) => $model::query()
-            ->whereIn('project_id', $this->projects($viewer)->select('projects.id'));
+            ->whereIn('project_id', $this->access->projects($viewer)->select('projects.id'));
         $ofType = fn (string $model) => fn (Viewer $viewer) => $model::query()
             ->whereIn('project_type_id', ProjectType::query()->where('company_id', $viewer->user->company_id)->select('id'));
 
         return [
-            new Record('project', Record::routes('projects'), $this->projects(...), [
+            new Record('project', Record::routes('projects'), $this->access->projects(...), [
                 Field::text('name')->needed(),
                 Field::lookup('project_type', $this->types(fn () => null)),
                 Field::lookup('sub_type', $this->types(fn (array $params) => $params['project_type_id'] ?? 0), 'sub_project_type_id')->follows('project_type_id'),
@@ -82,10 +82,13 @@ class Projects
                 Field::text('name'),
                 Field::lookup('project', $project)->needed(),
             ]),
-            new Record('project_section', Record::routes('project-managements'), $ofProject(ProjectSection::class), [
-                Field::text('name'),
-                Field::lookup('project', $project)->needed(),
-            ]),
+            new Record('project_section', Record::routes('project-managements'), fn (Viewer $viewer) => ProjectSection::query()
+                ->whereIn('project_id', $this->access->withTab($viewer, 'project_section')->select('projects.id')), [
+                    Field::text('name'),
+                    Field::lookup('project', $project)->needed(),
+                ], guard: function (string $action, ?ProjectSection $section, array $params, array $changed, Viewer $viewer): void {
+                    $this->access->assertMay($action, 'project_section', [$params['project_id'], $section?->project_id], $viewer);
+                }),
             new Record('permit_task', Record::routes('order-permit-tasks'), $ofType(OrderPermitTask::class), [
                 Field::text('name')->needed(),
                 Field::text('code'),
@@ -117,7 +120,7 @@ class Projects
                     Field::choice('access', ['public', 'private'], 'access_type', 'public'),
                     Field::lookups('employees', $this->lookups->employees(), 'user_ids', fn (Folder $folder) => $folder->users()->get()->modelKeys(), []),
                     Field::silent('status', default: 1),
-                ], permissions: ['add' => [Permission::FOLDER_CREATE()]], guard: $this->lookups->guardTree(...)),
+                ], permissions: ['add' => [Permission::FOLDER_CREATE()]], guard: $this->guardFolder(...)),
             new Record('client_request', ['edit' => 'PUT client-requests/{id}/full'] + Record::routes('client-requests'), $this->clientRequests(...), [
                 Field::lookup('request_type', $this->lookups->shared(ClientRequestType::class), 'client_request_type_id'),
                 Field::lookup('source', $this->lookups->shared(ClientRequestReceiverFrom::class), 'client_request_receiver_from_id'),
@@ -136,16 +139,23 @@ class Projects
         ];
     }
 
-    /** As on the projects screen: the ones a user manages or works on. */
-    private function projects(Viewer $viewer): Builder
+    /**
+     * A folder inside a project, at any depth, goes by the user's role there. Moving one touches both places.
+     *
+     * @param  array<string, mixed>  $params
+     * @param  list<string>  $changed
+     */
+    private function guardFolder(string $action, ?Folder $folder, array $params, array $changed, Viewer $viewer): ?string
     {
-        $userId = (string) $viewer->user->id;
+        $above = function (?string $id) use (&$above): ?string {
+            $folder = $id === null ? null : Folder::query()->find($id, ['id', 'parent_id', 'project_id']);
 
-        return ProjectManagement::query()->where('projects.company_id', $viewer->user->company_id)
-            ->unless($viewer->user->hasRole('super-admin'), fn ($query) => $query->where(fn ($mine) => $mine
-                ->where('manager_id', $userId)
-                ->orWhere('created_by_user_id', $userId)
-                ->orWhereHas('employees', fn ($employees) => $employees->where('user_id', $userId))));
+            return $folder === null ? null : ($folder->project_id ?? $above($folder->parent_id));
+        };
+        $this->lookups->guardTree($action, $folder, $params);
+        $this->access->assertMay($action, 'folder', [$params['project_id'] ?? null, $above($params['parent_id'] ?? null), $above($folder?->id)], $viewer);
+
+        return null;
     }
 
     /** @param  Closure  $parent  fn (array $params): the level above, null for the first one */
@@ -170,6 +180,8 @@ class Projects
             ->where(fn ($kinds) => $kinds->whereNull('type')->orWhereNotIn('type', ['employee', Folder::TYPE_SYSTEM]))
             ->where('name', '!=', config('folder.official_documents_name', 'المستندات الرسمية'))
             ->whereNull('password')
+            ->where(fn ($places) => $places->whereNull('project_id')
+                ->orWhereIn('project_id', $this->access->withTab($viewer, 'folder')->select('projects.id')))
             ->where(fn ($visible) => $visible->where('access_type', 'public')
                 ->orWhereHas('users', fn ($users) => $users->where('users.id', (string) $viewer->user->id)));
     }

@@ -57,23 +57,25 @@ class ToolRegistry
             return ['error' => 'invalid_arguments', 'message' => implode(' ', $validator->errors()->all())];
         }
 
+        $arguments = $tool instanceof WriteTool ? $this->actions->inChat($tool, $validator->validated(), $turn) : $validator->validated();
+
         // Checked again here, at the moment of the call.
-        if (! $this->toolbox->allows($tool, $validator->validated())) {
+        if (! $this->toolbox->allows($tool, $arguments)) {
             $record(ToolOutcome::REFUSED, 'missing permission');
 
             return [
                 'error' => 'not_allowed',
                 'message' => self::NOT_ALLOWED,
-                ...$this->answer($viewer, $this->toolbox->refusal($tool, $validator->validated())),
+                ...$this->answer($viewer, $this->toolbox->refusal($tool, $arguments)),
             ];
         }
 
         try {
             if ($tool instanceof WriteTool) {
-                return $this->propose($tool, $validator->validated(), $turn, $viewer, $record);
+                return $this->propose($tool, $arguments, $turn, $viewer, $record);
             }
 
-            $result = $tool->run($validator->validated(), $viewer);
+            $result = $tool->run($arguments, $viewer);
         } catch (Throwable $e) {
             report($e);
             $record(ToolOutcome::FAILED, $e::class);
@@ -87,7 +89,7 @@ class ToolRegistry
             ];
         }
 
-        $record(ToolOutcome::ALLOWED, null, $result->total, $validator->validated());
+        $record(ToolOutcome::ALLOWED, null, $result->total, $arguments);
 
         $fields = array_keys(array_filter($tool->fields(), fn (bool $mayLeave) => $mayLeave || ! $viewer->leavesServer));
         $rows = array_map(
@@ -101,7 +103,7 @@ class ToolRegistry
             ...$result->summary,
             ...($result->note === null ? [] : ['note' => __("assistant.note.{$result->note}")]),
             'rows' => $rows,
-            ...$this->answer($viewer, $this->write($tool, $validator->validated(), $result)),
+            ...$this->answer($viewer, $this->write($tool, $arguments, $result)),
         ];
     }
 

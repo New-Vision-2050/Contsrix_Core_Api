@@ -14,6 +14,7 @@ use Modules\CompanyUser\DTO\Employee\CreateEmployeeDTO;
 use Modules\CompanyUser\Enum\CompanyUserRole;
 use Modules\CompanyUser\Repositories\CompanyUserRepository;
 use Modules\JobTitle\Models\JobTitle;
+use Modules\ProcedureSetting\Models\ProcedureSettingStep;
 use Modules\User\Models\User;
 use Ramsey\Uuid\Uuid;
 
@@ -37,6 +38,9 @@ class RehearsalCompany
     {
         $company = Company::query()->where('user_name', self::NAME)->first() ?? $this->create($domain);
         tenancy()->initialize($company);
+        // Its people are made up, and so are their phones.
+        ProcedureSettingStep::query()->whereHas('procedureSetting', fn ($setting) => $setting->where('company_id', $company->id))
+            ->update(array_fill_keys(['notify_by_email', 'notify_by_sms', 'notify_by_whatsapp', 'notify_by_voice'], false));
 
         return User::query()->where('company_id', $company->id)->where('is_owner', 1)->first() ?? $this->createOwner($company);
     }

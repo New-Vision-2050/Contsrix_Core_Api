@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Cache;
 use Modules\Assistant\Models\Turn;
 use Modules\Assistant\Records\Groups\Forums;
 use Modules\Assistant\Records\Groups\HumanResources;
+use Modules\Assistant\Records\Groups\InsideProjects;
 use Modules\Assistant\Records\Groups\People;
 use Modules\Assistant\Records\Groups\Projects;
 use Modules\Assistant\Records\Groups\Store;
@@ -37,7 +38,7 @@ class RehearseCommand extends Command
     protected $description = 'Tries the assistant in a test company. Never on production';
 
     /** What one group needs from another comes first. */
-    private const GROUPS = [HumanResources::class, People::class, Projects::class, Store::class, Website::class, Forums::class];
+    private const GROUPS = [HumanResources::class, People::class, Projects::class, InsideProjects::class, Store::class, Website::class, Forums::class];
 
     private const SETTING = [
         ['branch', ['name' => 'فرع جدة', 'phone' => '0550000002', 'email' => 'jeddah@botlab.test', 'country' => 'المملكة العربية السعودية', 'city' => 'Jeddah', 'manager' => 'مالك التجربة']],
@@ -45,6 +46,7 @@ class RehearseCommand extends Command
         ['job_title', ['name' => 'مهندس موقع', 'job_type' => 'وظائف هندسية', 'description' => 'يتابع الموقع']],
         ['job_title', ['name' => 'محاسب', 'job_type' => 'وظائف هندسية', 'description' => 'يتابع الحسابات']],
         ['employee', ['first_name' => 'سامي', 'last_name' => 'الحربي', 'email' => 'sami@botlab.test', 'phone' => '0550000003', 'nationality' => 'SA', 'job_title' => 'محاسب', 'branch' => 'شركة تجربة المساعد']],
+        ['employee', ['first_name' => 'نورة', 'last_name' => 'القحطاني', 'email' => 'noura@botlab.test', 'phone' => '0550000004', 'nationality' => 'SA', 'job_title' => 'محاسب', 'branch' => 'شركة تجربة المساعد']],
     ];
 
     /** Each chat is one conversation. True: press the button on the card. */
@@ -90,6 +92,7 @@ class RehearseCommand extends Command
             }
         }
         $catalog->find('project_sub_type')->lookup->names($rehearsal->viewer(), [], null)->contains('مباني سكنية') || $rehearsal->addLevels();
+        $rehearsal->openTabs();
 
         $only = $this->option('only');
         $failures = ($only === 'chats' ? 0 : $this->records($catalog, $rehearsal)) + ($only === 'records' ? 0 : $this->chats($rehearsal));
