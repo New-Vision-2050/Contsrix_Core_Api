@@ -400,4 +400,8 @@ cleanup_server
 
 report_local_model || true
 
+# Reads only, prints counts only.
+timeout 180 docker compose -p "$DOCKER_NAMESPACE" exec -T -u www-data backend \
+    php artisan permissions:gaps --active=30 2>/dev/null || true
+
 echo "Deployment completed successfully with new docker namespace: $DOCKER_NAMESPACE"
