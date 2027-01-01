@@ -237,7 +237,10 @@ class ChangeRecordTest extends TestCase
         $inside = ['type' => 'project_contractor', 'project' => 'برج النخيل'];
         $refusal = __('assistant.no_permission', ['what' => __('assistant.what.find_records')]);
 
-        // Changing them is allowed here, and that alone does not open the list.
+        // Whoever may change them sees them. Without any of it, no.
+        $this->assertNotContains($refusal, [$read($inside), $read(['type' => 'brand'])]);
+        DB::table('model_has_roles')->where('model_uuid', (string) $this->actor->id)->delete();
+        $this->actor->unsetRelation('roles')->unsetRelation('permissions');
         $this->assertSame([$refusal, $refusal], [$read($inside), $read(['type' => 'brand'])]);
         $this->grant($this->actor, Permission::PROJECT_MANAGEMENT_LIST());
 
