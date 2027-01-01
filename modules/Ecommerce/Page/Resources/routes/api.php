@@ -18,7 +18,7 @@ Route::group(['middleware' => ['auth:api', \Stancl\Tenancy\Middleware\Initialize
         ->permission(Permission::ECOMMERCE_PAGE_VIEW());
     Route::post('/type/{type}', [PageController::class, 'upsertByType'])
         ->where('type', 'terms_conditions|privacy_policy|refund_policy|return_policy|cancellation_policy|shipping_policy|about_us|company_reliability')
-        ->permission(Permission::ECOMMERCE_PAGE_CREATE(), Permission::ECOMMERCE_PAGE_UPDATE());
+        ->permission(Permission::ECOMMERCE_PAGE_CREATE());
 
     // UUID-based routes
     Route::get('/{id}', [PageController::class, 'show'])
