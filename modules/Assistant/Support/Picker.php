@@ -19,10 +19,11 @@ final class Picker
     {
         $names = $names->filter(filled(...));
         $matches = self::matches($names, $wanted);
-        if ($matches->isEmpty() && filled($short = Words::withoutKind($wanted, $label))) {
-            // "The coupon Summer" is the one that is called "Summer".
-            $wanted = self::matches($names, $short)->isEmpty() ? $wanted : $short;
-            $matches = self::matches($names, $wanted);
+        // "The coupon Summer" is the one that is called "Summer", and "and Summer" is too.
+        foreach ([Words::withoutKind($wanted, $label), Words::withoutAnd($wanted)] as $short) {
+            if ($matches->isEmpty() && filled($short) && ($found = self::matches($names, $short))->isNotEmpty()) {
+                [$wanted, $matches] = [$short, $found];
+            }
         }
         $exact = $matches->filter(fn (string $name) => Words::plain($name) === Words::plain($wanted));
         if ($exact->count() === 1 || $matches->count() === 1) {
@@ -54,10 +55,14 @@ final class Picker
      * @param  Collection<int|string, string>  $names
      * @return Collection<int|string, string> those with every word of it
      */
-    private static function matches(Collection $names, ?string $wanted): Collection
+    public static function matches(Collection $names, ?string $wanted): Collection
     {
         $words = preg_split('/\s+/u', Words::plain($wanted), -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
-        return $names->filter(fn (string $name) => collect($words)->every(fn (string $word) => str_contains(Words::plain($name), $word)));
+        $with = fn (array $words) => $names->filter(fn (string $name) => collect($words)->every(fn (string $word) => str_contains(Words::plain($name), $word)));
+        $found = $with($words);
+
+        // "الشاشة الذكية" is the one called "شاشة ذكية".
+        return $found->isEmpty() ? $with(array_map(Words::bare(...), $words)) : $found;
     }
 }

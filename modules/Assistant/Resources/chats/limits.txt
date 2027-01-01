@@ -83,7 +83,7 @@
 - احزف براند سامسونج => delete brand: of=سامسونج; outcome=proposed
 * طلبات الاجازه المعلقه => get_leaves: status=pending
 - موظفين فرع جده => search_employees: branch=جدة
-- غير مدير مشروع برج النخل لسامي الحربي => edit project: of=برج النخيل; manager=سامي الحربي
+- غير مدير مشروع برج النخل لسامي الحربي => edit project: of=برج النخل/برج النخيل; manager=سامي الحربي; outcome=proposed/asked
 - الموظفيين كام => search_employees: name!
 - مهاام النهارده => search_tasks: day=today
 - منو الغايبين امس => get_attendance: day=yesterday; status=absent

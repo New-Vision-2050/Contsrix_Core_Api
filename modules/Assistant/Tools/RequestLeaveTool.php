@@ -12,6 +12,7 @@ use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Exceptions\NotReady;
 use Modules\Assistant\Support\Day;
 use Modules\Assistant\Support\Picker;
+use Modules\Assistant\Support\Words;
 use Modules\Attendance\Models\LeaveRequest;
 use Modules\Leave\LeaveRequest\DTO\CreateLeaveRequestDTO;
 use Modules\Leave\LeaveRequest\Exceptions\LeaveRequestRefused;
@@ -81,8 +82,15 @@ class RequestLeaveTool implements WriteTool
             throw new NotReady(__('assistant.leave.none_assigned'));
         }
 
+        // "Three days off for a trip": the model takes the trip for the type of leave.
+        $type = $arguments['leave_type'] ?? null;
+        if (filled($type) && blank($arguments['reason'] ?? null) && preg_match('/(عشان|علشان|بسبب|because of|for)\s+(ال)?'.preg_quote(Words::bare($type), '/').'/u', Words::plain($said))) {
+            $arguments['reason'] = $type;
+            $type = null;
+        }
+
         $needs = [];
-        $policyId = Picker::pick($assigned->map->name, $arguments['leave_type'] ?? null, __('assistant.field.leave_type'), $needs);
+        $policyId = Picker::pick($assigned->map->name, $type, __('assistant.field.leave_type'), $needs);
         if (blank($arguments['start'] ?? null)) {
             $needs[] = __('assistant.leave.need_days');
         }

@@ -9,6 +9,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Modules\Assistant\Profiles\Values;
 use Modules\Assistant\Support\Day;
+use Modules\Assistant\Support\Words;
 
 /**
  * What one message of a written chat has to lead to:
@@ -96,8 +97,9 @@ final readonly class Expectation
         if ($wanted === '!') {
             return $given === '';
         }
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $wanted)) {
-            return Day::resolve(Values::flat($given)) === $wanted;
+        $day = Day::resolve($wanted);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) {
+            return Day::resolve(Values::flat($given)) === $day;
         }
         if (preg_match('/^0?5\d{8}$/', $wanted)) {
             return substr(preg_replace('/\D/', '', Values::tidy($given)), -9) === substr($wanted, -9);
@@ -107,7 +109,9 @@ final readonly class Expectation
         }
         [$wanted, $given] = array_map(fn (string $text) => preg_replace('/[^\p{L}\p{N}]+/u', ' ', Values::flat($text)), [$wanted, $given]);
 
+        [$wanted, $given] = array_map(fn (string $text) => implode(' ', array_map(Words::bare(...), explode(' ', trim($text)))), [$wanted, $given]);
+
         // "الياسمين" will do for "مجمع الياسمين": the server finds the one they mean.
-        return $given !== '' && (Str::contains(" {$given} ", [" {$wanted} ", " ال{$wanted} "]) || str_contains(" {$wanted} ", " {$given} "));
+        return $given !== '' && (Str::contains(" {$given} ", " {$wanted} ") || str_contains(" {$wanted} ", " {$given} "));
     }
 }

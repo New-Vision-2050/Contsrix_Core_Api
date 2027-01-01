@@ -33,9 +33,20 @@ final class Words
     public static function withoutKind(?string $name, string $kind): ?string
     {
         [$first, $rest] = [...preg_split('/\s+/u', trim((string) $name), 2), ''];
-        $bare = fn (string $word) => preg_replace('/^ال/u', '', self::plain($word));
 
-        return $rest !== '' && $bare($first) === $bare(Str::before($kind, ' ')) ? $rest : null;
+        return $rest !== '' && self::bare($first) === self::bare(Str::before($kind, ' ')) ? $rest : null;
+    }
+
+    /** "وليلى الشهري" without the "and". Null when it doesn't start with one. */
+    public static function withoutAnd(?string $name): ?string
+    {
+        return preg_match('/^و(..+)/us', trim((string) $name), $found) ? $found[1] : null;
+    }
+
+    /** One word, plain and without "the". */
+    public static function bare(string $word): string
+    {
+        return preg_replace('/^ال(?=..)/u', '', self::plain($word));
     }
 
     /** The language to answer in: the one of the question. */
@@ -53,6 +64,6 @@ final class Words
     {
         $words = preg_split('/\s+/u', trim((string) $text), -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
-        return array_map(fn (string $word) => '%'.addcslashes($word, '%_\\').'%', $words);
+        return array_map(fn (string $word) => '%'.addcslashes(preg_replace('/^ال(?=..)/u', '', $word), '%_\\').'%', $words);
     }
 }

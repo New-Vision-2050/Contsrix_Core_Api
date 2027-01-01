@@ -291,14 +291,14 @@ class AssistantActionsTest extends TestCase
 
     public function test_the_word_for_what_it_is_may_come_before_the_name(): void
     {
-        $names = collect([1 => 'خصم الصيف', 2 => 'خصم الشتاء', 3 => 'كوبون العيد']);
+        $names = collect([1 => 'خصم الصيف', 2 => 'خصم الشتاء', 3 => 'كوبون العيد', 4 => 'شاشة ذكية', 5 => 'الماس']);
         $pick = function (string $wanted) use ($names) {
             $needs = [];
 
             return Picker::pick($names, $wanted, 'كوبون', $needs);
         };
 
-        $this->assertSame([1, 1, 3, null, null], array_map($pick, ['كوبون خصم الصيف', 'الكوبون الصيف', 'كوبون العيد', 'عرض خصم الصيف', 'كوبون خصم']));
+        $this->assertSame([1, 1, 3, 4, 5, null, null], array_map($pick, ['كوبون خصم الصيف', 'الكوبون الصيف', 'كوبون العيد', 'الشاشة الذكية', 'الماس', 'عرض خصم الصيف', 'كوبون خصم']));
     }
 
     public function test_the_other_one_is_the_one_that_is_left_of_those_in_the_chat(): void
@@ -334,6 +334,11 @@ class AssistantActionsTest extends TestCase
             'نوع الإجازة، من: ',
             $this->propose('عايز إجازة من الثلاثاء', 'request_leave', ['start' => 'tuesday'])->json('answer'),
         );
+
+        // Nothing else is missing: the trip is the reason.
+        $this->assertMatchesRegularExpression('/^لأكمل الطلب أحتاج:\n- نوع الإجازة، من: [^\n]+$/u', $this->propose('عايز إجازة الثلاثاء عشان سفر', 'request_leave', [
+            'leave_type' => 'سفر', 'start' => 'tuesday',
+        ])->json('answer'));
 
         $card = $this->propose('عايز إجازة سنوية 3 أيام من الثلاثاء عشان السفر', 'request_leave', [
             'leave_type' => 'سنوية', 'start' => 'tuesday', 'days' => 3, 'reason' => 'السفر',

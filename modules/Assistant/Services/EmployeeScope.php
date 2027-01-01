@@ -41,9 +41,10 @@ class EmployeeScope
                 ->orWhere('users.id', (string) $viewer->user->id));
         }
 
-        foreach (Words::patterns($filters['name'] ?? null) as $word) {
-            $query->where('users.name', 'like', $word);
-        }
+        $named = fn (Builder $users, ?string $name) => array_reduce(Words::patterns($name), fn (Builder $users, string $word) => $users->where('users.name', 'like', $word), $users);
+        $name = $filters['name'] ?? null;
+        $short = Words::withoutAnd($name);
+        $named($query, $short !== null && $named(clone $query, $name)->doesntExist() ? $short : $name);
 
         foreach (Words::patterns($filters['branch'] ?? null) as $word) {
             $query->whereHas('userProfessionalData.branch', fn ($branch) => $branch->where('name', 'like', $word));

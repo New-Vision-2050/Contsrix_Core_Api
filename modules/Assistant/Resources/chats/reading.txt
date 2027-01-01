@@ -29,7 +29,7 @@
 - عدد الموظفين النشطين => search_employees: status=active
 - فيه حد اسمه نورة؟ => search_employees: name=نورة
 - سامي الحربي شغال ايه؟ => search_employees: name=سامي الحربي
-  وفي فرع ايه؟ => search_employees: name=سامي الحربي
+  وفي فرع ايه؟ => search_employees: name=سامي الحربي; outcome=allowed/none
 - ابغى جوال ليلى الشهري => search_employees: name=ليلى الشهري
   وايميلها؟ => search_employees: name=ليلى الشهري
 - كم محاسب في فرع جدة => search_employees: job_title=محاسب; branch=جدة
@@ -56,7 +56,7 @@
 - حالة مشروع مجمع الياسمين ايه => search_projects: name=مجمع الياسمين
 - كم مشروع شغال الحين؟ => search_projects: status=active
 - عندنا مشروع اسمه برج النخيل؟ => search_projects: name=برج النخيل
-  مين ماسكه؟ => search_projects: name=برج النخيل
+  مين ماسكه؟ => search_projects: name=برج النخيل; outcome=allowed/none
 
 # tasks
 - المهام بتاعتي ايه؟ => search_tasks: employee_name=me
