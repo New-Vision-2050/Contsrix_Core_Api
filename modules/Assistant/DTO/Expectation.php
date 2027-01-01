@@ -19,6 +19,7 @@ use Modules\Assistant\Support\Words;
  *     none        the model calls no tool
  *     notcard     there is nothing to confirm
  *
+ * "one && other" is two things asked for in one message: both have to be called, in any order.
  * "a/b" is either of them, "key!" is a value that must not be there, and {+1 day} is a date.
  */
 final readonly class Expectation
@@ -29,10 +30,12 @@ final readonly class Expectation
         public ?string $action,
         public array $values,
         public bool $isPressed,
+        public ?self $and = null,
     ) {}
 
     public static function read(string $line): self
     {
+        [$line, $other] = [...explode(' && ', $line, 2), null];
         $line = preg_replace_callback('/\{([^}]+)\}/', fn (array $found) => Carbon::parse($found[1])->toDateString(), $line);
         [$tool, $rest] = [...explode(':', $line, 2), ''];
         $words = explode(' ', trim($tool));
@@ -49,7 +52,7 @@ final readonly class Expectation
             }
         }
 
-        return new self(count($words) === 2 ? $words[1] : $words[0], count($words) === 2 ? $words[0] : null, $values, $isPressed);
+        return new self(count($words) === 2 ? $words[1] : $words[0], count($words) === 2 ? $words[0] : null, $values, $isPressed, $other === null ? null : self::read($other));
     }
 
     /**
@@ -58,6 +61,16 @@ final readonly class Expectation
      */
     public function missedIn(array $calls, bool $hasCard): ?string
     {
+        if ($this->and !== null) {
+            $alone = new self($this->tool, $this->action, $this->values, $this->isPressed);
+            $missed = fn (self $one) => Arr::first($calls, fn (array $call) => $one->missedIn([$call], $hasCard) === null) === null;
+
+            return match (true) {
+                $missed($alone) => 'not done: '.trim("{$this->action} {$this->tool}"),
+                $missed($this->and) => 'not done: '.trim("{$this->and->action} {$this->and->tool}"),
+                default => null,
+            };
+        }
         if ($this->tool === 'none') {
             return $calls === [] ? null : 'called '.$calls[0]['tool'];
         }

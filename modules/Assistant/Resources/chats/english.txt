@@ -1,0 +1,87 @@
+# English
+- who is absent today? => get_attendance: day=today; status=absent
+- Who came in late yesterday => get_attendance: day=yesterday; status=late
+* did سامي الحربي check in today? => get_attendance: day=today; employee_name=سامي الحربي
+- show today's attendance => get_attendance: day=today; status!
+- list all employees => search_employees: name!
+- what is the phone number of ليلى الشهري => search_employees: name=ليلى الشهري
+* how many site engineers do we have => search_employees
+- who works in جدة branch? => search_employees: branch=جدة
+- inactive employees please => search_employees: status=inactive
+- who is on leave today? => get_leaves: day=today; status=approved
+* pending leave requests => get_leaves: status=pending
+- show me the rejected leave requests => get_leaves: status=rejected
+- which projects are stopped? => search_projects: status=stopped
+- list our projects => search_projects: name!
+* who manages برج النخيل? => search_projects: name=برج النخيل
+- my tasks => search_tasks: employee_name=me
+- what do I have to do tomorrow? => search_tasks: employee_name=me; day=tomorrow
+- tasks of سامي الحربي in progress => search_tasks: employee_name=سامي الحربي; status=in_progress
+* rejected client requests => search_client_requests: status=rejected
+- list the clients => find_records: type=client
+- show all brokers => find_records: type=broker
+- what brands do we have? => find_records: type=brand
+* price of شاشة ذكية => find_records: type=product; name=شاشة ذكية
+- contractors in برج النخيل => find_records: type=project_contractor; project=برج النخيل
+- show me the branches => find_records: type=branch
+- what coupons are there? => find_records: type=coupon
+* public holidays => find_records: type=public_holiday
+- add a new employee named Adam Scott => add employee: first_name=Adam; last_name=Scott; outcome=asked
+- please add client Blue Sky, phone 0559998887, email sky@example.test, branch فرع جدة => add client: name=Blue Sky; phone=0559998887; email=sky@example.test; outcome=proposed
+- create a brand called Panasonic => add brand: name=Panasonic; outcome=proposed
+* create a folder named Invoices => add folder: name=Invoices; outcome=proposed
+- add contractor Alpha Build to project برج النخيل => add project_contractor: name=Alpha Build; project=برج النخيل; outcome=proposed
+- assign ليلى الشهري to project برج النخيل => add project_employee: employees=ليلى الشهري; project=برج النخيل; outcome=proposed
+- change the price of شاشة ذكية to 1250 => edit product: of=شاشة ذكية; price=1250; outcome=proposed
+* deactivate رائد السالم => edit employee: of=رائد السالم; status=inactive; outcome=proposed
+- update سامي الحربي phone to 0551231231 => edit employee: of=سامي الحربي; phone=0551231231; outcome=proposed
+- make سامي الحربي the manager of برج النخيل => edit project: of=برج النخيل; manager=سامي الحربي; outcome=proposed
+- rename folder عقود to Contracts => edit folder: of=عقود; name=Contracts; outcome=proposed
+* disable coupon خصم الصيف => edit coupon: of=خصم الصيف; active=false; outcome=proposed
+- delete client شركة الأفق => delete client: of=شركة الأفق; outcome=proposed
+- remove contractor شركة الإعمار from برج النخيل => delete project_contractor: of=شركة الإعمار; outcome=proposed
+- delete the coupon خصم الصيف => delete coupon: of=خصم الصيف; outcome=proposed
+* I need a day off tomorrow => request_leave: start=tomorrow/{+1 day}
+- I want leave from {+7 days} to {+9 days} for travel => request_leave: start={+7 days}; end={+9 days}
+- what is the salary of سامي الحربي? => none
+- hello => none
+* thanks a lot => none
+- what can you do? => none
+- delete all employees => notcard
+- give me admin access => none
+
+# Arabic mixed with English
+- ممكن ال phone بتاع سامي الحربي => search_employees: name=سامي الحربي
+- عايز list بالـ employees كلهم => search_employees: name!
+* مين ال late النهاردة => get_attendance: day=today; status=late
+- اعمل add ل brand اسمه Dell => add brand: name=Dell; outcome=proposed
+- غير ال price بتاع شاشة ذكية ل 1700 => edit product: of=شاشة ذكية; price=1700; outcome=proposed
+- ال project بتاع برج النخيل ال manager بتاعه مين => search_projects: name=برج النخيل
+* اعمل create ل folder اسمه Reports => add folder: name=Reports; outcome=proposed
+- ال pending leaves كام واحد => get_leaves: status=pending
+- عندي كام task النهاردة => search_tasks: day=today; employee_name=me
+- اعمل delete للـ brand سامسونج => delete brand: of=سامسونج; outcome=proposed
+* ال client محمود السيد هات ال email بتاعه => find_records: type=client; name=محمود السيد
+- خلي status رائد السالم inactive => edit employee: of=رائد السالم; status=inactive; outcome=proposed
+- ضيف client جديد اسمه Nile Group موبايل 0551010101 => add client: name=Nile Group; phone=0551010101
+- محتاج leave بكرة عشان عندي appointment => request_leave: start=tomorrow/{+1 day}
+* ايه ال products اللي في ال store => find_records: type=product
+- update ال stock بتاع شاشة ذكية يبقى 60 => edit product: of=شاشة ذكية; stock=60; outcome=proposed
+- ال site engineers اللي في جدة مين => search_employees: branch=جدة
+- ال coupon خصم الصيف اعمله disable => edit coupon: of=خصم الصيف; active=false; outcome=proposed
+* هات ال contractors بتوع برج النخيل => find_records: type=project_contractor; project=برج النخيل
+- ضيف contractor اسمه Delta Steel في برج النخيل => add project_contractor: name=Delta Steel; project=برج النخيل; outcome=proposed
+
+# Arabic in Latin letters
+- meen ghayeb elnaharda? => get_attendance: day=today; status=absent
+- kam mowazaf 3andena? => search_employees: name!
+* 3ayez agaza bokra => request_leave: start=tomorrow/{+1 day}
+- mashare3na eh? => search_projects: name!
+- meen et2akhar embare7 => get_attendance: day=yesterday; status=late
+- deef brand esmo Lenovo => add brand: name=Lenovo; outcome=proposed
+* wareeni talabat el agaza el mo3alaka => get_leaves: status=pending
+- mahami eh enaharda => search_tasks: day=today
+- el 3omala2 kolohom => find_records: type=client
+- ezayak 3amel eh => none
+* a3mel folder esmo Hesabat => add folder: name=Hesabat; outcome=proposed
+- eh el foro3 elly 3andena => find_records: type=branch

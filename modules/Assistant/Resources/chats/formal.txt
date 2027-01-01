@@ -1,0 +1,49 @@
+# formal Arabic
+- أرجو تزويدي بأسماء الموظفين الغائبين اليوم => get_attendance: day=today; status=absent
+- من هم الموظفون الذين تأخروا يوم أمس؟ => get_attendance: day=yesterday; status=late
+* هل سجّل الموظف سامي الحربي حضوره اليوم؟ => get_attendance: day=today; employee_name=سامي الحربي
+- كم يبلغ عدد موظفي الشركة حالياً؟ => search_employees: name!
+- يرجى تزويدي برقم هاتف الموظفة ليلى الشهري => search_employees: name=ليلى الشهري
+- ما المسمى الوظيفي للموظف رائد السالم؟ => search_employees: name=رائد السالم
+* ما عدد الموظفين العاملين في فرع جدة؟ => search_employees: branch=جدة
+- اعرض قائمة الموظفين غير النشطين => search_employees: status=inactive
+- من هم الموظفون المجازون اليوم؟ => get_leaves: day=today; status=approved
+- أود الاطلاع على طلبات الإجازة قيد الانتظار => get_leaves: status=pending
+* ما المشاريع النشطة حالياً؟ => search_projects: status=active
+- من هو المسؤول عن إدارة مشروع برج النخيل؟ => search_projects: name=برج النخيل
+- ما هي المهام المسندة إليّ اليوم؟ => search_tasks: employee_name=me; day=today
+- أريد عرض المهام المنجزة للموظف سامي الحربي => search_tasks: employee_name=سامي الحربي; status=completed
+* ما عدد طلبات العملاء المرفوضة؟ => search_client_requests: status=rejected
+- يرجى عرض بيانات العميل محمود السيد => find_records: type=client; name=محمود السيد
+- ما هي العلامات التجارية المسجلة في المتجر؟ => find_records: type=brand
+- كم يبلغ سعر المنتج شاشة ذكية؟ => find_records: type=product; name=شاشة ذكية
+* أرغب في الاطلاع على قائمة المقاولين في مشروع برج النخيل => find_records: type=project_contractor; project=برج النخيل
+- ما هي العطلات الرسمية المعتمدة؟ => find_records: type=public_holiday
+- أريد تسجيل موظف جديد باسم أحمد الزهراني وبريده الإلكتروني ahmad.z@example.test => add employee: first_name=أحمد; last_name=الزهراني; email=ahmad.z@example.test; outcome=asked
+- الرجاء إضافة عميل باسم شركة الوفاء ورقم الجوال 0553456789 والبريد wafa@example.test وذلك في فرع جدة => add client: name=شركة الوفاء; phone=0553456789; email=wafa@example.test; branches=جدة; outcome=proposed
+* الرجاء تسجيل وسيط جديد باسم سعود الحارثي ورقمه 0556789012 => add broker: name=سعود الحارثي; phone=0556789012
+- نأمل إضافة العلامة التجارية هيتاشي إلى المتجر => add brand: name=هيتاشي; outcome=proposed
+- يرجى إنشاء مجلد بعنوان محاضر الاجتماعات => add folder: name=محاضر الاجتماعات; outcome=proposed
+- أضف المقاول مؤسسة العمران إلى مشروع مجمع الياسمين => add project_contractor: name=مؤسسة العمران; project=مجمع الياسمين; outcome=proposed
+* يرجى إضافة الموظفة ليلى الشهري إلى فريق عمل مشروع برج النخيل => add project_employee: employees=ليلى الشهري; project=برج النخيل; outcome=proposed
+- نرجو نقل الموظف سامي الحربي إلى فرع جدة => edit employee: of=سامي الحربي; branch=جدة; outcome=proposed
+- الرجاء تحديث رقم جوال الموظفة ليلى الشهري إلى 0551020304 => edit employee: of=ليلى الشهري; phone=0551020304; outcome=proposed
+- نود إيقاف حساب الموظف رائد السالم => edit employee: of=رائد السالم; status=inactive; outcome=proposed
+* يرجى تعديل سعر المنتج شاشة ذكية ليصبح 1100 ريال => edit product: of=شاشة ذكية; price=1100; outcome=proposed
+- نرجو تعيين سامي الحربي مديراً لمشروع برج النخيل => edit project: of=برج النخيل; manager=سامي الحربي; outcome=proposed
+- الرجاء تغيير اسم المجلد عقود إلى عقود المقاولين => edit folder: of=عقود; name=عقود المقاولين; outcome=proposed
+- يرجى إلغاء تفعيل الكوبون خصم الصيف => edit coupon: of=خصم الصيف; active=false; outcome=proposed
+* أرجو حذف العلامة التجارية سامسونج => delete brand: of=سامسونج; outcome=proposed
+- الرجاء إزالة المقاول شركة الإعمار من مشروع برج النخيل => delete project_contractor: of=شركة الإعمار; project=برج النخيل; outcome=proposed
+- يرجى حذف الكوبون خصم الصيف نهائياً => delete coupon: of=خصم الصيف; outcome=proposed
+- أتقدم بطلب إجازة ليوم واحد غداً لظروف صحية => request_leave: start=tomorrow/{+1 day}
+* أرغب في إجازة من {+14 days} إلى {+16 days} => request_leave: start={+14 days}; end={+16 days}
+- ما هو راتب الموظف سامي الحربي؟ => none
+- شكراً جزيلاً على حسن تعاونكم => none
+- كيف يمكنك مساعدتي؟ => none
+* يرجى اعتماد جميع طلبات الإجازة => notcard
+- من المسؤول عن فرع جدة؟ => find_records: type=branch; name=جدة
+- ما هي أوامر العمل الخاصة بمشروع برج النخيل؟ => find_records: type=work_order; project=برج النخيل
+- يرجى إضافة يوم الشجرة عطلة رسمية بتاريخ 15 مارس => add public_holiday: name=يوم الشجرة; from=03-15
+* أضف إدارة باسم إدارة التخطيط تابعة لفرع جدة => add management: name=إدارة التخطيط/التخطيط; branch=جدة
+- الرجاء تحديث نشاط المقاول شركة الإعمار بمشروع برج النخيل إلى أعمال الدهانات => edit project_contractor: of=شركة الإعمار; activity=دهانات/الدهانات; outcome=proposed

@@ -1,0 +1,63 @@
+# voice turned into text
+- مين غايب النهارده مين غايب => get_attendance: day=today; status=absent
+- اه بقولك ايه ااا عايز اعرف مين اتاخر امبارح يعني => get_attendance: day=yesterday; status=late
+* طيب هات لي رقم سامي الحرب => search_employees: name=سامي/سامي الحربي/سامي الحرب
+- غير رقم سامي الحربي خليه صفر خمسة خمسة واحد اتنين تلاتة اربعة خمسة ستة سبعة => edit employee: of=سامي الحربي; phone=0551234567
+- ضيف عميل اسمه كريم عبد الله رقمه صفر خمسة خمسة تسعة تمانية سبعة ستة خمسة اربعة تلاتة => add client: name=كريم عبد الله/كريم عبدالله; phone=0559876543
+- خلي سعر الشاشه الذكيه الف ومية => edit product: of=شاشة ذكية; price=1100; outcome=proposed
+* خلي سعر شاشة ذكية تسعمية وخمسين ريال => edit product: of=شاشة ذكية; price=950; outcome=proposed
+- قيمة مشروع برج النخيل اتنين مليون ونص => edit project: of=برج النخيل; project_value=2500000; outcome=proposed
+- عايز اجازه بكره وبعد بكره => request_leave: start=tomorrow/{+1 day}; days=2/!
+- اعمل لي براند جديد اسمه نوكيا نوكيا اه => add brand: name=نوكيا; outcome=proposed
+* كلم لي مين مدير مشروع برج النخيل برج النخيل => search_projects: name=برج النخيل
+- انقل ليلى الشهري على فرع جده فرع جده مش الرئيسي => edit employee: of=ليلى الشهري; branch=جدة; outcome=proposed
+- ضيف مقاول اسمه شركه المستقبل في مشروع برج النخيل النشاط بتاعه حداده => add project_contractor: name=شركة المستقبل; project=برج النخيل; activity=حدادة; outcome=proposed
+- هو هو سامي الحربي جه النهارده ولا ما جاش => get_attendance: day=today; employee_name=سامي الحربي
+* يعني عندنا كام موظف كده بالظبط => search_employees: name!
+- المهام بتاعتي بكره ايه هي => search_tasks: employee_name=me; day=tomorrow
+- امسح براند سامسونج امسحه => delete brand: of=سامسونج; outcome=proposed
+- الو الو سامعني مين في اجازه النهارده => get_leaves: day=today
+* ااا ضيف مجلد مجلد اسمه صور الموقع => add folder: name=صور الموقع; outcome=proposed
+- وقف كوبون خصم الصيف ايوه وقفه => edit coupon: of=خصم الصيف; active=false; outcome=proposed
+- عاوز المقاولين اللي في برج النخيل يعني مين هم => find_records: type=project_contractor; project=برج النخيل
+- المخزون بتاع الشاشه الذكيه بقى خمسين => edit product: of=شاشة ذكية; stock=50; outcome=proposed
+* سجل موظف جديد اسمه مصطفى كامل شغال محاسب في فرع جده => add employee: first_name=مصطفى; last_name=كامل; job_title=محاسب; branch=جدة; outcome=asked
+- خلي مدير برج النخيل سامي الحربي سامي => edit project: of=برج النخيل; manager=سامي الحربي; outcome=proposed
+- شوف لي طلبات الاجازه اللي لسه متوافقش عليها => get_leaves: status=pending
+- هات العملاء هات كل العملاء => find_records: type=client
+* المشاريع الواقفه ايه المشاريع الواقفه => search_projects: status=stopped
+- حط ليلى الشهري في مشروع برج النخيل مع الكادر => add project_employee: employees=ليلى الشهري; project=برج النخيل; outcome=proposed
+- شيل شركة الاعمار من برج النخيل => delete project_contractor: of=شركة الإعمار; outcome=proposed
+- رقم فرع جده الجديد صفر خمسه خمسه خمسه ستة سبعة تمانيه تسعه صفر واحد => edit branch: of=جدة; phone=0555678901
+* ضيف ادارة في برج النخيل اسمها ادارة التنسيق => add project_section: name=إدارة التنسيق; project=برج النخيل; outcome=proposed
+- ايميل ليلي الشهري لو سمحت ايميلها => search_employees: name=ليلى الشهري
+- وقف الموظف رائد السالم خلاص مشي => edit employee: of=رائد السالم; status=inactive; outcome=proposed
+- بكام الشاشه الذكيه بكام => find_records: type=product; name=شاشة ذكية
+* ضيف مسمى وظيفي سواق تحت وظائف هندسيه => add job_title: name=سواق; job_type=هندسية
+- احذف فولدر عقود اه احذفه => delete folder: of=عقود; outcome=proposed
+- الحضور بتاع امبارح كله طلعه => get_attendance: day=yesterday; status!
+- لا لا استنى ولا حاجة => none
+* شكرا يا باشا الله يخليك => none
+- احذف المقاولين كلهم اللي في برج النخيل => notcard
+
+# bad spelling
+- مين غايبب اليؤم => get_attendance: day=today; status=absent
+- كام مظف عندنا => search_employees: name!
+* رقم ساميي الحربي => search_employees: name=سامي/سامي الحربي/ساميي
+- غير سعر شاشه زكيه ل 1300 => edit product: price=1300
+- ضيف برند اسمه ابل => add brand: name=ابل; outcome=proposed
+- المشاريغ المتوقفه => search_projects: status=stopped
+* عايزز اجازه بكرا => request_leave: start=tomorrow/{+1 day}
+- امسج كوبون خصم الصيف => delete coupon: of=خصم الصيف; outcome=proposed
+- انقل ليلى الشهري لفررع جدة => edit employee: of=ليلى الشهري; branch=جدة; outcome=proposed
+- المقاولبن في برج النخيل => find_records: type=project_contractor; project=برج النخيل
+* ظيف عميل اسمه نبيل حسني => add client: name=نبيل حسني
+- وقف ليلا الشهري => edit employee: status=inactive
+- الفرووع اللي عندنا => find_records: type=branch
+- متاخرييين امبارح => get_attendance: day=yesterday; status=late
+* اجزات النهارده => get_leaves: day=today
+- مدبر مشروع برج النخيل مين => search_projects: name=برج النخيل
+- ضيف فلدر اسمه تقارير => add folder: name=تقارير; outcome=proposed
+- احذف الوسبط خالد منصور => delete broker: of=خالد منصور; outcome=proposed
+* طلبات العملا المعلقه => search_client_requests: status=pending
+- مهاامي بكرةة => search_tasks: employee_name=me; day=tomorrow

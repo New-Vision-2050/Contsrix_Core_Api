@@ -1,0 +1,89 @@
+# short messages
+- غياب اليوم => get_attendance: day=today; status=absent
+- متأخرين امس => get_attendance: day=yesterday; status=late
+* الحضور => get_attendance: status!
+- حضور سامي الحربي => get_attendance: employee_name=سامي الحربي
+- مين حضر؟ => get_attendance: day=today; status=present
+- الغياب امبارح => get_attendance: day=yesterday; status=absent
+* التأخير => get_attendance: status=late
+- عدد الموظفين => search_employees: name!
+- المحاسبين => search_employees: job_title=محاسب
+- مهندسين الموقع => search_employees: job_title=مهندس موقع
+* موظفين جدة => search_employees: branch=جدة
+- الموقوفين => search_employees: status=inactive
+- رقم ليلى الشهري => search_employees: name=ليلى الشهري
+- ايميل سامي الحربي => search_employees: name=سامي الحربي
+* وظيفة رائد السالم => search_employees: name=رائد السالم
+- اجازات النهاردة => get_leaves: day=today
+- اجازات بكرة => get_leaves: day=tomorrow
+- اجازات معلقة => get_leaves: status=pending
+* اجازات مرفوضة => get_leaves: status=rejected
+- المشاريع => search_projects: name!
+- مشاريع متوقفة => search_projects: status=stopped
+- مشاريع شغالة => search_projects: status=active
+* مدير برج النخيل؟ => search_projects: name=برج النخيل
+- مجمع الياسمين => search_projects: name=مجمع الياسمين
+- مهامي => search_tasks: employee_name=me
+- مهام النهاردة => search_tasks: day=today
+* مهام بكرة => search_tasks: day=tomorrow
+- مهام معلقة => search_tasks: status=pending
+- مهام ليلى الشهري => search_tasks: employee_name=ليلى الشهري
+- طلبات العملاء => search_client_requests: status!
+* طلبات عملاء مقبولة => search_client_requests: status=accepted
+- العملاء => find_records: type=client
+- الوسطاء => find_records: type=broker
+- الفروع => find_records: type=branch
+* الإدارات => find_records: type=management
+- المنتجات => find_records: type=product
+- الكوبونات => find_records: type=coupon
+- البراندات => find_records: type=brand
+* المستودعات => find_records: type=warehouse
+- المجلدات => find_records: type=folder
+- العطلات => find_records: type=public_holiday
+- أنواع الإجازات => find_records: type=leave_type
+* المسميات الوظيفية => find_records: type=job_title
+- خدمات الموقع => find_records: type=website_service
+- المنتديات => find_records: type=forum
+- مقاولين برج النخيل => find_records: type=project_contractor; project=برج النخيل
+* كادر الياسمين => find_records: type=project_employee; project=الياسمين
+- أوامر عمل برج النخيل => find_records: type=work_order; project=برج النخيل
+- أحياء برج النخيل => find_records: type=project_district; project=برج النخيل
+- إدارات برج النخيل => find_records: type=project_section; project=برج النخيل
+* رقم محمود السيد؟ => find_records: type=client; name=محمود السيد
+- سعر شاشة ذكية => find_records: type=product; name=شاشة ذكية
+- مخزون الشاشة الذكية => find_records: type=product; name=شاشة ذكية
+- موظف جديد => add employee: outcome=asked
+* وسيط جديد => add broker: outcome=asked
+- مشروع جديد => add project: outcome=asked
+- منتج جديد => add product: outcome=asked
+- مقاول جديد => add project_contractor: outcome=asked
+* براند جديد => add brand: outcome=asked
+- فرع جديد => add branch: outcome=asked
+- مجلد جديد => add folder: outcome=asked
+- براند اديداس ضيفه => add brand: name=اديداس; outcome=proposed
+* ضيف براند لينوفو => add brand: name=لينوفو; outcome=proposed
+- فولدر فواتير 2027 => add folder: name=فواتير 2027; outcome=proposed
+- ضيف نوع مشروع طرق => add project_type: name=طرق; outcome=proposed
+- ضيف نوع وظيفة فنية => add job_type: name=فنية; outcome=proposed
+* احذف سامسونج => delete brand: of=سامسونج; outcome=proposed
+- امسح عقود => delete folder: of=عقود; outcome=proposed
+- احذف محمود السيد => delete client: of=محمود السيد; outcome=proposed
+- وقف ليلى الشهري => edit employee: of=ليلى الشهري; status=inactive; outcome=proposed
+* انقل رائد السالم المركز الرئيسي => edit employee: of=رائد السالم
+- سعر الشاشة الذكية 999 => edit product: of=شاشة ذكية; price=999; outcome=proposed
+- مخزون الشاشة الذكية 25 => edit product: of=شاشة ذكية; stock=25; outcome=proposed
+- وقف خصم الصيف => edit coupon: of=خصم الصيف; active=false; outcome=proposed
+* وقف برج النخيل => edit project: of=برج النخيل; status=stopped; outcome=proposed
+- جوال ليلى الشهري 0558889990 => edit employee: of=ليلى الشهري; phone=0558889990; outcome=proposed
+- سامي الحربي مهندس موقع => edit employee: of=سامي الحربي; job_title=مهندس موقع
+- اجازة بكرة => request_leave: start=tomorrow/{+1 day}
+* عايز اجازة => request_leave: outcome=asked/none
+- اجازة الاحد => request_leave: start=sunday/{next sunday}
+- اجازة يومين من الاثنين => request_leave: start=monday/{next monday}; days=2
+- اهلا => none
+* تمام => none
+- ؟ => none
+- الو => none
+- مين معايا => none
+* help => none
+- باي => none

@@ -1,0 +1,70 @@
+# numbers and days
+- مين كان غايب يوم {-2 days}؟ => get_attendance: day={-2 days}; status=absent
+- حضور يوم {-7 days} كله => get_attendance: day={-7 days}; status!
+* مين في اجازة يوم {+5 days}؟ => get_leaves: day={+5 days}
+- مهام يوم {+3 days} => search_tasks: day={+3 days}
+- عايز اجازة من {+10 days} الى {+12 days} عشان فرح اختي => request_leave: start={+10 days}; end={+12 days}
+- اجازة اسبوع من الاحد الجاي => request_leave: start=sunday/{next sunday}; days=7/5/!
+* عايز اجازة الخميس الجاي يوم واحد => request_leave: start=thursday/{next thursday}
+- خلي سعر شاشة ذكية ٩٩٩ => edit product: of=شاشة ذكية; price=999; outcome=proposed
+- سعر الشاشة الذكية 1,250 ريال => edit product: of=شاشة ذكية; price=1250; outcome=proposed
+- خلي سعر الشاشة الذكية 999.5 => edit product: of=شاشة ذكية; price=999.5; outcome=proposed
+* قيمة مشروع برج النخيل مليون ريال => edit project: of=برج النخيل; project_value=1000000; outcome=proposed
+- قيمة مشروع مجمع الياسمين ٧٥٠٠٠٠ => edit project: of=مجمع الياسمين; project_value=750000; outcome=proposed
+- رقم سامي الحربي بقى ٠٥٥٤٣٢١٠٩٨ => edit employee: of=سامي الحربي; phone=0554321098; outcome=proposed
+- غير رقم ليلى الشهري ل +966551239870 => edit employee: of=ليلى الشهري; phone=0551239870; outcome=proposed
+* غير جوال رائد السالم 055 123 9871 => edit employee: of=رائد السالم; phone=0551239871; outcome=proposed
+- خلي كوبون خصم الصيف 15% => edit coupon: of=خصم الصيف; discount_amount=15; outcome=proposed
+- مد كوبون خصم الصيف لحد {+300 days} => edit coupon: of=خصم الصيف; expire_date={+300 days}; outcome=proposed
+- زيارة سلامة في برج النخيل يوم {+4 days} الساعة 11 => add safety_visit: project=برج النخيل; date={+4 days}
+* عطلة عيد الأضحى من 26 مايو ل 30 مايو => add public_holiday: name=عيد الأضحى; from=05-26; to=05-30
+- أمر عمل رقم 30551 في مجمع الياسمين => add work_order: number=30551; project=مجمع الياسمين
+- مخزون شاشة ذكية صفر => edit product: of=شاشة ذكية; stock=0; outcome=proposed
+- غير الرقم الوظيفي لسامي الحربي ل 1045 => edit employee: of=سامي الحربي; job_code=1045; outcome=proposed
+
+# more kinds
+- ضيف فئة إجازات اسمها موظفين المكتب => add leave_category: name=موظفين المكتب; outcome=proposed
+- اعمل نوع إجازة اسمه إجازة امتحانات من غير راتب => add leave_type: name=امتحانات; paid=false
+* عندنا سياسات إجازات ايه؟ => find_records: type=leave_policy
+- ضيف تأمين طبي اسمه تأمين بوبا رقم الوثيقة 4455 => add medical_insurance: name=بوبا; policy_number=4455
+- ضيف عرض سريع اسمه عرض الجمعة على الشاشة الذكية => add flash_deal: name=عرض الجمعة; products=شاشة ذكية
+- اعمل عرض اليوم على منتج شاشة ذكية خصم 20% => add deal_day: product=شاشة ذكية; discount_value=20
+* ضيف قسم في المتجر اسمه أجهزة منزلية => add store_category: name=أجهزة منزلية
+- غير اسم مستودع الرياض لمستودع الرياض الرئيسي => edit warehouse: of=مستودع الرياض; name=مستودع الرياض الرئيسي; outcome=proposed
+- احذف مستودع الرياض => delete warehouse: of=مستودع الرياض; outcome=proposed
+- غير وصف الشاشة الذكية ل شاشة 55 بوصة => edit product: of=شاشة ذكية; description=شاشة 55 بوصة; outcome=proposed
+* ضيف مؤسس اسمه المهندس حسن ومسماه رئيس مجلس الإدارة => add founder: name=المهندس حسن/حسن; job_title=رئيس مجلس الإدارة
+- انزل خبر في الموقع عنوانه افتتاح فرع جديد => add website_news: title=افتتاح فرع جديد
+- ضيف عنوان في الموقع اسمه المكتب الرئيسي => add website_address: title=المكتب الرئيسي
+- ضيف تصنيف خدمات في الموقع اسمه استشارات => add website_category: name=استشارات
+* غير اسم تصنيف تصاميم في الموقع لتصاميم هندسية => edit website_category: of=تصاميم; name=تصاميم هندسية; outcome=proposed
+- تصنيف مشاريع جديد للموقع اسمه فلل => add website_project_category: name=فلل
+- ضيف رابط انستجرام للمتجر https://instagram.com/example => add store_social_link: url=https://instagram.com/example
+- ضيف ميزة في المتجر عنوانها شحن مجاني => add store_feature: title=شحن مجاني
+* ضيف بند اسمه أعمال تشطيب => add term: name=أعمال تشطيب
+- اعمل مجموعة بنود اسمها بنود الحفر => add term_group: name=بنود الحفر
+- ضيف مهمة تصريح اسمها فحص التربة كودها T10 => add permit_task: name=فحص التربة; code=T10
+- امسح نوع المشروع مباني => delete project_type: of=مباني
+* ضيف متطلب وثيقة اسمه شهادة السلامة في مجمع الياسمين => add document_requirement: name=شهادة السلامة; project=مجمع الياسمين
+- غير مقاول شركة الإعمار في برج النخيل السجل التجاري 2020304050 => edit project_contractor: of=شركة الإعمار; commercial_register=2020304050; outcome=proposed
+- مسؤول السلامة عند مقاول شركة الإعمار في برج النخيل اسمه حسام => edit project_contractor: of=شركة الإعمار; safety_officer_name=حسام; outcome=proposed
+- طلب عميل جديد من محمود السيد => add client_request: client=محمود السيد
+* غير وصف منتدى ملتقى الموظفين لمكان الموظفين => edit forum: of=ملتقى الموظفين; description=مكان الموظفين; outcome=proposed
+- اعمل منتدى اسمه اقتراحات الموظفين => add forum: name=اقتراحات الموظفين
+- جروب جديد في ملتقى الموظفين اسمه السلامة => add forum_group: name=السلامة; forum=ملتقى الموظفين
+- امسح إدارة التنفيذ من برج النخيل => delete project_section: of=إدارة التنفيذ; outcome=proposed
+* غير اسم إدارة التنفيذ في برج النخيل لإدارة التشغيل => edit project_section: of=إدارة التنفيذ; name=إدارة التشغيل; outcome=proposed
+- احذف حي الورود من برج النخيل => delete project_district: of=حي الورود; outcome=proposed
+- رجع البراند سامسونج مفعل => edit brand: of=سامسونج; active=true
+- احذف المسمى محاسب => delete job_title: of=محاسب
+* غير اسم نوع الوظيفة وظائف هندسية ل وظائف فنية => edit job_type: of=هندسية; name=وظائف فنية; outcome=proposed
+- احذف عطلة يوم التأسيس => delete public_holiday: of=يوم التأسيس; outcome=proposed
+- غير كود كوبون خصم الصيف ل SUMMER27 => edit coupon: of=خصم الصيف; code=SUMMER27; outcome=proposed
+- أنواع المشاريع اللي عندنا => find_records: type=project_type
+* المسميات الوظيفية ايه => find_records: type=job_title
+- خدمات الموقع الإلكتروني ايه => find_records: type=website_service
+- مين مسؤول السلامة في مقاول شركة الإعمار ببرج النخيل => find_records: type=project_contractor; name=شركة الإعمار
+- المستودعات اللي عندنا فين => find_records: type=warehouse
+* إشعارات الصيانة بتاعة برج النخيل => find_records: type=maintenance_notification; project=برج النخيل
+- متطلبات الوثائق في برج النخيل => find_records: type=document_requirement; project=برج النخيل
+- عروض المتجر السريعة => find_records: type=flash_deal
