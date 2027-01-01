@@ -23,7 +23,7 @@ class SystemPrompt
     private const ASKS_FOR_CHANGE = '/\s[وفب]?(ال)?('
         .'[اتن]?(ضيف|زيد|زود|سجل|حط|غير|عدل|خلي|بدل|نقل|حدث|حذف|مسح|شيل|وقف|سكر|فعل|خفي|رجع|نزل|مد)(ي|لي|ه|ها|و|وه)?'
         .'|[انت]عمل(ي|لي)?|اضف|انشئ|انشر|افتح|سو|الغي|اضافه|انشاء|تسجيل|تعديل|تغيير|تحديث|ايقاف|ازاله|حذف|الغاء|تعيين|بقي|بقت|اتغير|اتنقل|اتنقلت|(طلع|خرج)(ه|ها)?\s.*\sمن'
-        .'|add|create|change|update|edit|rename|make|assign|delete|remove|move|disable|deactivate)\s|\s(جديد|جديده)\s*$/u';
+        .'|add|create|change|update|edit|rename|make|assign|delete|remove|move|disable|deactivate)\s|\s(جديد|جديده)\s*$|^\s(?!في |فيه |هل )\S+(\s\S+)?\s(جديد|جديده)\s(من|اسمه|اسمها|باسم)\s/u';
 
     /** "The price of the golden watch 90": no verb, but a value at the end. A question ends with none. */
     private const GIVES_VALUE = '/^(?!.*\s(كام|كم|مين|منو|ايه|ايش|شو|هات|اعرض|وريني|دور|ابحث|هل|اجازه|راتب|مرتب)\s).*\s(ال)?(سعر|سعره|سعرها|خصم|مخزون|كميه|رصيد|نشاط|عنوان|ايميل|بريد|جوال|موبايل|تليفون|هاتف|رمز|سجل|رقم (المبني|الجوال|الموبايل|التليفون|الهاتف|السجل|البوليصه)|تاريخ|مده|نسبه|ضريبه)\s.*(\s(صفر|\d[\d\s]*)|\s[\w\s]+ (com|net|org|sa|test|eg))\s$/u';
@@ -131,6 +131,7 @@ class SystemPrompt
             preg_match(self::ASKS_FOR_PAY, Words::plain($question)) === 1 => 'الرواتب والبدلات ليست متاحة لك، لا معرفتها ولا تغييرها: قل له ذلك باختصار ولا تستدعِ أي أداة',
             $this->asksForLeave($question) => 'لو يطلب إجازة لنفسه استدعِ request_leave بما كتبه ولا تسأله أنت',
             $this->asksForChange($question) && preg_match(self::ASKED_AS_QUESTION, Words::plain($question)) === 1 => 'يقصد نفّذ، وأنت تقدر: استدعِ change_record الآن بما كتبه',
+            $this->asksForChange($question) && ! $this->sounds($question, self::ASKS_FOR_CHANGE, 'change_record') => 'كتب قيمة جديدة ليحفظها وليس سؤالاً: استدعِ change_record بـ edit وبالقيمة التي كتبها',
             $this->asksForChange($question) => 'لو الرسالة تطلب إضافة أو تعديلاً أو حذفاً استدعِ change_record بما كتبه ولا تسأله أنت',
             default => null,
         };

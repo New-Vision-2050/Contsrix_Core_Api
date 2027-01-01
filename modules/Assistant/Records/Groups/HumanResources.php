@@ -72,7 +72,8 @@ class HumanResources
                     Field::text('name'),
                     Field::lookup('branch', $this->lookups->branches()),
                     Field::monthDay('from', 'date_start'),
-                    Field::monthDay('to', 'date_end'),
+                    // One day was named: it ends on that day.
+                    Field::monthDay('to', 'date_end', fn (array $params, bool $isNew) => $isNew ? $params['date_start'] ?? null : null),
                 ]),
             new Record('advance_policy', Record::routes('advance-policies'), $ofCompany(AdvancePolicy::class), [
                 Field::text('name'),
