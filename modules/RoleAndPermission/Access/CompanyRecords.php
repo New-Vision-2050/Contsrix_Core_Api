@@ -72,6 +72,19 @@ class CompanyRecords
                 ->where('user_id', (string) $user->id)));
     }
 
+    /** Limits a list shared by all companies to its common rows and the caller's own, whose column is `$column`. */
+    public static function commonOrOwn(Builder $query, string $column, Builder|string|null $own = null): Builder
+    {
+        $user = auth('api')->user();
+        if (! $user instanceof User || self::isOfCentralCompany($user)) {
+            return $query;
+        }
+
+        return $query->where(fn (Builder $one) => $one
+            ->whereNull($one->qualifyColumn($column))
+            ->orWhereIn($one->qualifyColumn($column), $own ?? [(string) $user->company_id]));
+    }
+
     private function check(Request $request, User $user): bool
     {
         if (self::isOfCentralCompany($user)) {

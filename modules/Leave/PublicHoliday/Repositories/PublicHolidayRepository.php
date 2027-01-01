@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Modules\Leave\PublicHoliday\Repositories;
 
 use BasePackage\Shared\Repositories\BaseRepository;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Modules\Company\ManagementHierarchy\Models\ManagementHierarchy;
-use Ramsey\Uuid\UuidInterface;
 use Modules\Leave\PublicHoliday\Models\PublicHoliday;
+use Modules\RoleAndPermission\Access\CompanyRecords;
+use Ramsey\Uuid\UuidInterface;
 use Illuminate\Support\Collection as SupportCollection;
 
 
@@ -33,7 +35,7 @@ class PublicHolidayRepository extends BaseRepository
 
     public function paginatedWithConditions(array $conditions = [], $page = 1, $perPage = 10, ?int $periodYear = null, ?int $periodMonth = null, ?array $filters = null)
     {
-        $query = $this->model->where($conditions)->with(['days', 'branch'])->filter($filters ?? request()->all());
+        $query = $this->ofCaller()->where($conditions)->with(['days', 'branch'])->filter($filters ?? request()->all());
         if ($periodYear !== null) {
             $start = Carbon::create($periodYear, $periodMonth ?? 1, 1)->startOfDay();
             $end = $periodMonth !== null ? $start->copy()->endOfMonth() : $start->copy()->endOfYear();
@@ -99,9 +101,16 @@ class PublicHolidayRepository extends BaseRepository
             ->get(['branch_id', 'date_start', 'date_end']);
     }
 
+    /** The holidays of whole countries, and those of the branches of the caller's company. */
+    private function ofCaller(): Builder
+    {
+        return CompanyRecords::commonOrOwn($this->model->newQuery(), 'branch_id', ManagementHierarchy::query()
+            ->withoutGlobalScopes()->select('id')->where('company_id', auth('api')->user()?->company_id));
+    }
+
     public function getForExport(array $filters = []): SupportCollection
     {
-        $query = $this->model->newQuery()
+        $query = $this->ofCaller()
             ->with('branch:id,name');
 
         // Apply name filter if provided

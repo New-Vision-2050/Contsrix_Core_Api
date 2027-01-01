@@ -102,6 +102,8 @@ class UserCanAccessManagementHierarchyRepository extends BaseRepository
      */
     public function getAllWithPagination(?int $page = null, ?int $perPage = 10): Collection
     {
-        return $this->paginatedList([], $page, $perPage);
+        // The table doesn't say whose it is, its users do
+        return $this->model->newQuery()->whereHas('user', fn ($user) => $user->where('company_id', tenant('id')))
+            ->forPage($page, $perPage)->orderByDesc('created_at')->get();
     }
 }

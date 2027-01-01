@@ -203,15 +203,10 @@ class CompanyRepository extends BaseRepository
             ->first();
     }
 
-    public function whereIn($column, array $conditions)
+    /** @param  list<string>  $ids */
+    public function getCompanies(array $ids): Collection
     {
-        $this->model->whereIn($column, $conditions);
-        return $this;
-    }
-
-    public function get()
-    {
-        return $this->model->with($this->relations)->get();
+        return $this->model->newQuery()->whereKey($ids)->with($this->relations)->get();
     }
 
     public function getCurrentCompany() : Company

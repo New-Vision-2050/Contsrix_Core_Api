@@ -11,7 +11,8 @@ use Spatie\Permission\PermissionRegistrar;
 /**
  * Adds and removes company permissions without changing what people can do today.
  *
- * - A new permission goes to every role, package and user that holds one of the permissions it takes over from.
+ * - A new permission goes to every role and package that holds one of the permissions it takes over from, never to a
+ *   person directly: people get their permissions from their role.
  *   The package matters: a company's roles lose every permission that its packages don't hold.
  * - A removed permission is first written down with everyone who held it, so it can be put back.
  */
@@ -24,11 +25,13 @@ class PermissionRollout
         'model_has_permissions' => ['model_type', 'model_uuid', 'company_id'],
     ];
 
+    private const RECEIVERS = ['role_has_permissions', 'package_permission'];
+
     private const REMOVALS = 'permission_removals';
 
     /**
      * @param  array<string, list<string>>  $permissions  key of the permission => keys or names it takes over from
-     * @return array<string, array<string, int>> key => how many roles, packages and users got it
+     * @return array<string, array<string, int>> key => how many roles and packages got it
      */
     public function add(array $permissions): array
     {
@@ -48,8 +51,8 @@ class PermissionRollout
                     ->whereIn('name', array_map(fn (string $source) => $config[$source] ?? $source, $from))
                     ->pluck('id');
 
-                foreach (self::HOLDERS as $table => $columns) {
-                    $given[$key][$table] = $this->copyHolders($table, $columns, $id, $sources->all());
+                foreach (self::RECEIVERS as $table) {
+                    $given[$key][$table] = $this->copyHolders($table, self::HOLDERS[$table], $id, $sources->all());
                 }
             }
 

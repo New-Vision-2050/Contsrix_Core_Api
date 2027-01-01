@@ -401,15 +401,16 @@ class UserRepository extends BaseRepository
         $this->model->where($conditions)->delete();
     }
 
-    public function getWithoutTenancy()
+    /**
+     * The companies where this person has an account. Somebody can have one in each of several.
+     *
+     * @param  array<string, string>  $person  an email, or a `global_company_user_id`
+     * @return list<string>
+     */
+    public function getCompanyIdsOf(array $person): array
     {
-        $this->model->withoutTenancy();
-        return $this;
-    }
-
-    public function getWherePluck(array $conditions, $pluck): array
-    {
-        return $this->model->where($conditions)->pluck($pluck)->toArray();
+        return User::withoutTenancy()->where($person)->whereNotNull('company_id')->distinct()->pluck('company_id')
+            ->map(fn ($id) => (string) $id)->all();
     }
 
     public function getAdminUsersFromCentralCompanies($page, $perPage)

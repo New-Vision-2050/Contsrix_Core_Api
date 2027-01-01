@@ -7,17 +7,19 @@ namespace Modules\Project\ProjectType\Services;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\Project\ProjectType\Models\ProjectManagement;
 use Modules\Project\ProjectType\Repositories\ProjectManagementRepository;
+use Modules\RoleAndPermission\Access\ProjectRoleAccess;
 
 class ProjectManagementService
 {
     public function __construct(
-        private readonly ProjectManagementRepository $repository
+        private readonly ProjectManagementRepository $repository,
+        private readonly ProjectRoleAccess $projects,
     ) {
     }
 
     public function list(): Collection
     {
-        return $this->repository->list();
+        return ProjectManagement::query()->whereIn('project_id', $this->projects->readable(auth('api')->user()))->orderBy('id')->get();
     }
 
     public function get(int $id): ProjectManagement

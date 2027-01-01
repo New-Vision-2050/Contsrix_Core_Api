@@ -42,6 +42,7 @@ use Modules\UserInfo\UserEducationalCourse\Models\UserEducationalCourse;
  */
 return [
     // False lets everyone who is signed in through, as before the rules, except on the routes below. For an emergency.
+    // Records of other companies stay closed: that check has its own switch, in config/company_records.php.
     'enforced' => (bool) env('API_ACCESS_ENFORCED', true),
 
     // These asked for a permission of their own before they got a rule, so the switch does not open them
@@ -50,6 +51,8 @@ return [
         'GET companies/company-profile/company-branches',
         'GET company-users/show-identity-data/{id?}',
         'GET leave-requests/{id}',
+        'GET projects/notifications/site-status-types',
+        'GET projects/notifications/site-status-types/with-keys',
         'GET users/admin-users',
         'GET users/{id}',
         'DELETE projects/notifications/{id}',

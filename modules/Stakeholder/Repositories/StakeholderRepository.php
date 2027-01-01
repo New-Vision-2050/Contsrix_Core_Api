@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Stakeholder\Repositories;
 
 use BasePackage\Shared\Repositories\BaseRepository;
+use Modules\RoleAndPermission\Access\CompanyRecords;
 use Modules\Stakeholder\Models\Stakeholder;
 use Ramsey\Uuid\UuidInterface;
 
@@ -17,11 +18,13 @@ class StakeholderRepository extends BaseRepository
 
     public function getStakeholderList(?int $page = null, ?int $perPage = 10): array
     {
-        return $this->paginated(
-            [],
-            page: $page,
-            perPage: $perPage,
-        );
+        $query = CompanyRecords::commonOrOwn($this->model->newQuery()->filter(request()->all()), 'company_id');
+        $count = $query->count();
+
+        return [
+            ...$this->getPaginationInformation($page ?? 1, $perPage, $count),
+            'data' => $query->forPage($page ?? 1, $perPage)->orderByDesc('created_at')->get(),
+        ];
     }
 
     public function getStakeholder(UuidInterface $id): Stakeholder
