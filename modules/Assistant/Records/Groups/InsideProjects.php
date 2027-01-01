@@ -46,7 +46,8 @@ class InsideProjects
     /** @return list<Record> */
     public function records(): array
     {
-        $changesProject = array_fill_keys(['add', 'edit', 'delete'], [Permission::PROJECT_MANAGEMENT_UPDATE()]);
+        // Who has a role in the project may have it without changing projects, so ProjectAccess decides.
+        $seesProject = array_fill_keys(['add', 'edit', 'delete'], [Permission::PROJECT_MANAGEMENT_VIEW()]);
         $contractor = new Lookup($this->of(ProjectContractor::class));
         $onNew = fn (string $value) => fn (array $params, bool $isNew) => $isNew ? $value : null;
 
@@ -69,7 +70,7 @@ class InsideProjects
                 // The screen's API replaces the whole list.
                 Field::silent('representatives', fn (ProjectContractor $contractor) => $contractor->representatives()->get()
                     ->map->only(['name', 'mobile', 'nationality'])->all()),
-            ], detail: $this->nameOfProject(...), permissions: $changesProject, guard: $this->guard('project_contractor'), within: 'project'),
+            ], detail: $this->nameOfProject(...), permissions: $seesProject, guard: $this->guard('project_contractor'), within: 'project'),
 
             new Record('project_employee', ['add' => 'POST projects/employees/assign'] + Record::routes('projects/employees', only: ['delete']),
                 $this->of(ProjectEmployee::class, 'project_employee'), [
@@ -105,7 +106,7 @@ class InsideProjects
                 Field::text('notes', 'note_from_permit_to_departments'),
             ],
                 detail: fn (ProjectOrderPermit $order) => [$order->orderPermit?->code, ...$this->nameOfProject($order)],
-                permissions: $changesProject, savesPart: true, guard: $this->guard('work_order'), rows: 'work_orders', within: 'project'),
+                permissions: $seesProject, savesPart: true, guard: $this->guard('work_order'), rows: 'work_orders', within: 'project'),
 
             new Record('document_requirement', Record::routes('projects/{project}/requirements'), $this->of(ProjectRequirement::class, 'document_requirement'), [
                 $this->project('project'),
@@ -126,6 +127,7 @@ class InsideProjects
                 Field::number('completion_percentage'),
                 Field::choice('evaluation_status', ['pending_acceptance', 'under_review', 'in_progress', 'approved', 'rejected']),
             ], title: 'required_document_name', detail: fn (ProjectRequirement $requirement) => [$requirement->requirement_code, ...$this->nameOfProject($requirement)],
+                buttons: array_fill_keys(['add', 'edit', 'delete'], [Permission::PROJECT_REQUIREMENT_LIST()]),
                 savesPart: true, guard: $this->guard('document_requirement'), rows: 'requirements', within: 'project'),
 
             new Record('safety_visit', Record::routes('projects/{project}/safety'), $this->of(SafetyRecord::class, 'safety_visit'), [
@@ -141,7 +143,7 @@ class InsideProjects
             ],
                 title: fn (SafetyRecord $visit) => $visit->morphable?->name ?? $visit->morphable?->notification_number,
                 detail: fn (SafetyRecord $visit) => [$visit->date?->toDateString(), $visit->assignedUser?->name, ...$this->nameOfProject($visit)],
-                permissions: $changesProject, savesPart: true, guard: $this->guardVisit(...), within: 'project'),
+                permissions: $seesProject, savesPart: true, guard: $this->guardVisit(...), within: 'project'),
 
             new Record('maintenance_notification', Record::routes('projects/notifications'), fn (Viewer $viewer, array $params = []) => $this->of(ProjectNotification::class, 'maintenance_notification')($viewer, $params)
                 ->where('project_notifications.company_id', $viewer->user->company_id)->where('status', '!=', 'draft'), [

@@ -55,21 +55,14 @@ class Store
             fn (array $params) => ($value = $this->lookups->ofCity($column)($params)) === null ? null : (float) $value,
         )->follows('city_id');
 
-        // One page of settings holds the banners, features and branches, with the same buttons.
-        $ofPageSettings = [
-            'list' => [Permission::ECOMMERCE_BANNER_LIST()],
-            'add' => [Permission::ECOMMERCE_BANNER_CREATE()],
-            'edit' => [Permission::ECOMMERCE_BANNER_UPDATE()],
-            'is_active' => [Permission::ECOMMERCE_BANNER_ACTIVATE()],
-        ];
-
         return [
             new Record('store_category', $routes('categories', 'POST'), $own(EcoCategory::class), [
                 ...$name,
                 Field::lookup('parent', $this->lookups->own(EcoCategory::class), 'parent_id'),
                 Field::number('priority'),
             ], guard: $this->lookups->guardTree(...)),
-            new Record('brand', $routes('brands', 'POST'), $own(EcoBrand::class), [...$name, ...$description, $active->through('PATCH ecommerce/dashboard/brands/{id}/toggle-active')]),
+            new Record('brand', $routes('brands', 'POST'), $own(EcoBrand::class), [...$name, ...$description, $active->through('PATCH ecommerce/dashboard/brands/{id}/toggle-active')],
+                buttons: ['is_active' => [Permission::ECOMMERCE_ECO_BRAND_ACTIVATE()]]),
             new Record('warehouse', Record::routes('ecommerce/warehouses'), $own(Warehous::class), [
                 Field::text('name'),
                 Field::yesNo('default', 'is_default', default: false),
@@ -148,7 +141,7 @@ class Store
                 Field::text('description'),
                 Field::choice('place', self::PLACES, 'type'),
                 $active,
-            ], title: 'title', buttons: $ofPageSettings, savesPart: true),
+            ], title: 'title', buttons: ['is_active' => [Permission::ECOMMERCE_FEATURE_ACTIVATE()]], savesPart: true),
             new Record('store_branch', $routes('store-branches'), $own(StoreBranch::class), [
                 Field::text('name'),
                 Field::choice('place', self::PLACES, 'type', 'contact_us'),
@@ -157,7 +150,7 @@ class Store
                 Field::phone(),
                 Field::email(),
                 $active,
-            ], buttons: $ofPageSettings, savesPart: true),
+            ], buttons: ['is_active' => [Permission::ECOMMERCE_STORE_BRANCH_ACTIVATE()]], savesPart: true),
             new Record('store_social_link', $routes('social_media'), $own(SocialMedia::class), [
                 Field::lookup('network', $this->lookups->shared(SocialIcon::class), 'social_icons_id'),
                 Field::text('url'),

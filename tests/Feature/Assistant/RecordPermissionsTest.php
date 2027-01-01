@@ -92,8 +92,12 @@ class RecordPermissionsTest extends TestCase
 
         $this->assertSame([[Permission::ORGANIZATION_BRANCH_DELETE()], [Permission::ORGANIZATION_MANAGEMENT_DELETE()]], $needed('management', 'delete'));
         $this->assertSame([[Permission::COMPANY_PROFILE_BRANCH_CREATE()]], $needed('branch', 'add'));
-        $this->assertSame([[Permission::ECOMMERCE_STORE_BRANCH_UPDATE()], [Permission::ECOMMERCE_BANNER_UPDATE()]], $needed('store_branch', 'edit'));
-        $this->assertSame([[Permission::ECOMMERCE_FEATURE_LIST()], [Permission::ECOMMERCE_BANNER_LIST()]], $needed('store_feature', 'list'));
+        $this->assertSame([[Permission::ECOMMERCE_STORE_BRANCH_UPDATE()]], $needed('store_branch', 'edit'));
+        $this->assertSame([[Permission::ECOMMERCE_STORE_BRANCH_ACTIVATE()]], $needed('store_branch', 'is_active'));
+        $this->assertSame([[Permission::ECOMMERCE_FEATURE_LIST()]], $needed('store_feature', 'list'));
+        $this->assertContains([Permission::ECOMMERCE_ECO_BRAND_ACTIVATE()], $needed('brand', 'is_active'));
+        $this->assertSame([[Permission::MEDICAL_INSURANCE_DELETE()]], $needed('medical_insurance', 'delete'));
+        $this->assertSame([[Permission::MEDICAL_INSURANCE_LIST()]], $needed('medical_insurance', 'list'));
         $this->assertSame([[Permission::ECOMMERCE_COUPON_ACTIVATE()]], $needed('coupon', 'is_active'));
         $this->assertSame([[Permission::ORGANIZATION_JOB_TYPE_ACTIVATE()]], $needed('job_type', 'status'));
         $this->assertSame([[Permission::PROFILE_CONTACT_INFO_UPDATE()], [Permission::USER_PROFILE_CONTACT_UPDATE()]], $needed('employee', 'phone'));
