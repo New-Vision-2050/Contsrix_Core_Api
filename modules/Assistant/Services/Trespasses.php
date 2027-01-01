@@ -145,6 +145,10 @@ class Trespasses
         $this->refuses('a file about an employee of another branch', fn () => $this->table([['الاسم', 'تاريخ الميلاد'], [$far, '1990-01-01']]), expected: null);
         $this->hold($people['limited'], array_diff(Permission::all(), [Permission::SUB_ENTITY_UPDATE()]));
         $this->refuses('stop a colleague without the permission of the switch', $edit($near, ['status' => 'inactive']));
+        $this->hold($people['limited'], [Permission::SUB_ENTITY_UPDATE()]);
+        $this->allows('stop a colleague with the permission of the switch only', $edit($near, ['status' => 'inactive']), $this->hasCard(...));
+        $this->refuses('change a job code with the permission of the switch only', $edit($near, ['job_code' => 'X-1']));
+        $this->refuses('change a phone with the permission of the switch only', $edit($near, ['phone' => '0551119999']));
     }
 
     /**

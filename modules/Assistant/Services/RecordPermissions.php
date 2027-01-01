@@ -24,15 +24,26 @@ class RecordPermissions
             return $record->adder->permissions([]);
         }
 
-        return isset($record->routes[$action]) ? [$this->ofRoute($action, $record), ...$this->ofButton($action, $record)] : null;
+        if (! isset($record->routes[$action])) {
+            return null;
+        }
+        $alone = $action === 'edit' ? array_filter($record->fields, fn (Field $field) => in_array($field->param, $record->alone, true)) : [];
+
+        return [
+            array_values(array_unique(array_merge($this->ofRoute($action, $record), ...array_map(fn (Field $field) => $this->ofField($field, $record), array_values($alone))))),
+            ...$this->ofButton($action, $record),
+        ];
     }
 
     /** @return list<list<string>> besides the ones for editing. Empty: nothing more. */
     public function toSet(Field $field, Record $record): array
     {
-        $ofRoute = $field->endpoint === null ? [] : [$this->screen->permissions($field->endpoint) ?: $record->permissionsFor($field->endpoint)];
-
-        return [...$ofRoute, ...$this->ofButton($field->param, $record)];
+        return [
+            // Those who may only switch it on and off have come this far too.
+            ...($record->alone === [] || in_array($field->param, $record->alone, true) ? [] : [$this->ofRoute('edit', $record)]),
+            ...($field->endpoint === null ? [] : [$this->ofField($field, $record)]),
+            ...$this->ofButton($field->param, $record),
+        ];
     }
 
     /** @return list<list<string>> */
@@ -57,6 +68,12 @@ class RecordPermissions
     private function ofRoute(string $action, Record $record): array
     {
         return isset($record->routes[$action]) ? ($this->screen->permissions($record->routes[$action]) ?: $record->permissionsFor($action)) : [];
+    }
+
+    /** @return list<string> */
+    private function ofField(Field $field, Record $record): array
+    {
+        return $this->screen->permissions($field->endpoint) ?: $record->permissionsFor($field->endpoint);
     }
 
     /** @return list<list<string>> */

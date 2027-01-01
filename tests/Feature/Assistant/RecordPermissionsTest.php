@@ -68,7 +68,10 @@ class RecordPermissionsTest extends TestCase
                 $this->assertTrue($mayWith($all), "{$action} {$type} with all of them");
                 $this->assertFalse($mayWith([]), "{$action} {$type} with none");
                 foreach ($needed as $group) {
-                    $this->assertFalse($mayWith(array_diff(Permission::all(), $group)), "{$action} {$type} with all but {$group[0]}");
+                    // Whoever may change a thing may see it, so for seeing it the whole feature is taken away.
+                    $without = Str::endsWith($group[0], ['.list', '.view']) ? array_filter(Permission::all(), fn (string $name) => ! Str::startsWith($name, array_map(fn (string $one) => Str::beforeLast($one, '.').'.', $group)))
+                        : array_diff(Permission::all(), $group);
+                    $this->assertFalse($mayWith($without), "{$action} {$type} with all but {$group[0]}");
                 }
                 $checked++;
             }
@@ -100,7 +103,8 @@ class RecordPermissionsTest extends TestCase
         $this->assertSame([[Permission::MEDICAL_INSURANCE_LIST()]], $needed('medical_insurance', 'list'));
         $this->assertSame([[Permission::ECOMMERCE_COUPON_ACTIVATE()]], $needed('coupon', 'is_active'));
         $this->assertSame([[Permission::ORGANIZATION_JOB_TYPE_ACTIVATE()]], $needed('job_type', 'status'));
-        $this->assertSame([[Permission::PROFILE_CONTACT_INFO_UPDATE()], [Permission::USER_PROFILE_CONTACT_UPDATE()]], $needed('employee', 'phone'));
+        $this->assertSame([[Permission::USER_UPDATE()], [Permission::PROFILE_CONTACT_INFO_UPDATE()], [Permission::USER_PROFILE_CONTACT_UPDATE()]], $needed('employee', 'phone'));
+        $this->assertSame([[Permission::SUB_ENTITY_UPDATE()]], $needed('employee', 'status'));
         $this->assertContains([Permission::SUB_ENTITY_UPDATE()], $needed('client', 'status'));
     }
 

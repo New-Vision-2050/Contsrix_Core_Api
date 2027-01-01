@@ -115,6 +115,10 @@ class RecordForm
             throw new NothingToChange(__('assistant_records.already_so'));
         }
 
+        foreach ($requests as $to => $sent) {
+            $this->assertOpen($record, $model === null ? 'add' : 'edit', self::url($to, (string) $model?->getKey(), $params), $sent);
+        }
+
         $warning = $record->guard === null ? null : ($record->guard)($model === null ? 'add' : 'edit', $model, $params, $changed, $viewer);
 
         return [
@@ -334,6 +338,18 @@ class RecordForm
         return $needs[0] ?? __('assistant.need.choose', [
             'label' => $field->label(), 'choices' => $field->lookup->names($viewer, $params, null)->first(),
         ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     *
+     * @throws NotReady when the route refuses this user
+     */
+    public function assertOpen(Record $record, string $action, string $endpoint, array $params): void
+    {
+        throw_unless($this->screen->isOpen($endpoint, $params), new NotReady(__('assistant.no_permission_to', [
+            'action' => __("assistant_records.action.{$action}", ['type' => $record->label()]),
+        ])));
     }
 
     private function assertAllowed(Record $record, Field $field): void

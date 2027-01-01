@@ -226,6 +226,7 @@ class ChangeRecordTool implements WriteTool
         }
 
         $was = $this->form->current($record, $model);
+        $this->form->assertOpen($record, $action, RecordForm::url($endpoint, (string) $model->getKey(), $was), $record->deleteParams);
         $warning = $record->guard === null ? null : ($record->guard)($action, $model, $was, [], $viewer);
 
         return new Proposal(

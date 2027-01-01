@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\Request as RequestFacade;
 use Illuminate\Support\MessageBag;
 use Illuminate\Validation\Validator;
 use Modules\Assistant\Exceptions\NotReady;
+use Modules\RoleAndPermission\Access\ApiAccess;
+use Modules\RoleAndPermission\Access\ApiAccessRules;
 use ReflectionMethod;
 use RuntimeException;
 
@@ -29,7 +31,12 @@ class ScreenRequest
 {
     private const PREFIX = 'api/v1/';
 
-    public function __construct(private readonly Application $app, private readonly Router $router) {}
+    public function __construct(
+        private readonly Application $app,
+        private readonly Router $router,
+        private readonly ApiAccessRules $rules,
+        private readonly ApiAccess $access,
+    ) {}
 
     /** @return list<string> any of them opens the route. Empty: the route itself asks for none. */
     public function permissions(string $endpoint): array
@@ -46,6 +53,22 @@ class ScreenRequest
         }
 
         return [];
+    }
+
+    /**
+     * Some routes decide by the record in the request, such as by the project it is in. Asked before the card,
+     * so that nobody confirms what is refused after that. The route asks again when it is called.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function isOpen(string $endpoint, array $params): bool
+    {
+        $request = $this->request($endpoint, $params);
+        $route = $this->router->getRoutes()->match($request);
+        $request->setRouteResolver(fn () => $route);
+
+        return ! config('api_access.enforced', true) || $this->rules->hasOwnPermission($route)
+            || $this->during($request, fn () => $this->access->allows($request, $this->rules->for($route) ?? ['closed']));
     }
 
     /**
