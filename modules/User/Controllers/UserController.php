@@ -17,6 +17,7 @@ use Modules\CompanyUser\Requests\Broker\GetBrokerRequest;
 use Modules\User\Presenters\UserBranchesPresenter;
 use Modules\User\Presenters\UserRolesPresenter;
 use Modules\User\Presenters\UserWithPermissionPresenter;
+use Modules\User\Middleware\SupportManagersAccess;
 use Modules\User\Requests\ExportUsersRequest;
 use Modules\Company\CompanyCore\Presenters\CompanyPresenter;
 use Modules\RoleAndPermission\Presenters\PermissionPresenter;
@@ -240,6 +241,13 @@ class UserController extends Controller
             (int)$request->get('page', 1),
             (int)$request->get('per_page', 10)
         );
+
+        if ($request->attributes->get(SupportManagersAccess::NAMES_ONLY)) {
+            return Json::items(
+                $list['data']->map(fn ($user) => ['id' => $user->id, 'name' => $user->name])->all(),
+                paginationSettings: $list['pagination'],
+            );
+        }
 
         return Json::items(UserPresenter::collection($list['data']), paginationSettings: $list['pagination']);
     }
