@@ -13,6 +13,7 @@ use Modules\Assistant\Services\AssistantAccess;
 use Modules\Assistant\Services\SystemPrompt;
 use Modules\Assistant\Services\ToolRegistry;
 use Modules\Assistant\Services\TurnService;
+use Modules\Assistant\Support\Words;
 
 /**
  * What the assistant service may do during one turn.
@@ -26,6 +27,16 @@ class TurnController extends Controller
         private readonly TurnService $turns,
     ) {}
 
+    /** The part of every question that never changes. The service keeps the model warm with it. */
+    public function prompt(): JsonResponse
+    {
+        return response()->json([
+            'provider' => config('assistant.provider'),
+            'system' => $this->prompt->text(),
+            'tools' => $this->tools->definitions(),
+        ]);
+    }
+
     public function context(Request $request): JsonResponse
     {
         $turn = $this->turn($request);
@@ -34,7 +45,7 @@ class TurnController extends Controller
             'provider' => $turn->provider,
             'max_steps' => config('assistant.max_steps'),
             'system' => $this->prompt->text(),
-            'tools' => $this->tools->availableToCurrentUser(),
+            'tools' => $this->tools->definitions(),
             'messages' => $this->turns->history($turn),
         ]);
     }
@@ -42,6 +53,7 @@ class TurnController extends Controller
     public function tool(Request $request, string $tool): JsonResponse
     {
         $turn = $this->turn($request);
+        app()->setLocale(Words::languageOf($this->turns->question($turn)));
 
         return response()->json($this->tools->call(
             $tool,

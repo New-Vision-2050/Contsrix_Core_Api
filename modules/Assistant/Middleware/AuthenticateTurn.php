@@ -21,9 +21,6 @@ class AuthenticateTurn
 
     public function handle(Request $request, Closure $next): Response
     {
-        $secret = (string) config('assistant.service_secret');
-        abort_unless($secret !== '' && hash_equals($secret, (string) $request->header('X-Assistant-Secret')), 401);
-
         $turn = Turn::query()->withoutTenancy()
             ->where('token_hash', hash('sha256', (string) $request->header('X-Assistant-Turn')))
             ->where('status', TurnStatus::RUNNING)

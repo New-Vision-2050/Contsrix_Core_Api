@@ -9,6 +9,7 @@ use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Services\EmployeeScope;
 use Modules\Assistant\Support\Day;
+use Modules\Assistant\Support\Words;
 use Modules\Attendance\Models\LeaveRequest;
 use Modules\RoleAndPermission\Enums\Permission;
 
@@ -28,7 +29,7 @@ class GetLeavesTool implements Tool
 
     public function description(): string
     {
-        return 'يرجع طلبات إجازات الموظفين. من في إجازة في يوم معين: أرسل day مع status=approved.';
+        return 'يرجع طلبات إجازات الموظفين. من في إجازة في يوم معين: أرسل day مع status=approved. لو السؤال لم يذكر يوماً فلا ترسل day.';
     }
 
     public function parameters(): array
@@ -61,6 +62,27 @@ class GetLeavesTool implements Tool
     public function fields(): array
     {
         return ['name' => true, 'leave' => false, 'from' => false, 'to' => false, 'days' => false, 'status' => false];
+    }
+
+    public function heading(array $arguments, ToolResult $result): string
+    {
+        $day = $result->summary['day'] ?? null;
+        $key = match (true) {
+            $day === null => 'leaves',
+            ($arguments['status'] ?? null) === LeaveRequest::STATUS_APPROVED => 'on_leave',
+            default => 'leaves_on',
+        };
+
+        return __("assistant.heading.{$key}", ['total' => $result->total, 'day' => $day === null ? null : Day::forPeople($day)]);
+    }
+
+    public function line(array $row): string
+    {
+        return Words::join([
+            $row['name'], $row['leave'],
+            __('assistant.period', ['from' => $row['from'], 'to' => $row['to']]),
+            __("assistant.status.{$row['status']}"),
+        ]);
     }
 
     public function run(array $arguments, Viewer $viewer): ToolResult

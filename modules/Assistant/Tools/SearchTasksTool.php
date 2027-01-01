@@ -64,6 +64,16 @@ class SearchTasksTool implements Tool
         return ['title' => false, 'employee' => true, 'day' => false, 'status' => false];
     }
 
+    public function heading(array $arguments, ToolResult $result): string
+    {
+        return __('assistant.heading.tasks', ['total' => $result->total]);
+    }
+
+    public function line(array $row): string
+    {
+        return Words::join([$row['title'], $row['employee'], $row['day'], __("assistant.status.{$row['status']}")]);
+    }
+
     public function run(array $arguments, Viewer $viewer): ToolResult
     {
         $employee = $arguments['employee_name'] ?? null;
@@ -93,6 +103,6 @@ class SearchTasksTool implements Tool
             ])
             ->all();
 
-        return new ToolResult($total, $rows, $seesOthers ? [] : ['note' => 'هذه مهام المستخدم فقط، وليس لديه صلاحية رؤية مهام غيره']);
+        return new ToolResult($total, $rows, note: $seesOthers ? null : 'own_tasks');
     }
 }

@@ -1,5 +1,5 @@
 import { config } from "./config.ts";
-import type { ToolCall, TurnContext } from "./providers/types.ts";
+import type { Prompt, ToolCall, TurnContext } from "./providers/types.ts";
 
 export class TurnRefused extends Error {}
 
@@ -11,6 +11,13 @@ export type TurnResult = {
   output_tokens: number;
   cost_usd: number;
   error?: string;
+};
+
+export type ToolOutput = {
+  /** What the model reads. */
+  content: string;
+  /** The finished answer, written by the backend. The model has nothing to add to it. */
+  answer?: string | undefined;
 };
 
 /** The backend, through one turn token. Every permission is decided there. */
@@ -25,29 +32,45 @@ export class Backend {
     return this.#call("GET", "", undefined, signal);
   }
 
-  async tool(call: ToolCall, signal: AbortSignal): Promise<string> {
-    const result = await this.#call("POST", `/tools/${encodeURIComponent(call.name)}`, { arguments: call.arguments }, signal);
-    return JSON.stringify(result);
+  async tool(call: ToolCall, signal: AbortSignal): Promise<ToolOutput> {
+    const path = `/tools/${encodeURIComponent(call.name)}`;
+    const { answer, ...data } = await this.#call<{ answer?: string }>("POST", path, { arguments: call.arguments }, signal);
+    return { content: JSON.stringify(data), answer };
   }
 
   finish(result: TurnResult): Promise<unknown> {
     return this.#call("POST", "/finish", result, AbortSignal.timeout(10_000));
   }
 
-  async #call<T>(method: string, path: string, body: unknown, signal: AbortSignal): Promise<T> {
-    const response = await fetch(`${config.backendUrl}/api/v1/assistant/turn${path}`, {
-      method,
-      signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        "X-Assistant-Turn": this.#token,
-        "X-Assistant-Secret": config.serviceSecret,
-      },
-      ...(body !== undefined && { body: JSON.stringify(body) }),
-    });
-    if (response.status === 401 || response.status === 403) throw new TurnRefused();
-    if (!response.ok) throw new Error(`backend answered ${response.status} on ${path || "/"}`);
-    return (await response.json()) as T;
+  #call<T>(method: string, path: string, body: unknown, signal: AbortSignal): Promise<T> {
+    return callBackend<T>(method, `/turn${path}`, body, signal, { "X-Assistant-Turn": this.#token });
   }
+}
+
+/** The text in front of every question. It belongs to no user. */
+export function fetchPrompt(): Promise<Prompt> {
+  return callBackend("GET", "/prompt", undefined, AbortSignal.timeout(30_000));
+}
+
+async function callBackend<T>(
+  method: string,
+  path: string,
+  body: unknown,
+  signal: AbortSignal,
+  headers: Record<string, string> = {},
+): Promise<T> {
+  const response = await fetch(`${config.backendUrl}/api/v1/assistant${path}`, {
+    method,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-Assistant-Secret": config.serviceSecret,
+      ...headers,
+    },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+  });
+  if (response.status === 401 || response.status === 403) throw new TurnRefused();
+  if (!response.ok) throw new Error(`backend answered ${response.status} on ${path}`);
+  return (await response.json()) as T;
 }

@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { TurnRefused } from "./backend.ts";
 import { config } from "./config.ts";
 import { runTurn, type TurnEvent } from "./turn.ts";
+import { keepWarm } from "./warm.ts";
 
 const CORS = {
   // No cookies are involved: the only key is the turn token, in a header.
@@ -70,6 +71,7 @@ export const server = createServer((request, response) => {
 });
 
 server.listen(config.port, () => console.log(`assistant listening on ${config.port}, backend ${config.backendUrl}`));
+keepWarm(() => running.size > 0);
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => {
     server.close(() => process.exit(0));

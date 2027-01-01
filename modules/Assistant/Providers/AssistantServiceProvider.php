@@ -6,6 +6,7 @@ namespace Modules\Assistant\Providers;
 
 use BasePackage\Shared\Module\ModuleServiceProvider;
 use Illuminate\Support\Facades\Route;
+use Modules\Assistant\Commands\ReportCommand;
 use Modules\Assistant\Services\ToolRegistry;
 use Modules\Assistant\Tools\GetAttendanceTool;
 use Modules\Assistant\Tools\GetLeavesTool;
@@ -34,6 +35,7 @@ class AssistantServiceProvider extends ModuleServiceProvider
     public function boot(): void
     {
         $this->registerMigrations();
+        $this->commands([ReportCommand::class]);
     }
 
     public function register(): void

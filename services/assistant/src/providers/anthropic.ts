@@ -7,7 +7,7 @@ export function anthropicSession(context: TurnContext): Session {
   if (!config.anthropic.apiKey) throw new Error("ANTHROPIC_API_KEY is not set");
 
   const client = new Anthropic({ apiKey: config.anthropic.apiKey });
-  const messages: Anthropic.Beta.BetaMessageParam[] = context.messages.map((message) => ({ ...message }));
+  const messages: Anthropic.Beta.BetaMessageParam[] = context.messages.map(({ role, content }) => ({ role, content }));
   const tools: Anthropic.Beta.BetaTool[] = context.tools.map((tool) => ({
     name: tool.name,
     description: tool.description,

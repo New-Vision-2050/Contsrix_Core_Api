@@ -50,15 +50,7 @@ report_local_model() {
     [ "$ASSISTANT_ENABLED" = true ] || return 0
     docker ps -a --filter label=com.docker.compose.project=constrix-llm --format '{{.Names}}: {{.Status}}'
     tail -n 3 "${LLM_DIR:-/home/deployer/laravel/llm}/last-start.log" || true
-    timeout 90 docker compose -p "$DOCKER_NAMESPACE" --profile assistant exec -T assistant \
-        node --input-type=module -e '
-            const url = process.env.LOCAL_MODEL_URL ?? "http://constrix-llm:8080";
-            const answer = await fetch(`${url}/v1/chat/completions`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ max_tokens: 60, messages: [{ role: "user", content: "اكتب جملتين عن فوائد تنظيم المواعيد." }] }),
-            }).then((response) => response.json());
-            const { prompt_per_second: read, predicted_per_second: write } = answer.timings;
-            console.log(`Assistant: the model reads ${read.toFixed(1)} and writes ${write.toFixed(1)} tokens a second`);
-        ' 2>/dev/null || echo "Assistant: the model is not answering yet"
+    docker compose -p "$DOCKER_NAMESPACE" exec -T -u www-data backend php artisan assistant:report 2>/dev/null || true
+    timeout 240 docker compose -p "$DOCKER_NAMESPACE" --profile assistant exec -T assistant \
+        node src/report.ts 2>/dev/null || echo "Assistant: the model is not answering yet"
 }

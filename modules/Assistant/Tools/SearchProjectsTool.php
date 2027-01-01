@@ -57,6 +57,20 @@ class SearchProjectsTool implements Tool
         return ['name' => false, 'manager' => true, 'branch' => false, 'status' => false];
     }
 
+    public function heading(array $arguments, ToolResult $result): string
+    {
+        return __('assistant.heading.projects', ['total' => $result->total]);
+    }
+
+    public function line(array $row): string
+    {
+        return Words::join([
+            $row['name'], $row['branch'],
+            $row['manager'] ? __('assistant.manager', ['name' => $row['manager']]) : null,
+            $row['status'] ? __("assistant.status.{$row['status']}") : null,
+        ]);
+    }
+
     public function run(array $arguments, Viewer $viewer): ToolResult
     {
         $user = $viewer->user;

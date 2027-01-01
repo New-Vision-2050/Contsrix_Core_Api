@@ -6,15 +6,20 @@ namespace Modules\Assistant\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Assistant\Enums\ToolOutcome;
 use Modules\Assistant\Enums\TurnStatus;
 use Modules\Assistant\Models\Conversation;
+use Modules\Assistant\Models\Event;
 use Modules\Assistant\Models\Message;
 use Modules\Assistant\Models\Turn;
 use Modules\User\Models\User;
 
 class TurnService
 {
-    public function __construct(private readonly AssistantAccess $access) {}
+    public function __construct(
+        private readonly AssistantAccess $access,
+        private readonly SystemPrompt $prompt,
+    ) {}
 
     /** @return array{0: Turn, 1: string} the turn and its token. Only the hash is stored. */
     public function start(User $user, string $text, ?string $conversationId): array
@@ -54,23 +59,54 @@ class TurnService
         return Conversation::query()->where('user_id', $user->id)->findOrFail($id);
     }
 
-    /** @return list<array{role: string, content: string}> */
+    /**
+     * The chat as the model reads it. Each old answer comes with the tools behind it: a small model
+     * that only sees finished lists starts to invent lists of its own.
+     *
+     * @return list<array{role: string, content: string, calls?: list<array{name: string, arguments: array<string, mixed>}>}>
+     */
     public function history(Turn $turn): array
     {
         $messages = Message::query()
             ->where('conversation_id', $turn->conversation_id)
+            // Answers our own model gave never go to a model outside.
+            ->when($turn->provider !== 'local', fn ($query) => $query
+                ->whereIn('turn_id', Turn::query()->where('provider', $turn->provider)->select('id')))
             ->orderByDesc('position')
             ->limit(config('assistant.history_messages'))
-            ->get(['role', 'content'])
+            ->get(['role', 'content', 'turn_id'])
             ->reverse()
             ->values();
 
-        // A chat must open with the user.
-        return $messages
+        $calls = Event::query()
+            ->whereIn('turn_id', $messages->where('role', 'assistant')->pluck('turn_id'))
+            ->whereIn('outcome', [ToolOutcome::ALLOWED, ToolOutcome::REFUSED])
+            ->orderBy('created_at')
+            ->get(['turn_id', 'tool', 'arguments'])
+            ->groupBy('turn_id');
+
+        // A chat must open with the user. Old answers can be long lists: their start is enough.
+        $history = $messages
             ->skipUntil(fn (Message $message) => $message->role === 'user')
-            ->map(fn (Message $message) => ['role' => $message->role, 'content' => $message->content])
+            ->map(fn (Message $message) => [
+                'role' => $message->role,
+                'content' => Str::limit($message->content, config('assistant.history_characters')),
+                ...($message->role === 'assistant' && $calls->has($message->turn_id)
+                    ? ['calls' => $calls[$message->turn_id]->map(fn (Event $event) => ['name' => $event->tool, 'arguments' => (object) $event->arguments])->all()]
+                    : []),
+            ])
             ->values()
             ->all();
+
+        return [
+            ...array_slice($history, 0, -1),
+            ['role' => 'user', 'content' => $this->prompt->frame($this->question($turn))],
+        ];
+    }
+
+    public function question(Turn $turn): string
+    {
+        return (string) Message::query()->where('turn_id', $turn->id)->where('role', 'user')->value('content');
     }
 
     /** @param array{status: string, text?: string|null, model?: string|null, input_tokens?: int, output_tokens?: int, cost_usd?: float, error?: string|null} $result */
