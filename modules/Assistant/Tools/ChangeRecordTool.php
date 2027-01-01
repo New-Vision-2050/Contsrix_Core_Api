@@ -6,7 +6,9 @@ namespace Modules\Assistant\Tools;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Modules\Assistant\Contracts\WriteTool;
 use Modules\Assistant\DTO\Proposal;
 use Modules\Assistant\DTO\Viewer;
@@ -28,7 +30,9 @@ class ChangeRecordTool implements WriteTool
     private const ACTIONS = ['add', 'edit', 'delete'];
 
     /** "وامسح التاني كمان": not a name, but one that was mentioned. */
-    private const POINTS_AT = ['التاني', 'الثاني', 'التانيه', 'الثانيه', 'الاول', 'الاولي', 'الاخير', 'الاخيره', 'ده', 'دا', 'دي', 'هذا', 'هذه', 'it', 'this', 'that', 'the second', 'the other'];
+    private const POINTS_AT_THE_OTHER = ['التاني', 'الثاني', 'the second', 'the other'];
+
+    private const POINTS_AT = [...self::POINTS_AT_THE_OTHER, 'التانيه', 'الثانيه', 'الاول', 'الاولي', 'الاخير', 'الاخيره', 'ده', 'دا', 'دي', 'هذا', 'هذه', 'it', 'this', 'that'];
 
     public function __construct(
         private readonly RecordCatalog $catalog,
@@ -211,7 +215,7 @@ class ChangeRecordTool implements WriteTool
             $params[$within->param] = Picker::pick($within->lookup->names($viewer, [], $wanted), $wanted, $within->label(), $needs)
                 ?? throw NotReady::needs($needs);
         }
-        if (in_array(Words::plain($name), self::POINTS_AT, true)) {
+        if ($this->pointsAtIt($name, $said, $record->lookup->names($viewer, $params, $name))) {
             $mentioned = $record->lookup->names($viewer, $params, null)
                 ->filter(fn (string $title) => $title !== '' && str_contains(Words::plain($said), Words::plain($title)));
             $name = $mentioned->count() === 1 ? $mentioned->first() : null;
@@ -219,6 +223,21 @@ class ChangeRecordTool implements WriteTool
         $id = Picker::pick($record->lookup->names($viewer, $params, $name), $name, $record->label(), $needs);
 
         return $id === null ? throw NotReady::needs($needs) : $record->lookup->find($viewer, $id);
+    }
+
+    /**
+     * "Delete the other one": the model passes the word on, or the name of a record that is gone.
+     *
+     * @param  Collection<int|string, string>  $found  the records with that name
+     */
+    private function pointsAtIt(?string $name, string $said, Collection $found): bool
+    {
+        $name = Words::plain($name);
+        $question = Words::plain(Str::afterLast($said, "\n"));
+
+        return in_array($name, self::POINTS_AT, true)
+            || ($found->filter(fn (string $title) => str_contains(Words::plain($title), $name))->isEmpty()
+                && ! str_contains($question, $name) && Str::contains($question, self::POINTS_AT_THE_OTHER));
     }
 
     /** @param  array<string, mixed>  $arguments */

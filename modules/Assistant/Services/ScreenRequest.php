@@ -119,7 +119,13 @@ class ScreenRequest
     public function send(string $endpoint, array $params): void
     {
         $request = $this->request($endpoint, $this->typed($endpoint, $params));
-        $response = $this->during($request, fn () => $this->router->dispatch($request));
+        // Keeps an exception writable as JSON. Otherwise the reason of a refusal is lost.
+        $arguments = ini_set('zend.exception_ignore_args', '1');
+        try {
+            $response = $this->during($request, fn () => $this->router->dispatch($request));
+        } finally {
+            ini_set('zend.exception_ignore_args', (string) $arguments);
+        }
         $body = json_decode((string) $response->getContent(), true) ?? [];
 
         // Some screens answer an error with status 200.

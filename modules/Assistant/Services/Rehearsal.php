@@ -403,8 +403,9 @@ class Rehearsal
             $field->name === 'code' || $field->name === 'sku' => "T{$number}".Str::random(6),
             $field->name === 'country' => $number === 3 ? 'مصر' : 'المملكة العربية السعودية',
             $field->name === 'city' => $names->contains('Jeddah') ? ($number === 3 ? 'Jeddah' : 'Riyadh') : $names->last(),
-            // Not every type of a real company has the levels that a project needs.
+            // Not every type and category has the levels that a project and a product need.
             $field->name === 'project_type' && $names->contains('مباني') => $number === 3 ? 'طرق' : 'مباني',
+            $field->name === 'category' && $names?->contains('قسم مباني') => $number === 3 ? 'قسم طرق' : 'قسم مباني',
             str_ends_with($field->name, 'url') || $field->name === 'link' => "https://example.test/{$record->type}/{$id}",
             $field->name === 'time' => "1{$number}:30",
             $field->kind === FieldKind::TEXT => "اختبار {$record->type} {$field->name} {$id}",
