@@ -45,14 +45,7 @@ class People
         $save = 'POST company-users/employees/{id}';
         $contact = 'PUT contactinfos/{id}';
         $job = 'POST user_professional_data';
-        $contactOf = fn (string $column, ?string $code = null) => function (User $user) use ($column, $code) {
-            $info = ContactInfo::query()->where(['global_id' => $user->global_company_user_id, 'company_id' => $user->company_id])->first();
-            $info = $info?->getAttribute($column) === null && in_array($column, ['email', 'phone'], true) ? $user : $info;
-
-            return $code === null ? $info?->getAttribute($column) : Contact::spaced($info?->getAttribute($column), ltrim((string) $info?->getAttribute($code), '+'));
-        };
         $jobOf = fn (string $column) => fn (User $user) => $user->userProfessionalData?->getAttribute($column);
-        $codeOf = fn (string $param) => fn (array $params) => str_contains((string) ($params[$param] ?? ''), ' ') ? strtok($params[$param], ' ') : null;
 
         return new Record('employee', [
             'add' => 'POST company-users/employees',
@@ -61,12 +54,10 @@ class People
         ], $this->employees->query(...), [
             Field::lookup('branch', $this->lookups->branches(), read: $jobOf('branch_id')),
             Field::choice('status', self::STATUS, read: $this->status(CompanyUserRole::EMPLOYEE))->through('PATCH company-users/employees/{id}/status'),
-            Field::phone(read: $contactOf('phone', 'phone_code'))->through($contact),
-            Field::silent('phone_code', default: $codeOf('phone'))->follows('phone')->through($contact),
-            Field::email(read: $contactOf('email'))->through($contact),
-            Field::phone('other_phone', $contactOf('other_phone', 'code_other_phone'))->through($contact),
-            Field::silent('code_other_phone', default: $codeOf('other_phone'))->follows('other_phone')->through($contact),
-            Field::silent('landline_number', $contactOf('landline_number'))->through($contact),
+            ...array_map(fn (Field $field) => $field->through($contact), [
+                ...self::contactFields(),
+                Field::silent('landline_number', self::contactOf('landline_number')),
+            ]),
             Field::text('job_code', read: $jobOf('job_code'))->through($job),
             Field::lookup('job_title', $this->lookups->own(JobTitle::class), read: $jobOf('job_title_id'))->through($job),
             Field::silent('job_type_id', $jobOf('job_type_id'), fn (array $params) => JobTitle::query()->whereKey($params['job_title_id'] ?? null)->value('job_type_id'))
@@ -83,6 +74,30 @@ class People
             'PATCH company-users/employees/{id}/status' => fn () => $this->employees->permissions('UPDATE', Permission::USER_UPDATE()),
             $job => [Permission::PROFILE_CONTRACT_WORK_UPDATE()],
         ], sharedParams: ['status', 'branch_id'], deleteParams: ['role_id' => CompanyUserRole::EMPLOYEE->value], guard: $this->guardEmployee(...), adder: $this->addEmployee);
+    }
+
+    /** @return list<Field> of "PUT contactinfos/{id}", which wants the phone and the email in every request */
+    public static function contactFields(): array
+    {
+        $codeOf = fn (string $param) => fn (array $params) => str_contains((string) ($params[$param] ?? ''), ' ') ? strtok($params[$param], ' ') : null;
+
+        return [
+            Field::phone(read: self::contactOf('phone', 'phone_code')),
+            Field::silent('phone_code', default: $codeOf('phone'))->follows('phone'),
+            Field::email(read: self::contactOf('email')),
+            Field::phone('other_phone', self::contactOf('other_phone', 'code_other_phone')),
+            Field::silent('code_other_phone', default: $codeOf('other_phone'))->follows('other_phone'),
+        ];
+    }
+
+    private static function contactOf(string $column, ?string $code = null): Closure
+    {
+        return function (User $user) use ($column, $code) {
+            $info = ContactInfo::query()->where(['global_id' => $user->global_company_user_id, 'company_id' => $user->company_id])->first();
+            $info = $info?->getAttribute($column) === null && in_array($column, ['email', 'phone'], true) ? $user : $info;
+
+            return $code === null ? $info?->getAttribute($column) : Contact::spaced($info?->getAttribute($column), ltrim((string) $info?->getAttribute($code), '+'));
+        };
     }
 
     /**

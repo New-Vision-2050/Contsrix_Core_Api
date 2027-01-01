@@ -10,6 +10,7 @@ use Modules\Assistant\Commands\RehearseCommand;
 use Modules\Assistant\Commands\ReportCommand;
 use Modules\Assistant\Services\Toolbox;
 use Modules\Assistant\Tools\ChangeRecordTool;
+use Modules\Assistant\Tools\FillProfilesTool;
 use Modules\Assistant\Tools\GetAttendanceTool;
 use Modules\Assistant\Tools\GetLeavesTool;
 use Modules\Assistant\Tools\RequestLeaveTool;
@@ -30,6 +31,7 @@ class AssistantServiceProvider extends ModuleServiceProvider
         SearchClientRequestsTool::class,
         RequestLeaveTool::class,
         ChangeRecordTool::class,
+        FillProfilesTool::class,
     ];
 
     public static function getModuleName(): string

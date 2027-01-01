@@ -1,7 +1,9 @@
 import { Backend, type TurnResult } from "./backend.ts";
+import { config } from "./config.ts";
+import { textOf } from "./files.ts";
 import { anthropicSession } from "./providers/anthropic.ts";
-import { localSession } from "./providers/local.ts";
-import type { Session, TurnContext } from "./providers/types.ts";
+import { askLocalModel, localSession } from "./providers/local.ts";
+import type { Session, TurnContext, UploadedFile } from "./providers/types.ts";
 
 export type TurnEvent =
   | { type: "text"; delta: string }
@@ -14,18 +16,28 @@ function sessionFor(context: TurnContext): Session {
   return context.provider === "anthropic" ? anthropicSession(context) : localSession(context);
 }
 
+/** An answer takes up to a few minutes, and files with many pages take longer. */
+const LIMIT_MS = 280_000;
+const LIMIT_WITH_FILES_MS = 1_500_000;
+
 /** Answers one question: ask the model, run the tools it asks for through the backend, repeat. */
-export async function runTurn(token: string, emit: (event: TurnEvent) => void, signal: AbortSignal): Promise<void> {
+export async function runTurn(token: string, emit: (event: TurnEvent) => void, left: AbortSignal): Promise<void> {
   const backend = new Backend(token);
-  const context = await backend.context(signal);
+  const context = await backend.context(left);
+  const signal = AbortSignal.any([left, AbortSignal.timeout(context.files ? LIMIT_WITH_FILES_MS : LIMIT_MS)]);
   const result: TurnResult = { status: "failed", input_tokens: 0, output_tokens: 0, cost_usd: 0 };
   let text = "";
 
   try {
+    if (context.files) {
+      result.model = config.local.model;
+      text = await fillFromFiles(backend, context.files, emit, result, signal);
+      emit({ type: "text", delta: text });
+    }
     const session = sessionFor(context);
     result.model = session.model;
 
-    for (let step = 1; ; step++) {
+    for (let step = 1; !context.files; step++) {
       if (step > context.max_steps) throw new Error("too many steps");
 
       const answer = await session.next((delta) => {
@@ -64,11 +76,44 @@ export async function runTurn(token: string, emit: (event: TurnEvent) => void, s
     result.text = text.trim();
   } catch (error) {
     // Only the kind of error goes to the record, never the content of the chat.
-    result.error = signal.aborted ? "client left" : String(error instanceof Error ? error.message : error).slice(0, 250);
+    result.error = left.aborted ? "client left" : String(error instanceof Error ? error.message : error).slice(0, 250);
     throw error;
   } finally {
     await backend.finish(result).catch((error: unknown) => console.error("finish failed:", String(error)));
   }
 
   emit({ type: "done" });
+}
+
+/** Always the same steps: the model only copies what is written, and the backend makes the card of it. */
+async function fillFromFiles(
+  backend: Backend,
+  files: UploadedFile[],
+  emit: (event: TurnEvent) => void,
+  result: TurnResult,
+  signal: AbortSignal,
+): Promise<string> {
+  emit({ type: "tool", name: "read_files" });
+  const texts: Record<string, string> = {};
+  for (const file of files) {
+    if (file.kind !== "table") texts[file.id] = await textOf(file, await backend.file(file.id, signal), signal);
+  }
+
+  const asks = await backend.read(texts, signal);
+  if (asks.length > 0) emit({ type: "tool", name: "understand_files" });
+  const answers: Record<string, unknown> = {};
+  let isCut = false;
+  for (const ask of asks) {
+    const answer = await askLocalModel(ask, signal);
+    answers[ask.id] = answer.value;
+    isCut ||= answer.isCut;
+    result.input_tokens += answer.inputTokens;
+    result.output_tokens += answer.outputTokens;
+  }
+
+  emit({ type: "tool", name: "fill_profiles" });
+  const { card, answer, content } = await backend.fill(answers, isCut, signal);
+  if (card) emit({ type: "card", card });
+  if (answer === undefined) throw new Error(`no answer about the files: ${content.slice(0, 100)}`);
+  return answer;
 }

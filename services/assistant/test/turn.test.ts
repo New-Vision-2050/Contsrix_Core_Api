@@ -8,6 +8,9 @@ let requests: Recorded[] = [];
 let modelSteps: object[][] = [];
 let tokenIsValid = true;
 let toolResult: object = {};
+let files: { id: string; name: string; kind: string; content: string | Buffer }[] | null = null;
+let asks: object[] = [];
+let answers: { content: string; finish_reason: string }[] = [];
 
 /** Plays the backend and the model server. */
 const fake = createServer(async (request: IncomingMessage, response: ServerResponse) => {
@@ -17,6 +20,10 @@ const fake = createServer(async (request: IncomingMessage, response: ServerRespo
   requests.push({ url, method: request.method ?? "", headers: request.headers, body: raw ? JSON.parse(raw) : null });
 
   if (url === "/v1/chat/completions") {
+    if (requests.at(-1)!.body.response_format) {
+      const { content, finish_reason } = answers.shift()!;
+      return void response.end(JSON.stringify({ choices: [{ message: { content }, finish_reason }], usage: { prompt_tokens: 10, completion_tokens: 5 } }));
+    }
     if (!requests.at(-1)!.body.stream) return void response.end(JSON.stringify({ timings: { cache_n: 0, prompt_n: 1, prompt_ms: 1 } }));
     const events = modelSteps.shift() ?? [];
     const text = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") + "data: [DONE]\n\n";
@@ -41,10 +48,15 @@ const fake = createServer(async (request: IncomingMessage, response: ServerRespo
         system: "قواعد",
         tools: [{ name: "get_attendance", description: "حضور", parameters: { type: "object", properties: {} } }],
         messages: [{ role: "user", content: "مين غايب؟" }],
+        files: files?.map(({ content: _, ...file }) => file) ?? null,
       }),
     );
+  } else if (url.startsWith("/api/v1/assistant/turn/files/") && request.method === "GET") {
+    response.end(files!.find((file) => url.endsWith(`/${file.id}`))!.content);
+  } else if (url.endsWith("/files/read")) {
+    response.end(JSON.stringify({ asks }));
   } else {
-    response.end(JSON.stringify(url.includes("/tools/") ? toolResult : { ok: true }));
+    response.end(JSON.stringify(url.includes("/tools/") || url.endsWith("/files/fill") ? toolResult : { ok: true }));
   }
 });
 
@@ -123,6 +135,39 @@ test("a confirmation card goes to the dashboard and not to the model", async () 
 
   assert.deepEqual(events[1], { type: "card", card: { id: "card-1", title: "إضافة موظف" } });
   assert.ok(!JSON.stringify(requests.filter((request) => request.url === "/v1/chat/completions")).includes("card-1"));
+});
+
+test("files are read and asked about, and end in a card", async () => {
+  files = [
+    { id: "f1", name: "سيرة.txt", kind: "text", content: "الاسم\u200f: ليلى  حسن" },
+    { id: "f2", name: "employees.xlsx", kind: "table", content: "" },
+    { id: "f3", name: "broken.pdf", kind: "pdf", content: "not a pdf" },
+  ];
+  asks = [{ id: "document.0", system: "انسخ", user: "ليلى حسن", choose: { question: "ما فيه؟", schema: { type: "object" } }, question: "انقل", schema: { type: "object", properties: { personal: 1, salary: 2, course: 3 }, required: ["personal"] }, max_tokens: 20 }];
+  answers = [{ content: '{"personal":false,"salary":false,"course":true}', finish_reason: "stop" }, { content: '{"personal":{"name":"ليلى حسن"},"course":[{"name":"أ"},{"name":"ب', finish_reason: "length" }];
+  toolResult = { message: "لم ينفذ شيء بعد", card: { id: "card-1" }, answer: "راجع الكارت" };
+
+  const events = await ask();
+  files = null;
+
+  assert.deepEqual(events, [
+    { type: "tool", name: "read_files" },
+    { type: "tool", name: "understand_files" },
+    { type: "tool", name: "fill_profiles" },
+    { type: "card", card: { id: "card-1" } },
+    { type: "text", delta: "راجع الكارت" },
+    { type: "done" },
+  ]);
+  const sent = (path: string) => requests.find((request) => request.url.endsWith(path))!;
+  assert.deepEqual(sent("/files/read").body, { texts: { f1: "الاسم: ليلى  حسن", f3: "" } });
+  assert.equal(requests.some((request) => request.url.endsWith("/files/f2")), false);
+  const schemas = requests.filter((request) => request.url === "/v1/chat/completions").map((request) => request.body.response_format.json_schema.schema);
+  assert.deepEqual(schemas, [{ type: "object" }, { type: "object", properties: { personal: 1, course: 3 }, required: ["personal", "course"] }]);
+  const asked = requests.filter((request) => request.url === "/v1/chat/completions").map((request) => request.body.messages.map((message: any) => message.content));
+  assert.deepEqual(asked[1].slice(0, 2), asked[0]);
+  assert.deepEqual(asked[1].slice(1), ["ليلى حسن\n\nما فيه؟", '{"personal":false,"salary":false,"course":true}', "انقل"]);
+  assert.deepEqual(sent("/files/fill").body, { answers: { "document.0": { personal: { name: "ليلى حسن" }, course: [{ name: "أ" }] } }, is_cut: true });
+  assert.deepEqual(finished(), { status: "done", text: "راجع الكارت", model: "local", input_tokens: 20, output_tokens: 10, cost_usd: 0 });
 });
 
 test("stops a model that never answers", async () => {

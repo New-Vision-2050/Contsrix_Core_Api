@@ -11,10 +11,12 @@ use Modules\Assistant\Enums\ActionStatus;
 use Modules\Assistant\Enums\ToolOutcome;
 use Modules\Assistant\Exceptions\NotReady;
 use Modules\Assistant\Models\Action;
+use Modules\Assistant\Models\Import;
 use Modules\Assistant\Models\Message;
 use Modules\Assistant\Models\Turn;
 use Modules\Assistant\Support\Words;
 use Modules\Assistant\Tools\ChangeRecordTool;
+use Modules\Assistant\Tools\FillProfilesTool;
 use Modules\User\Models\User;
 use Throwable;
 
@@ -32,12 +34,14 @@ class ActionService
 
     /**
      * @param  array<string, mixed>  $arguments  validated
+     * @param  list<string>|null  $refused  gets what the user has no permission for
      *
      * @throws NotReady
      */
-    public function propose(WriteTool $tool, array $arguments, Turn $turn, Viewer $viewer): Action
+    public function propose(WriteTool $tool, array $arguments, Turn $turn, Viewer $viewer, ?array &$refused = null): Action
     {
         $proposal = $tool->prepare($arguments, $viewer, $this->said($turn->conversation_id));
+        $refused = $proposal->refused;
 
         // One open card per chat: a new one replaces the one before.
         Action::query()->where('conversation_id', $turn->conversation_id)
@@ -56,9 +60,10 @@ class ActionService
                 'title' => $tool->title($arguments),
                 'lines' => $proposal->lines,
                 'warning' => $proposal->warning,
+                ...($proposal->groups === [] ? [] : ['groups' => $proposal->groups]),
             ],
             'fingerprint' => $proposal->fingerprint(),
-            'expires_at' => now()->addSeconds(config('assistant.action_ttl_seconds')),
+            'expires_at' => now()->addSeconds(config($proposal->groups === [] ? 'assistant.action_ttl_seconds' : 'assistant.import.review_seconds')),
         ]);
     }
 
@@ -70,6 +75,9 @@ class ActionService
      */
     public function inChat(WriteTool $tool, array $arguments, Turn $turn): array
     {
+        if ($tool instanceof FillProfilesTool) {
+            $arguments['import'] = Import::query()->where(['conversation_id' => $turn->conversation_id, 'user_id' => $turn->user_id])->latest()->value('id');
+        }
         $last = Action::query()->where('conversation_id', $turn->conversation_id)->latest()->first();
 
         return $tool instanceof ChangeRecordTool && $last?->tool === $tool->name() && $last->status === ActionStatus::DONE

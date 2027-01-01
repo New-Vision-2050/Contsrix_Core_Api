@@ -2,6 +2,8 @@
 # It has no database access and no JWT secret.
 FROM node:24-alpine
 WORKDIR /app
+# They read the text of uploaded files: PDF, and pictures in Arabic and English.
+RUN apk add --no-cache poppler-utils tesseract-ocr tesseract-ocr-data-ara tesseract-ocr-data-eng tesseract-ocr-data-osd
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
 COPY src ./src

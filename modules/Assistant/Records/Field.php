@@ -66,9 +66,9 @@ final readonly class Field
         return new self($name, $param ?? $name, FieldKind::PHONE, read: $read);
     }
 
-    public static function number(string $name, mixed $default = null, ?string $param = null): self
+    public static function number(string $name, mixed $default = null, ?string $param = null, ?Closure $read = null): self
     {
-        return new self($name, $param ?? $name, FieldKind::NUMBER, default: $default);
+        return new self($name, $param ?? $name, FieldKind::NUMBER, read: $read, default: $default);
     }
 
     public static function yesNo(string $name, ?string $param = null, ?bool $default = null, ?Closure $read = null): self
@@ -76,9 +76,9 @@ final readonly class Field
         return new self($name, $param ?? $name, FieldKind::YES_NO, read: $read, default: $default);
     }
 
-    public static function date(string $name, ?string $param = null, mixed $default = null): self
+    public static function date(string $name, ?string $param = null, mixed $default = null, ?Closure $read = null): self
     {
-        return new self($name, $param ?? $name, FieldKind::DATE, default: $default);
+        return new self($name, $param ?? $name, FieldKind::DATE, read: $read, default: $default);
     }
 
     public static function monthDay(string $name, string $param): self

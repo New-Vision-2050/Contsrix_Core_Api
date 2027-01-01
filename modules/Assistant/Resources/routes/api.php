@@ -27,6 +27,9 @@ Route::get('/prompt', [TurnController::class, 'prompt'])->middleware(Authenticat
 // The assistant service, inside one turn. The turn token opens these routes and nothing else.
 Route::middleware([AuthenticateService::class, AuthenticateTurn::class])->prefix('turn')->group(function () {
     Route::get('/', [TurnController::class, 'context']);
+    Route::get('/files/{file}', [TurnController::class, 'file']);
+    Route::post('/files/read', [TurnController::class, 'read']);
+    Route::post('/files/fill', [TurnController::class, 'fill']);
     Route::post('/tools/{tool}', [TurnController::class, 'tool']);
     Route::post('/finish', [TurnController::class, 'finish']);
 });
