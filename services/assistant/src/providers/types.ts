@@ -35,6 +35,8 @@ export type TurnContext = Prompt & {
   max_steps: number;
   /** Said to the model when the message asks for a change and the model only talks about it. */
   insist?: string | null;
+  /** The message has the new value in it, so looking the record up is not the end of it. */
+  saves?: boolean;
   /** What the user reads when the model says that it changed something, and it changed nothing. */
   nothing_done?: string | null;
   /** The message asks for a fact about a record: what the model hears, and what the user reads, when it makes one up. */

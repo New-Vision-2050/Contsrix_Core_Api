@@ -90,6 +90,21 @@ class AssistantTurnTest extends TestCase
         $this->assertNull(Contact::phone('0551234567', 'صفر خمسة خمسة'));
     }
 
+    public function test_a_change_of_mind_in_one_message_is_read_as_it_was_meant(): void
+    {
+        foreach ([
+            'مين غايب امبارح، لا قصدي النهاردة' => 'مين غايب النهاردة',
+            'اعمل فولدر اسمه عقود قديمة، أو أقولك سميه أرشيف العقود' => 'اعمل فولدر اسمه أرشيف العقود',
+            'ضيف مقاول اسمه الندى في مجمع الياسمين، لا في برج النخيل' => 'ضيف مقاول اسمه الندى في برج النخيل',
+            'مهام سامي الحربي، لا مهامي انا' => 'مهامي انا',
+            'احذف العميل شركة الأفق، لا خلاص سيبه' => null,
+            'عايز اجازة بكرة، لا بعد بكرة' => null,
+            'ضيف براند اسمه نايك في المتجر' => null,
+        ] as $said => $meant) {
+            $this->assertSame($meant, app(SystemPrompt::class)->corrected($said), $said);
+        }
+    }
+
     public function test_it_is_closed_unless_it_is_switched_on_for_the_company(): void
     {
         foreach ([['assistant.enabled' => false], ['assistant.enabled' => true, 'assistant.companies' => [(string) Str::uuid()]]] as $config) {
@@ -345,6 +360,9 @@ class AssistantTurnTest extends TestCase
         $this->assertEqualsCanonicalizing(['برج النخيل', 'مدرسة الياسمين'], $names);
         $this->assertSame(['مدرسة الياسمين'], array_column($this->tool($token, 'search_projects', ['status' => 'stopped'])->json('rows'), 'name'));
         $this->assertSame(1, $this->tool($token, 'search_projects', ['manager_name' => 'سامي الحربي'])->json('total'));
+        // The project came in the place of its manager. Those of others stay unknown.
+        $this->assertSame(['برج النخيل'], array_column($this->tool($token, 'search_projects', ['manager_name' => 'برج النخيل'])->json('rows'), 'name'));
+        $this->assertSame([0, 0], [$this->tool($token, 'search_projects', ['manager_name' => 'برج الورد'])->json('total'), $this->tool($token, 'search_projects', ['manager_name' => 'برج الغريب'])->json('total')]);
         $this->assertSame(['برج النخيل'], array_column($this->tool($token, 'search_projects', ['manager_name' => 'me'])->json('rows'), 'name'));
     }
 

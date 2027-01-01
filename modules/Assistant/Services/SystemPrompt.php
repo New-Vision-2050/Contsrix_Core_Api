@@ -143,10 +143,44 @@ class SystemPrompt
         $question = preg_replace('/(\p{Arabic})\1{2,}/u', '$1', $question);
 
         // After the question, as the last thing it reads: before it, the model still goes by what was said first.
+        $corrected = $this->corrected($meant);
+        if ($corrected !== null) {
+            return "(للعلم فقط: {$facts})\n{$corrected}";
+        }
         $instead = preg_match(self::TAKES_BACK, $meant, $found) && ! preg_match(self::CALLS_OFF, $meant)
             ? "\n(غيّر كلامه في آخر الرسالة. المطلوب الآن: «{$found[1]}» بدل ما يقابله قبلها)" : '';
 
         return "(للعلم فقط: {$facts})\n{$question}{$instead}";
+    }
+
+    /**
+     * "Add Amal in Jasmine, no in Palm Tower" as it is meant: "Add Amal in Palm Tower". Null when it is not
+     * plain what takes the place of what.
+     */
+    public function corrected(string $question): ?string
+    {
+        if (preg_match(self::CALLS_OFF, $question) || ! preg_match(self::TAKES_BACK, $question, $found, PREG_OFFSET_CAPTURE)) {
+            return null;
+        }
+        $before = rtrim(substr($question, 0, $found[0][1]));
+        $after = trim($found[1][0]);
+        $day = '(?:[أا]مبارح|[أا]مس|النهارد[ةه]|انهارد[ةه]|اليوم|بكر[ةه]|بكرا|غدا)';
+        // "call it X", "make it X" after a name; the same kind of word, as in "in X, no in Y"; a day for a day.
+        $pairs = [
+            '/^(?:خلي|سمي)(?:ه|ها)\s+(?<new>\p{L}[\p{L}\p{N} ]*)$/u' => '/(?<=\s)([إا]سمه|[إا]سمها|باسم)\s+[\p{L}\p{N} ]+$/u',
+            '/^(?<new>(?:في|من|على|عند)\s.+)$/u' => '/(?<=\s)()'.preg_quote(strtok($after, ' '), '/').'\s[^،,]+$/u',
+            "/^(?<new>{$day})$/u" => "/(?<=\s)(){$day}$/u",
+        ];
+        foreach ($pairs as $isNew => $isOld) {
+            if (preg_match($isNew, $after, $new) && preg_match($isOld, $before)) {
+                return preg_replace_callback($isOld, fn (array $old) => trim("{$old[1]} {$new['new']}"), $before);
+            }
+        }
+
+        // "Tasks of Sami, no my tasks": the whole of it again.
+        $first = strtok(ltrim($question), ' ');
+
+        return mb_strlen($first) > 2 && str_contains($after, ' ') && str_starts_with($after, $first) ? $after : null;
     }
 
     /** @return list<string> */

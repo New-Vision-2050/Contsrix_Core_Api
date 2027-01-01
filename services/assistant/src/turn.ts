@@ -54,7 +54,8 @@ export async function runTurn(token: string, emit: (event: TurnEvent) => void, l
       };
       // The first answer is held back until it is known what it is: it is short, or a call to a tool.
       const isFirst = text === "" && !hasCalled;
-      const answer = await session.next(isFirst ? () => {} : write, signal);
+      const isAfterLookup = step === 2 && text === "" && hasCalled && Boolean(context.saves);
+      const answer = await session.next(isFirst || isAfterLookup ? () => {} : write, signal);
       result.input_tokens += answer.inputTokens;
       result.output_tokens += answer.outputTokens;
       result.cost_usd += answer.costUsd;
@@ -72,7 +73,10 @@ export async function runTurn(token: string, emit: (event: TurnEvent) => void, l
           continue;
         }
         write(isMadeUp ? context.facts!.not_found : isClaim && context.nothing_done ? context.nothing_done : withoutIds(answer.text));
-      } else if (isFirst && answer.text !== "") {
+      } else if (isAfterLookup && answer.toolCalls.length === 0 && context.insist && !/[؟?]/.test(answer.text)) {
+        session.insist(context.insist);
+        continue;
+      } else if ((isFirst || isAfterLookup) && answer.text !== "") {
         write(answer.text);
       }
       hasCalled ||= answer.toolCalls.length > 0;
