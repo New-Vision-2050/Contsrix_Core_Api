@@ -396,7 +396,7 @@ class User extends Authenticatable implements JWTSubject, Auditable
 
     public function clientRequests()
     {
-        $this->hasMany(\Modules\ClientRequest\Models\ClientRequest::class,"client_id","id")->where("client_type","individual");
+        return $this->hasMany(\Modules\ClientRequest\Models\ClientRequest::class,"client_id","id")->where("client_type","individual");
     }
 
     /**
