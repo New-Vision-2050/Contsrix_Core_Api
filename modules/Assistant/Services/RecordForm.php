@@ -352,7 +352,7 @@ class RecordForm
      */
     public function assertOpen(Record $record, string $action, string $endpoint, array $params): void
     {
-        throw_unless($this->screen->isOpen($endpoint, $params), new NotReady(__('assistant.no_permission_to', [
+        throw_unless($this->screen->mayCall($endpoint, $params), new NotReady(__('assistant.no_permission_to', [
             'action' => __("assistant_records.action.{$action}", ['type' => $record->label()]),
         ])));
     }
