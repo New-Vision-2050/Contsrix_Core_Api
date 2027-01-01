@@ -1,0 +1,24 @@
+# the way people write
+- السلام عليكم، ممكن تعرفني مين غايب النهاردة لو سمحت؟ => get_attendance: day=today; status=absent
+* يا ريت تجيبلي رقم موبايل سامي الحربي ضروري => search_employees: name=سامي الحربي
+* لو سمحت انا محتاج اعرف كل المشاريع المتوقفة عندنا => search_projects: status=stopped
+- بقولك ايه، سامي الحربي ساب الشغل وقف حسابه => edit employee: of=سامي الحربي; status=inactive; outcome=proposed
+* العميل محمود السيد كلمني وقال رقمه الجديد 0557771234 عدله عندك => edit client: of=محمود السيد; outcome=asked/refused
+- عندي مقاول جديد هيشتغل في برج النخيل اسمه شركة السد سجله => add project_contractor: name=شركة السد; project=برج النخيل; outcome=proposed
+- سعر الشاشة الذكية غالي نزله ل 900 => edit product: of=شاشة ذكية; price=900; outcome=proposed
+* ابي اعرف منو المتأخرين امس عشان اكلمهم => get_attendance: day=yesterday; status=late
+- بدي ضيف زبون اسمه وليد حمدان رقمه 0554567890 => add client: name=وليد حمدان; phone=0554567890
+* مشروع برج النخيل ماسكه مين دلوقتي؟ => search_projects: name=برج النخيل
+- ليلى الشهري اتنقلت جدة => edit employee: of=ليلى الشهري; branch=جدة; outcome=proposed
+- محتاجين نضيف علامة تجارية جديدة اسمها باناسونيك => add brand: name=باناسونيك; outcome=proposed
+- شوفلي طلبات الاجازة اللي لسه محدش رد عليها => get_leaves: status=pending
+* كوبون خصم الصيف خلص وقفه => edit coupon: of=خصم الصيف; active=false; outcome=proposed
+- show me pending client requests => search_client_requests: status=pending
+* delete brand سامسونج => delete brand: of=سامسونج; outcome=proposed
+- move ليلى الشهري to جدة branch => edit employee: of=ليلى الشهري; branch=جدة; outcome=proposed
+- what are my tasks today? => search_tasks: employee_name=me; day=today
+- من هم موظفو فرع جدة؟ => search_employees: branch=جدة
+- أريد إضافة عميل باسم مؤسسة الريان ورقم هاتفها 0556123789 => add client: name=مؤسسة الريان; phone=0556123789
+- يرجى حذف الوسيط خالد منصور من النظام => delete broker: of=خالد منصور; outcome=proposed
+- ماهي المهام الجارية لدى سامي الحربي؟ => search_tasks: employee_name=سامي الحربي; status=in_progress
+- عدّل نشاط المقاول شركة الإعمار في مشروع برج النخيل ليصبح تشطيبات => edit project_contractor: of=شركة الإعمار; activity=تشطيبات; outcome=proposed

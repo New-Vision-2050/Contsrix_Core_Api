@@ -155,6 +155,7 @@ class AssistantActionsTest extends TestCase
     public function test_a_cancelled_replaced_or_old_card_does_nothing(): void
     {
         $this->grant($this->actor, Permission::USER_UPDATE());
+        $this->grant($this->actor, Permission::SUB_ENTITY_UPDATE());
         $stop = $this->editing('سامي', ['status' => 'inactive']);
 
         $cancelled = $this->propose('وقف سامي', 'change_record', $stop)->json('card.id');
@@ -178,6 +179,7 @@ class AssistantActionsTest extends TestCase
     public function test_an_employee_is_moved_and_stopped_unless_the_record_changed_meanwhile(): void
     {
         $this->grant($this->actor, Permission::USER_UPDATE());
+        $this->grant($this->actor, Permission::SUB_ENTITY_UPDATE());
         $jeddah = $this->branch('جدة');
         DB::table('users_can_access_management_hierarchies')->insert([
             'id' => (string) Str::uuid(), 'user_id' => $this->actor->id, 'management_hierarchy_id' => $jeddah,
@@ -201,6 +203,7 @@ class AssistantActionsTest extends TestCase
     public function test_employees_out_of_reach_can_not_be_changed(): void
     {
         $this->grant($this->actor, Permission::USER_UPDATE());
+        $this->grant($this->actor, Permission::SUB_ENTITY_UPDATE());
         $this->named($this->createEmployee($this->company), 'كريم البعيد');
         $this->named($this->createEmployee($this->company), 'سامي محمد الزهراني', $this->branchOf($this->actor));
         $this->branch('جدة');
@@ -333,6 +336,7 @@ class AssistantActionsTest extends TestCase
     public function test_the_chat_keeps_the_card_and_the_model_hears_how_it_ended(): void
     {
         $this->grant($this->actor, Permission::USER_UPDATE());
+        $this->grant($this->actor, Permission::SUB_ENTITY_UPDATE());
         $turn = $this->send('وقف سامي')->json('payload');
         $card = $this->tool($turn['stream_token'], 'change_record', $this->editing('سامي', ['status' => 'inactive']))->json('card');
         $this->service($turn['stream_token'])->postJson('/api/v1/assistant/turn/finish', ['status' => 'done', 'text' => 'راجع الكارت']);

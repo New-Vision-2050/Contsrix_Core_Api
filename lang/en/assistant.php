@@ -73,8 +73,10 @@ return [
         'search_projects' => 'projects',
         'search_tasks' => 'tasks',
         'search_client_requests' => 'client requests',
+        'find_records' => 'these records',
     ],
     'heading' => [
+        'records' => ':type: :total',
         'employees' => 'Employees: :total',
         'leaves' => 'Leave requests: :total',
         'leaves_on' => 'Leave requests on :day: :total',

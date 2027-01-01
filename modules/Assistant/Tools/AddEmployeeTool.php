@@ -10,6 +10,7 @@ use Modules\Assistant\Contracts\WriteTool;
 use Modules\Assistant\DTO\Proposal;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Exceptions\NotReady;
+use Modules\Assistant\Profiles\Values;
 use Modules\Assistant\Services\EmployeeScope;
 use Modules\Assistant\Support\Contact;
 use Modules\Assistant\Support\Picker;
@@ -53,7 +54,7 @@ class AddEmployeeTool implements WriteTool
                 'last_name' => ['type' => 'string', 'description' => 'باقي الاسم بالعربي'],
                 'email' => ['type' => 'string'],
                 'phone' => ['type' => 'string', 'description' => 'كما كتبه المستخدم'],
-                'nationality' => ['type' => 'string', 'description' => 'رمز بلد الجنسية من حرفين، مثل EG أو SA. فقط لو ذكرها المستخدم'],
+                'nationality' => ['type' => 'string', 'description' => 'الجنسية كما كتبها المستخدم. فقط لو ذكرها'],
                 'job_title' => ['type' => 'string', 'description' => 'المسمى الوظيفي'],
                 'branch' => ['type' => 'string', 'description' => 'اسم الفرع من غير كلمة فرع'],
             ],
@@ -71,7 +72,7 @@ class AddEmployeeTool implements WriteTool
 
     public function permissions(array $arguments): ?array
     {
-        return $this->employees->permissions('CREATE', Permission::USER_CREATE());
+        return [$this->employees->permissions('CREATE', Permission::USER_CREATE())];
     }
 
     public function prepare(array $arguments, Viewer $viewer, string $said): Proposal
@@ -85,7 +86,7 @@ class AddEmployeeTool implements WriteTool
             $needs[] = __("assistant.field.{$missing}");
         }
 
-        $country = Country::query()->where('iso2', mb_strtoupper(trim($arguments['nationality'] ?? '')))->first();
+        $country = Country::query()->where('iso2', Values::countryCode($arguments['nationality'] ?? '') ?? '-')->first();
         if ($country === null) {
             $needs[] = __('assistant.field.nationality');
         }

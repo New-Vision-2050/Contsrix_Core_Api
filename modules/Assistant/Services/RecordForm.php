@@ -31,7 +31,8 @@ class RecordForm
 
     public function __construct(
         private readonly ScreenRequest $screen,
-        private readonly PermissionCheck $permissions,
+        private readonly PermissionCheck $check,
+        private readonly RecordPermissions $permissions,
     ) {}
 
     /**
@@ -78,11 +79,16 @@ class RecordForm
             }
         }
 
+        foreach ($record->fields as $field) {
+            if ($field->isOffered() && in_array($field->param, $changed, true)) {
+                $this->assertAllowed($record, $field);
+            }
+        }
+
         $ownRoutes = [];
         $own = array_filter($record->fields, fn (Field $field) => $field->endpoint !== null);
         foreach ($own as $field) {
             if ($field->isOffered() && in_array($field->param, $changed, true)) {
-                $this->assertAllowed($record, $field);
                 $together = array_filter($own, fn (Field $other) => $other->endpoint === $field->endpoint);
                 $ownRoutes[$field->endpoint] = array_filter(
                     Arr::only($params, [...array_map(fn (Field $other) => $other->param, $together), ...$record->sharedParams]),
@@ -126,7 +132,7 @@ class RecordForm
     }
 
     /** @return list<array<string, string>> */
-    public function describe(Record $record, Model $model, Viewer $viewer): array
+    public function describe(Record $record, Model $model, Viewer $viewer, int $limit = self::SHOWN): array
     {
         $head = $this->head($record, $model);
         $rest = array_filter(
@@ -134,7 +140,7 @@ class RecordForm
             fn (array $line) => $line['value'] !== $head['value'],
         );
 
-        return array_slice([$head, ...$rest], 0, self::SHOWN);
+        return array_slice([$head, ...$rest], 0, $limit);
     }
 
     /** @return array{label: string, value: string} */
@@ -308,9 +314,9 @@ class RecordForm
 
     private function assertAllowed(Record $record, Field $field): void
     {
-        $permissions = $this->screen->permissions($field->endpoint) ?: $record->permissionsFor($field->endpoint);
+        $permissions = $this->permissions->toSet($field, $record);
 
-        throw_unless($this->permissions->allowsAny($permissions), new NotReady(__('assistant.no_permission_to', [
+        throw_unless($permissions === [] || $this->check->allows($permissions), new NotReady(__('assistant.no_permission_to', [
             'action' => __('assistant_records.action.edit', ['type' => $field->label()]),
         ])));
     }

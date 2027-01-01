@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Modules\Assistant\Commands;
 
 use Illuminate\Console\Command;
-use Illuminate\Routing\Middleware\ThrottleRequests;
-use Illuminate\Routing\Middleware\ThrottleRequestsWithRedis;
 use Illuminate\Support\Facades\Cache;
 use Modules\Assistant\Models\Turn;
 use Modules\Assistant\Records\Groups\Forums;
@@ -20,6 +18,7 @@ use Modules\Assistant\Records\Record;
 use Modules\Assistant\Services\RecordCatalog;
 use Modules\Assistant\Services\Rehearsal;
 use Modules\Assistant\Services\RehearsalCompany;
+use Modules\Assistant\Services\Trespasses;
 use Symfony\Component\Finder\Finder;
 use Throwable;
 
@@ -48,7 +47,10 @@ class RehearseCommand extends Command
         ['employee', ['first_name' => 'سامي', 'last_name' => 'الحربي', 'email' => 'sami@botlab.test', 'phone' => '0550000003', 'nationality' => 'SA', 'job_title' => 'محاسب', 'branch' => 'شركة تجربة المساعد']],
         ['employee', ['first_name' => 'نورة', 'last_name' => 'القحطاني', 'email' => 'noura@botlab.test', 'phone' => '0550000004', 'nationality' => 'SA', 'job_title' => 'محاسب', 'branch' => 'شركة تجربة المساعد']],
         ['employee', ['first_name' => 'ليلى', 'last_name' => 'الشهري', 'email' => 'layla@botlab.test', 'phone' => '0550000005', 'nationality' => 'SA', 'job_title' => 'محاسب', 'branch' => 'شركة تجربة المساعد']],
+        ['employee', ['first_name' => 'رائد', 'last_name' => 'السالم', 'email' => 'raed@botlab.test', 'phone' => '0550000007', 'nationality' => 'SA', 'job_title' => 'مهندس موقع', 'branch' => 'فرع جدة']],
     ];
+
+    private const PEOPLE = ['nobody' => 'layla@botlab.test', 'limited' => 'noura@botlab.test', 'near' => 'sami@botlab.test', 'far' => 'raed@botlab.test'];
 
     /** Each chat is one conversation. True: press the button on the card. */
     private const CHATS = [
@@ -72,16 +74,7 @@ class RehearseCommand extends Command
         }
 
         $this->laravel->setLocale('ar');
-        config(['assistant.daily_turns_per_user' => PHP_INT_MAX]);
-        foreach ([ThrottleRequests::class, ThrottleRequestsWithRedis::class] as $throttle) {
-            $this->laravel->bind($throttle, fn () => new class
-            {
-                public function handle($request, $next)
-                {
-                    return $next($request);
-                }
-            });
-        }
+        $rehearsal->withoutLimits();
 
         $owner = $company->owner($this->option('domain'));
         $rehearsal->as($owner);
@@ -134,13 +127,36 @@ class RehearseCommand extends Command
                 $failures = [...$failures, ...$found];
             }
         }
+        $refused = $this->trespasses($rehearsal);
         $failures = [...$failures, ...$rehearsal->clearUp()];
         $sweep();
 
         $this->line("Assistant: {$passed} kinds of records were added, edited and deleted without a problem");
         array_map(fn (string $failure) => $this->line('Assistant: FAILED '.str_replace("\n", ' ', mb_substr($failure, 0, 500))), $failures);
 
-        return count($failures);
+        return count($failures) + $refused;
+    }
+
+    /** What the chat must refuse, with the records of this rehearsal still there to reach for. */
+    private function trespasses(Rehearsal $rehearsal): int
+    {
+        $owner = $rehearsal->viewer()->user;
+        try {
+            $result = $this->laravel->make(Trespasses::class)->run($owner, self::PEOPLE, $rehearsal->names());
+        } catch (Throwable $exception) {
+            $this->line('Assistant: FAILED permissions: '.$exception::class.' '.basename($exception->getFile()).":{$exception->getLine()}");
+
+            return 1;
+        } finally {
+            $rehearsal->as($owner);
+        }
+        foreach ($result['tried'] as $group => $tried) {
+            $failures = $result['failures'][$group] ?? [];
+            $this->line("Assistant: permissions, {$group}: ".($tried - count($failures))." of {$tried} right");
+            array_map(fn (string $failure) => $this->line("Assistant: FAILED permissions, {$failure}"), $failures);
+        }
+
+        return count(array_merge(...array_values($result['failures'])));
     }
 
     /** @return list<string> */

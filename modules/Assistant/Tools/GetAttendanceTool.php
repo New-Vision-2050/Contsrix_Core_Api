@@ -51,7 +51,7 @@ class GetAttendanceTool implements Tool
 
     public function permissions(array $arguments): array
     {
-        return [Permission::EMPLOYEE_ATTENDANCE_VIEW()];
+        return [[Permission::EMPLOYEE_ATTENDANCE_VIEW()]];
     }
 
     public function fields(): array

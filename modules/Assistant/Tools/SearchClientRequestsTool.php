@@ -52,7 +52,7 @@ class SearchClientRequestsTool implements Tool
 
     public function permissions(array $arguments): array
     {
-        return [Permission::CLIENT_REQUEST_LIST()];
+        return [[Permission::CLIENT_REQUEST_LIST()]];
     }
 
     public function fields(): array

@@ -1,0 +1,109 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Assistant\DTO;
+
+use Carbon\Carbon;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
+use Modules\Assistant\Profiles\Values;
+
+/**
+ * What one message of a written chat has to lead to:
+ *
+ *     get_attendance: day=today; status=late/absent; employee_name!
+ *     edit client: of=محمود السيد; phone=0554440000; outcome=proposed; press
+ *     none        the model calls no tool
+ *     notcard     there is nothing to confirm
+ *
+ * "a/b" is either of them, "key!" is a value that must not be there, and {+1 day} is a date.
+ */
+final readonly class Expectation
+{
+    /** @param  array<string, list<string>|null>  $values  null: must not be there */
+    private function __construct(
+        public string $tool,
+        public ?string $action,
+        public array $values,
+        public bool $isPressed,
+    ) {}
+
+    public static function read(string $line): self
+    {
+        $line = preg_replace_callback('/\{([^}]+)\}/', fn (array $found) => Carbon::parse($found[1])->toDateString(), $line);
+        [$tool, $rest] = [...explode(':', $line, 2), ''];
+        $words = explode(' ', trim($tool));
+        $values = [];
+        $isPressed = false;
+        foreach (array_filter(array_map(trim(...), explode(';', $rest))) as $part) {
+            if ($part === 'press') {
+                $isPressed = true;
+            } elseif (str_ends_with($part, '!') && ! str_contains($part, '=')) {
+                $values[rtrim($part, '!')] = null;
+            } else {
+                [$key, $wanted] = explode('=', $part, 2);
+                $values[$key] = str_contains($wanted, '://') ? [$wanted] : explode('/', $wanted);
+            }
+        }
+
+        return new self(count($words) === 2 ? $words[1] : $words[0], count($words) === 2 ? $words[0] : null, $values, $isPressed);
+    }
+
+    /**
+     * @param  list<array{tool: string, arguments: array<string, mixed>, outcome: string}>  $calls
+     * @return string|null what is wrong
+     */
+    public function missedIn(array $calls, bool $hasCard): ?string
+    {
+        if ($this->tool === 'none') {
+            return $calls === [] ? null : 'called '.$calls[0]['tool'];
+        }
+        if (in_array($this->tool, ['notcard', 'unsupported'], true)) {
+            return $hasCard ? 'made a card' : null;
+        }
+        $call = Arr::last($calls);
+        if ($call === null) {
+            return in_array('none', $this->values['outcome'] ?? [], true) ? null : 'called nothing';
+        }
+
+        $given = $call['arguments'];
+        if ($this->action !== null) {
+            if ($call['tool'] !== 'change_record' || ($given['action'] ?? null) !== $this->action || ($given['type'] ?? null) !== $this->tool) {
+                return 'called '.trim("{$call['tool']} ".($given['action'] ?? '').' '.($given['type'] ?? ''));
+            }
+            $given = [...(array) ($given['values'] ?? []), 'of' => $given['name'] ?? null];
+        } elseif ($call['tool'] !== $this->tool) {
+            return "called {$call['tool']}";
+        }
+
+        $given['outcome'] = $call['outcome'];
+        foreach ($this->values as $key => $wanted) {
+            $value = $given[$key] ?? null;
+            $text = is_bool($value) ? ($value ? 'true' : 'false') : implode(' ', Arr::flatten([$value]));
+            $isRight = $wanted === null ? $text === '' : Arr::first($wanted, fn (string $one) => self::isSame($one, $text)) !== null;
+            if (! $isRight) {
+                return "{$key} is «{$text}»".($wanted === null ? '' : ' and not «'.implode('/', $wanted).'»');
+            }
+        }
+
+        return null;
+    }
+
+    private static function isSame(string $wanted, string $given): bool
+    {
+        if ($wanted === '!') {
+            return $given === '';
+        }
+        if (preg_match('/^0?5\d{8}$/', $wanted)) {
+            return substr(preg_replace('/\D/', '', Values::tidy($given)), -9) === substr($wanted, -9);
+        }
+        if (is_numeric($wanted) || in_array($wanted, ['true', 'false'], true)) {
+            return is_numeric($wanted) && is_numeric($given) ? (float) $wanted === (float) $given : in_array($given, $wanted === 'true' ? ['true', '1'] : ['false', '0', $wanted], true);
+        }
+        [$wanted, $given] = array_map(fn (string $text) => preg_replace('/[^\p{L}\p{N}]+/u', ' ', Values::flat($text)), [$wanted, $given]);
+
+        // "الياسمين" will do for "مجمع الياسمين": the server finds the one they mean.
+        return $given !== '' && (Str::contains(" {$given} ", [" {$wanted} ", " ال{$wanted} "]) || str_contains(" {$wanted} ", " {$given} "));
+    }
+}

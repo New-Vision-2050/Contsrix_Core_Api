@@ -95,6 +95,9 @@ final class Columns
         'relative.phone' => ['جوال القريب', 'رقم القريب', 'رقم الطوارئ', 'جوال الطوارئ', 'emergency phone', 'emergency contact phone', 'emergency number'],
     ];
 
+    /** Nobody means to save these, so there is no need to ask the model about them. */
+    private const IGNORED = ['م', 'ت', 'مسلسل', 'الرقم المسلسل', 'رقم مسلسل', 'الترقيم', 'no', 'sn', 's n', 'serial', 'serial no', 'serial number', 'ملاحظات', 'الملاحظات', 'notes', 'remarks', ''];
+
     /** Where the title alone is not enough for the model. */
     private const HINTS = [
         'personal.sex' => 'ذكر أو أنثى',
@@ -134,6 +137,11 @@ final class Columns
         }
 
         return $matched;
+    }
+
+    public static function isIgnored(string $title): bool
+    {
+        return in_array(self::plain($title), self::IGNORED, true);
     }
 
     /** @return list<string> */

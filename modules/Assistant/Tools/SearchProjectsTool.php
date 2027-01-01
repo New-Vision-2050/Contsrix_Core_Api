@@ -49,7 +49,7 @@ class SearchProjectsTool implements Tool
 
     public function permissions(array $arguments): array
     {
-        return [Permission::PROJECT_MANAGEMENT_LIST()];
+        return [[Permission::PROJECT_MANAGEMENT_LIST()]];
     }
 
     public function fields(): array

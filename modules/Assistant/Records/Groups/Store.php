@@ -23,6 +23,7 @@ use Modules\Ecommerce\FlashDeal\Models\FlashDeal;
 use Modules\Ecommerce\Page\Models\Page;
 use Modules\Ecommerce\SocialMedia\Models\SocialMedia;
 use Modules\Ecommerce\Warehous\Models\Warehous;
+use Modules\RoleAndPermission\Enums\Permission;
 use Modules\Shared\SocialIcon\Models\SocialIcon;
 
 /** The dashboard of the online store. Pictures are added from the screens. Orders are not changed from the chat. */
@@ -53,6 +54,14 @@ class Store
             fn (Warehous $warehouse) => $warehouse->getAttribute($column) === null ? null : (float) $warehouse->getAttribute($column),
             fn (array $params) => ($value = $this->lookups->ofCity($column)($params)) === null ? null : (float) $value,
         )->follows('city_id');
+
+        // One page of settings holds the banners, features and branches, with the same buttons.
+        $ofPageSettings = [
+            'list' => [Permission::ECOMMERCE_BANNER_LIST()],
+            'add' => [Permission::ECOMMERCE_BANNER_CREATE()],
+            'edit' => [Permission::ECOMMERCE_BANNER_UPDATE()],
+            'is_active' => [Permission::ECOMMERCE_BANNER_ACTIVATE()],
+        ];
 
         return [
             new Record('store_category', $routes('categories', 'POST'), $own(EcoCategory::class), [
@@ -96,7 +105,7 @@ class Store
                 Field::silent('sub_sub_category_id')->follows('sub_category_id'),
                 Field::silent('country_ids', fn (EcoProduct $product) => $product->countries()->get()->modelKeys()),
                 ...array_map(fn (string $column) => Field::silent($column), ['video_url', 'meta_title', 'meta_description', 'meta_keywords']),
-            ]),
+            ], buttons: ['is_visible' => [Permission::ECOMMERCE_PRODUCT_ACTIVATE()]]),
             new Record('coupon', $routes('coupons'), $own(Coupon::class), [
                 Field::text('title'),
                 Field::text('code'),
@@ -109,7 +118,7 @@ class Store
                 Field::date('start_date'),
                 Field::date('expire_date'),
                 $active,
-            ], title: 'title', savesPart: true),
+            ], title: 'title', buttons: ['is_active' => [Permission::ECOMMERCE_COUPON_ACTIVATE()]], savesPart: true),
             new Record('feature_deal', $routes('feature_deals'), $own(FeatureDeal::class), [
                 ...$name,
                 Field::date('start_date'),
@@ -118,7 +127,7 @@ class Store
                 Field::number('discount_value'),
                 $products,
                 $active,
-            ], savesPart: true),
+            ], buttons: ['is_active' => [Permission::ECOMMERCE_FEATURE_DEAL_ACTIVATE()]], savesPart: true),
             new Record('flash_deal', $routes('flash_deals', 'POST'), $own(FlashDeal::class), [
                 ...$name,
                 Field::date('start_date'),
@@ -139,7 +148,7 @@ class Store
                 Field::text('description'),
                 Field::choice('place', self::PLACES, 'type'),
                 $active,
-            ], title: 'title', savesPart: true),
+            ], title: 'title', buttons: $ofPageSettings, savesPart: true),
             new Record('store_branch', $routes('store-branches'), $own(StoreBranch::class), [
                 Field::text('name'),
                 Field::choice('place', self::PLACES, 'type', 'contact_us'),
@@ -148,12 +157,12 @@ class Store
                 Field::phone(),
                 Field::email(),
                 $active,
-            ], savesPart: true),
+            ], buttons: $ofPageSettings, savesPart: true),
             new Record('store_social_link', $routes('social_media'), $own(SocialMedia::class), [
                 Field::lookup('network', $this->lookups->shared(SocialIcon::class), 'social_icons_id'),
                 Field::text('url'),
                 $active,
-            ], title: fn (SocialMedia $link) => trim(SocialIcon::query()->whereKey($link->social_icons_id)->value('name')." {$link->url}"), savesPart: true),
+            ], title: fn (SocialMedia $link) => trim(SocialIcon::query()->whereKey($link->social_icons_id)->value('name')." {$link->url}"), buttons: ['is_active' => [Permission::ECOMMERCE_SOCIAL_MEDIA_ACTIVATE()]], savesPart: true),
             new Record('store_page', $routes('pages'), $own(Page::class), [
                 Field::choice('page', self::PAGES, 'type'),
                 ...$description,
@@ -163,7 +172,7 @@ class Store
                 Field::choice('place', self::PLACES, 'type'),
                 Field::text('url'),
                 $active,
-            ], title: fn (Banner $banner) => trim(__("assistant_records.option.{$banner->type}")." {$banner->url}"), savesPart: true),
+            ], title: fn (Banner $banner) => trim(__("assistant_records.option.{$banner->type}")." {$banner->url}"), buttons: ['is_active' => [Permission::ECOMMERCE_BANNER_ACTIVATE()]], savesPart: true),
         ];
     }
 }

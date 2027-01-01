@@ -17,6 +17,7 @@ use Modules\Assistant\Records\Field;
 use Modules\Assistant\Records\Record;
 use Modules\Assistant\Services\RecordCatalog;
 use Modules\Assistant\Services\RecordForm;
+use Modules\Assistant\Services\RecordPermissions;
 use Modules\Assistant\Services\ScreenRequest;
 use Modules\Assistant\Support\Picker;
 use Modules\Assistant\Support\Words;
@@ -34,10 +35,13 @@ class ChangeRecordTool implements WriteTool
 
     private const POINTS_AT = [...self::POINTS_AT_THE_OTHER, 'التانيه', 'الثانيه', 'الاول', 'الاولي', 'الاخير', 'الاخيره', 'ده', 'دا', 'دي', 'هذا', 'هذه', 'it', 'this', 'that'];
 
+    private const SAME_FIELD = ['title' => ['name'], 'name' => ['title', 'number'], 'mobile' => ['phone'], 'discount' => ['discount_value', 'discount_amount'], 'quantity' => ['stock']];
+
     public function __construct(
         private readonly RecordCatalog $catalog,
         private readonly RecordForm $form,
         private readonly ScreenRequest $screen,
+        private readonly RecordPermissions $permissions,
     ) {}
 
     public function name(): string
@@ -110,14 +114,8 @@ class ChangeRecordTool implements WriteTool
 
     public function permissions(array $arguments): ?array
     {
-        $record = $this->record($arguments);
-        if ($this->addsInItsOwnWay($record, $arguments['action'])) {
-            return $record->adder->permissions($arguments['values'] ?? []);
-        }
-        $endpoint = $record->routes[$arguments['action']] ?? null;
-
-        // Something the chat can't do at all. prepare() says so.
-        return $endpoint === null ? null : ($this->screen->permissions($endpoint) ?: $record->permissionsFor($arguments['action']));
+        // Null when the chat can't do it at all. prepare() says so.
+        return $this->permissions->toDo($arguments['action'], $this->record($arguments));
     }
 
     public function prepare(array $arguments, Viewer $viewer, string $said): Proposal
@@ -176,7 +174,7 @@ class ChangeRecordTool implements WriteTool
     {
         $action = $model === null ? 'add' : 'edit';
         $offered = Arr::keyBy($record->offered($action), fn (Field $field) => $field->name);
-        $values = array_filter($values, fn ($value) => $value !== null && $value !== '' && $value !== []);
+        $values = $this->renamed(array_filter($values, fn ($value) => $value !== null && $value !== '' && $value !== []), $offered);
         $labels = Arr::mapWithKeys($record->fields, fn (Field $field) => [$field->name => $field->label()]);
         $unknown = array_diff_key($values, $offered);
         $leftOut = $unknown === [] ? null : __('assistant_records.left_out', [
@@ -198,6 +196,24 @@ class ChangeRecordTool implements WriteTool
             'params' => $filled['params'],
             'own_routes' => $filled['own_routes'],
         ], implode("\n", array_filter([$filled['warning'], $leftOut])) ?: null);
+    }
+
+    /**
+     * "branch" where the field is "branches", or "title" where it is "name": the model mixes them up.
+     *
+     * @param  array<string, mixed>  $values
+     * @param  array<string, Field>  $offered
+     * @return array<string, mixed>
+     */
+    private function renamed(array $values, array $offered): array
+    {
+        $names = array_map(fn (string $name) => isset($offered[$name]) ? $name : Arr::first(
+            [Str::plural($name), Str::singular($name), ...self::SAME_FIELD[$name] ?? []],
+            fn (string $other) => isset($offered[$other]) && ! isset($values[$other]),
+            $name,
+        ), array_keys($values));
+
+        return array_combine($names, $values);
     }
 
     private function addsInItsOwnWay(Record $record, string $action): bool
