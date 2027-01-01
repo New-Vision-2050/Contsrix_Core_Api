@@ -134,6 +134,26 @@ class PermissionRolloutTest extends TestCase
         $this->assertSame(['contractor' => 5, 'safety' => 6, 'work-order' => 6], $sections);
     }
 
+    public function test_only_project_roles_that_see_notifications_receive_their_export(): void
+    {
+        $seesId = (string) Str::uuid();
+        DB::table('project_permissions')->insertOrIgnore([
+            'id' => $seesId, 'name' => config('projectmanagement.permissions.PROJECT_NOTIFICATION_LIST'), 'submodule' => 'notifications', 'action' => 'list',
+        ]);
+        $seesId = DB::table('project_permissions')->where('name', config('projectmanagement.permissions.PROJECT_NOTIFICATION_LIST'))->value('id');
+        [$sees, $doesNot] = [(string) Str::uuid(), (string) Str::uuid()];
+        DB::statement('SET FOREIGN_KEY_CHECKS=0');
+        DB::table('project_roles')->insert([$this->projectRole($sees), $this->projectRole($doesNot)]);
+        DB::table('project_role_permissions')->insert(['project_role_id' => $sees, 'project_permission_id' => $seesId]);
+
+        (require base_path('modules/Project/ProjectManagement/Database/Migrations/2027_01_01_170300_add_project_section_permissions.php'))->up();
+        DB::statement('SET FOREIGN_KEY_CHECKS=1');
+
+        $exportId = DB::table('project_permissions')->where('name', config('projectmanagement.permissions.PROJECT_NOTIFICATION_EXPORT'))->value('id');
+        $holders = DB::table('project_role_permissions')->where('project_permission_id', $exportId)->whereIn('project_role_id', [$sees, $doesNot])->pluck('project_role_id')->all();
+        $this->assertSame([$sees], $holders);
+    }
+
     private function package(string $permission, ?int $limit = null): string
     {
         $id = (string) Str::uuid();

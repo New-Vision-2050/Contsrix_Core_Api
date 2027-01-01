@@ -93,6 +93,7 @@ class ListedPermissionsOnRealRoutesTest extends TestCase
             'organization: pick job types for a department' => ['GET', 'job_types/list', 'ORGANIZATION_DEPARTMENT_CREATE'],
             'users settings: pick the main table of a new form' => ['GET', 'sub_entities/super_entities/list', 'SUB_ENTITY_CREATE'],
             'client settings: pick the terms of a service' => ['GET', 'term-settings/tree', 'TERM_SERVICE_SETTING_CREATE'],
+            'projects: status types of the notifications' => ['GET', 'projects/notifications/site-status-types/with-keys', 'PROJECT_MANAGEMENT_VIEW'],
             'notifications: site status types' => ['GET', 'projects/notifications/site-status-types', 'PROJECT_NOTIFICATION_SITE_STATUS_TYPE_LIST'],
             'notifications: add a site status type' => ['POST', 'projects/notifications/site-status-types', 'PROJECT_NOTIFICATION_SITE_STATUS_TYPE_CREATE'],
         ];

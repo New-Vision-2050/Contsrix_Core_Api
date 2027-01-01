@@ -2,7 +2,6 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\Project\ProjectManagement\Controllers\AttachmentRequestController;
-use Modules\Shared\Media\Controllers\ChunkedUploadController;
 use Modules\Project\ProjectManagement\Controllers\ContractorController;
 use Modules\Project\ProjectManagement\Controllers\ProjectContractorController;
 use Modules\Project\ProjectManagement\Controllers\ProjectEmployeeController;
@@ -16,11 +15,12 @@ use Modules\Project\ProjectManagement\Controllers\ProjectRequirementController;
 use Modules\Project\ProjectManagement\Controllers\ProjectRoleController;
 use Modules\Project\ProjectManagement\Controllers\ProjectShareController;
 use Modules\Project\ProjectType\Controllers\ProjectOrderPermitController;
-use Modules\RoleAndPermission\Enums\Permission;
-use Modules\Project\ProjectType\Controllers\ViolationController;
-use Modules\Project\ProjectType\Controllers\SafetyRecordController;
 use Modules\Project\ProjectType\Controllers\SafetyAnalyticsController;
+use Modules\Project\ProjectType\Controllers\SafetyRecordController;
 use Modules\Project\ProjectType\Controllers\SafetySearchController;
+use Modules\Project\ProjectType\Controllers\ViolationController;
+use Modules\RoleAndPermission\Enums\Permission;
+use Modules\Shared\Media\Controllers\ChunkedUploadController;
 use Stancl\Tenancy\Middleware\InitializeTenancyByRequestData;
 
 Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class]], function () {
@@ -35,47 +35,43 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
     Route::get('/contractual-engagements', [ProjectManagementController::class, 'contractualEngagements']);
     Route::get('/project-tags', [ProjectManagementController::class, 'projectTags']);
 
+    // inquiry
+    Route::get('/inquiry/my-map-tasks', [ProjectNotificationController::class, 'myMapTasks']);
+    Route::get('/inquiry/search', [SafetySearchController::class, 'search']);
 
-        //inquiry
-       Route::get('/inquiry/my-map-tasks', [ProjectNotificationController::class, 'myMapTasks']);
-       Route::get('/inquiry/search', [SafetySearchController::class, 'search']);
+    // Safety & Violations — static routes MUST come before {project}/safety/{id}
+    Route::get('/violations', [ViolationController::class, 'index']);
+    Route::get('/safety/inbox', [SafetyRecordController::class, 'inbox']);
+    Route::get('/safety/analytics/top-violations', [SafetyAnalyticsController::class, 'topViolations']);
+    Route::get('/safety/analytics/violation-frequencies', [SafetyAnalyticsController::class, 'globalViolationFrequencies']);
 
-        // Safety & Violations — static routes MUST come before {project}/safety/{id}
-        Route::get('/violations', [ViolationController::class, 'index']);
-        Route::get('/safety/inbox', [SafetyRecordController::class, 'inbox']);
-        Route::get('/safety/analytics/top-violations', [SafetyAnalyticsController::class, 'topViolations']);
-        Route::get('/safety/analytics/violation-frequencies', [SafetyAnalyticsController::class, 'globalViolationFrequencies']);
+    Route::prefix('{project}/safety')->group(function () {
+        Route::get('/', [SafetyRecordController::class, 'index']);
+        Route::get('/report', [SafetyRecordController::class, 'report']);
+        Route::post('/weekly-report', [SafetyAnalyticsController::class, 'weeklyReport']);
+        Route::post('/weekly-reports', [SafetyAnalyticsController::class, 'storeWeeklyReport']);
+        Route::get('/weekly-reports', [SafetyAnalyticsController::class, 'listWeeklyReports']);
+        Route::get('/weekly-reports/{id}', [SafetyAnalyticsController::class, 'showWeeklyReport']);
+        Route::get('/weekly-reports/{id}/download', [SafetyAnalyticsController::class, 'downloadWeeklyReport']);
+        Route::post('/', [SafetyRecordController::class, 'store']);
 
-        Route::prefix('{project}/safety')->group(function () {
-            Route::get('/', [SafetyRecordController::class, 'index']);
-            Route::get('/report', [SafetyRecordController::class, 'report']);
-            Route::post('/weekly-report', [SafetyAnalyticsController::class, 'weeklyReport']);
-            Route::post('/weekly-reports', [SafetyAnalyticsController::class, 'storeWeeklyReport']);
-            Route::get('/weekly-reports', [SafetyAnalyticsController::class, 'listWeeklyReports']);
-            Route::get('/weekly-reports/{id}', [SafetyAnalyticsController::class, 'showWeeklyReport']);
-            Route::get('/weekly-reports/{id}/download', [SafetyAnalyticsController::class, 'downloadWeeklyReport']);
-            Route::post('/', [SafetyRecordController::class, 'store']);
-
-            Route::prefix('analytics')->group(function () {
-                Route::get('/overall', [SafetyAnalyticsController::class, 'overall']);
-                Route::get('/compliant', [SafetyAnalyticsController::class, 'compliant']);
-                Route::get('/frequent-violations', [SafetyAnalyticsController::class, 'frequentViolations']);
-                Route::get('/violation-performance', [SafetyAnalyticsController::class, 'violationPerformance']);
-                Route::get('/by-contractor-consultant', [SafetyAnalyticsController::class, 'byContractorConsultant']);
-                Route::get('/contractor-compliance', [SafetyAnalyticsController::class, 'contractorCompliance']);
-                Route::get('/contractor-top-violations', [SafetyAnalyticsController::class, 'contractorTopViolations']);
-            });
-
-            Route::get('/{id}', [SafetyRecordController::class, 'show']);
-            Route::put('/{id}', [SafetyRecordController::class, 'update']);
-            Route::post('/{id}/violations', [SafetyRecordController::class, 'evaluateViolations']);
-            Route::get('/{id}/violation-report', [SafetyRecordController::class, 'violationReport']);
-            Route::get('/{id}/violation-form-report', [SafetyRecordController::class, 'violationFormReport']);
-            Route::delete('/{id}', [SafetyRecordController::class, 'destroy']);
+        Route::prefix('analytics')->group(function () {
+            Route::get('/overall', [SafetyAnalyticsController::class, 'overall']);
+            Route::get('/compliant', [SafetyAnalyticsController::class, 'compliant']);
+            Route::get('/frequent-violations', [SafetyAnalyticsController::class, 'frequentViolations']);
+            Route::get('/violation-performance', [SafetyAnalyticsController::class, 'violationPerformance']);
+            Route::get('/by-contractor-consultant', [SafetyAnalyticsController::class, 'byContractorConsultant']);
+            Route::get('/contractor-compliance', [SafetyAnalyticsController::class, 'contractorCompliance']);
+            Route::get('/contractor-top-violations', [SafetyAnalyticsController::class, 'contractorTopViolations']);
         });
 
-
-
+        Route::get('/{id}', [SafetyRecordController::class, 'show']);
+        Route::put('/{id}', [SafetyRecordController::class, 'update']);
+        Route::post('/{id}/violations', [SafetyRecordController::class, 'evaluateViolations']);
+        Route::get('/{id}/violation-report', [SafetyRecordController::class, 'violationReport']);
+        Route::get('/{id}/violation-form-report', [SafetyRecordController::class, 'violationFormReport']);
+        Route::delete('/{id}', [SafetyRecordController::class, 'destroy']);
+    });
 
     // Project Sharing Routes
     Route::prefix('sharing')->group(function () {
@@ -252,37 +248,25 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
             ->permission(Permission::PROJECT_MANAGEMENT_UPDATE());
     });
 
-
-
-
-
-
     Route::prefix('notifications')->group(function () {
         // Static routes MUST come before /{id} to avoid route conflicts
         Route::get('/map-tasks', [ProjectNotificationController::class, 'mapTasks']);
         Route::get('/contractors', [ProjectContractorController::class, 'index']);
         Route::get('/employees-with-locations', [ProjectNotificationController::class, 'employeesWithLocations']);
-        Route::get('/site-statuses', [ProjectNotificationController::class, 'siteStatuses'])
-            ;
-        Route::get('/update-site-statuses', [ProjectNotificationController::class, 'updateSiteStatuses'])
-            ;
-        Route::get('/end-task-statuses', [ProjectNotificationController::class, 'endTaskStatuses'])
-            ;
-        Route::post('/{id}/update-site-status', [ProjectNotificationController::class, 'updateSiteStatus'])
-            ;
-        Route::post('/{id}/end-task-status', [ProjectNotificationController::class, 'updateEndTaskStatus'])
-            ;
-        Route::get('/work-stoppage-reasons', [ProjectNotificationController::class, 'workStoppageReasons'])
-            ;
-        Route::get('/notification-types', [ProjectNotificationController::class, 'notificationTypes'])
-            ;
+        Route::get('/site-statuses', [ProjectNotificationController::class, 'siteStatuses']);
+        Route::get('/update-site-statuses', [ProjectNotificationController::class, 'updateSiteStatuses']);
+        Route::get('/end-task-statuses', [ProjectNotificationController::class, 'endTaskStatuses']);
+        Route::post('/{id}/update-site-status', [ProjectNotificationController::class, 'updateSiteStatus']);
+        Route::post('/{id}/end-task-status', [ProjectNotificationController::class, 'updateEndTaskStatus']);
+        Route::get('/work-stoppage-reasons', [ProjectNotificationController::class, 'workStoppageReasons']);
+        Route::get('/notification-types', [ProjectNotificationController::class, 'notificationTypes']);
 
         // Site status types (dynamic schema for maintenance & emergency)
         Route::prefix('site-status-types')->group(function () {
             Route::get('/', [ProjectNotificationSiteStatusTypeController::class, 'index'])
-                ->permission(Permission::PROJECT_NOTIFICATION_LIST(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_LIST());
+                ->permission(Permission::PROJECT_NOTIFICATION_LIST(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_LIST(), Permission::PROJECT_MANAGEMENT_VIEW());
             Route::get('/with-keys', [ProjectNotificationSiteStatusTypeController::class, 'indexWithKeys'])
-                ->permission(Permission::PROJECT_NOTIFICATION_LIST(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_LIST());
+                ->permission(Permission::PROJECT_NOTIFICATION_LIST(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_LIST(), Permission::PROJECT_MANAGEMENT_VIEW());
             Route::post('/', [ProjectNotificationSiteStatusTypeController::class, 'store'])
                 ->permission(Permission::PROJECT_NOTIFICATION_CREATE(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_CREATE());
             Route::get('/{id}', [ProjectNotificationSiteStatusTypeController::class, 'show'])
@@ -301,82 +285,50 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
             Route::delete('/{id}/keys/{key_id}', [ProjectNotificationSiteStatusTypeController::class, 'destroyKey'])
                 ->permission(Permission::PROJECT_NOTIFICATION_DELETE(), Permission::PROJECT_NOTIFICATION_SITE_STATUS_TYPE_DELETE());
         });
-        Route::get('/charts', [ProjectNotificationController::class, 'charts'])
-            ;
+        Route::get('/charts', [ProjectNotificationController::class, 'charts']);
         Route::post('/export', [ProjectNotificationController::class, 'export'])
             ->permission(Permission::PROJECT_NOTIFICATION_EXPORT());
 
         // Mobile routes (employee-facing)
-        Route::get('/my-tasks', [ProjectNotificationController::class, 'myTasks'])
-            ;
-        Route::get('/my-inbox', [ProjectNotificationController::class, 'myInbox'])
-            ;
-        Route::get('/my-inbox-counts', [ProjectNotificationController::class, 'myInboxCounts'])
-            ;
-        Route::get('/filters', [ProjectNotificationController::class, 'filters'])
-            ;
-        Route::get('/{id}/available-actions', [ProjectNotificationController::class, 'availableActions'])
-            ;
-        Route::post('/{id}/confirm-receive', [ProjectNotificationController::class, 'confirmReceive'])
-           ;
-        Route::post('/{id}/start', [ProjectNotificationController::class, 'start'])
-           ;
-        Route::post('/{id}/take-action', [ProjectNotificationController::class, 'takeAction'])
-           ;
-        Route::post('/{id}/request-update', [ProjectNotificationController::class, 'requestUpdate'])
-           ;
-        Route::post('/{id}/request-site-status-update', [ProjectNotificationController::class, 'requestSiteStatusUpdate'])
-           ;
-        Route::post('/{id}/notify-site-status-update-by-voice', [ProjectNotificationController::class, 'notifySiteStatusUpdateByVoice'])
-           ;
-        Route::post('/{id}/request-fine', [ProjectNotificationController::class, 'requestFine'])
-           ;
-        Route::post('/{id}/confirm-location', [ProjectNotificationController::class, 'confirmLocation'])
-           ;
-        Route::post('/{id}/request-work-stoppage-report', [ProjectNotificationController::class, 'requestWorkStoppageReport'])
-           ;
-        Route::post('/{id}/request-work-resumption', [ProjectNotificationController::class, 'requestWorkResumption'])
-           ;
-        Route::post('/{id}/request-task-postponement', [ProjectNotificationController::class, 'requestTaskPostponement'])
-           ;
-        Route::post('/{id}/request-safety-violation', [ProjectNotificationController::class, 'requestSafetyViolation'])
-           ;
-        Route::get('/{id}/site-status-updates', [ProjectNotificationController::class, 'siteStatusUpdates'])
-            ;
-        Route::get('/{id}/site-status-updates/copied', [ProjectNotificationController::class, 'copiedSiteStatusUpdates'])
-            ;
-        Route::post('/{id}/site-status-updates/{site_status_update_id}/copy', [ProjectNotificationController::class, 'copySiteStatusUpdate'])
-            ;
-        Route::get('/{id}/notes', [ProjectNotificationController::class, 'notes'])
-            ;
-        Route::post('/{id}/notes', [ProjectNotificationController::class, 'addNote'])
-            ;
-        Route::get('/{id}/procedures', [ProjectNotificationController::class, 'procedures'])
-            ;
-        Route::post('/{id}/end', [ProjectNotificationController::class, 'end'])
-           ;
-        Route::post('/{id}/reassign', [ProjectNotificationController::class, 'reassign'])
-           ;
+        Route::get('/my-tasks', [ProjectNotificationController::class, 'myTasks']);
+        Route::get('/my-inbox', [ProjectNotificationController::class, 'myInbox']);
+        Route::get('/my-inbox-counts', [ProjectNotificationController::class, 'myInboxCounts']);
+        Route::get('/filters', [ProjectNotificationController::class, 'filters']);
+        Route::get('/{id}/available-actions', [ProjectNotificationController::class, 'availableActions']);
+        Route::post('/{id}/confirm-receive', [ProjectNotificationController::class, 'confirmReceive']);
+        Route::post('/{id}/start', [ProjectNotificationController::class, 'start']);
+        Route::post('/{id}/take-action', [ProjectNotificationController::class, 'takeAction']);
+        Route::post('/{id}/request-update', [ProjectNotificationController::class, 'requestUpdate']);
+        Route::post('/{id}/request-site-status-update', [ProjectNotificationController::class, 'requestSiteStatusUpdate']);
+        Route::post('/{id}/notify-site-status-update-by-voice', [ProjectNotificationController::class, 'notifySiteStatusUpdateByVoice']);
+        Route::post('/{id}/request-fine', [ProjectNotificationController::class, 'requestFine']);
+        Route::post('/{id}/confirm-location', [ProjectNotificationController::class, 'confirmLocation']);
+        Route::post('/{id}/request-work-stoppage-report', [ProjectNotificationController::class, 'requestWorkStoppageReport']);
+        Route::post('/{id}/request-work-resumption', [ProjectNotificationController::class, 'requestWorkResumption']);
+        Route::post('/{id}/request-task-postponement', [ProjectNotificationController::class, 'requestTaskPostponement']);
+        Route::post('/{id}/request-safety-violation', [ProjectNotificationController::class, 'requestSafetyViolation']);
+        Route::get('/{id}/site-status-updates', [ProjectNotificationController::class, 'siteStatusUpdates']);
+        Route::get('/{id}/site-status-updates/copied', [ProjectNotificationController::class, 'copiedSiteStatusUpdates']);
+        Route::post('/{id}/site-status-updates/{site_status_update_id}/copy', [ProjectNotificationController::class, 'copySiteStatusUpdate']);
+        Route::get('/{id}/notes', [ProjectNotificationController::class, 'notes']);
+        Route::post('/{id}/notes', [ProjectNotificationController::class, 'addNote']);
+        Route::get('/{id}/procedures', [ProjectNotificationController::class, 'procedures']);
+        Route::post('/{id}/end', [ProjectNotificationController::class, 'end']);
+        Route::post('/{id}/reassign', [ProjectNotificationController::class, 'reassign']);
 
         // CRUD routes
-        Route::get('/', [ProjectNotificationController::class, 'index'])
-            ;
+        Route::get('/', [ProjectNotificationController::class, 'index']);
         Route::post('/', [ProjectNotificationController::class, 'store'])
             ->permission(Permission::PROJECT_NOTIFICATION_CREATE());
-        Route::get('/{id}', [ProjectNotificationController::class, 'show'])
-            ;
-        Route::put('/{id}', [ProjectNotificationController::class, 'update'])
-           ;
+        Route::get('/{id}', [ProjectNotificationController::class, 'show']);
+        Route::put('/{id}', [ProjectNotificationController::class, 'update']);
         Route::delete('/{id}', [ProjectNotificationController::class, 'destroy'])
             ->permission(Permission::PROJECT_NOTIFICATION_DELETE());
 
         // Action routes
-        Route::post('/{id}/approve', [ProjectNotificationController::class, 'approve'])
-           ;
-        Route::post('/{id}/reject', [ProjectNotificationController::class, 'reject'])
-           ;
-        Route::post('/{id}/read-status', [ProjectNotificationController::class, 'updateReadStatus'])
-           ;
+        Route::post('/{id}/approve', [ProjectNotificationController::class, 'approve']);
+        Route::post('/{id}/reject', [ProjectNotificationController::class, 'reject']);
+        Route::post('/{id}/read-status', [ProjectNotificationController::class, 'updateReadStatus']);
     });
 
     Route::post('/{id}/stamp', [ProjectManagementController::class, 'storeStamp'])
@@ -389,6 +341,5 @@ Route::group(['middleware' => ['auth:api', InitializeTenancyByRequestData::class
         ->permission(Permission::PROJECT_MANAGEMENT_UPDATE());
     Route::delete('/{id}', [ProjectManagementController::class, 'delete'])
         ->permission(Permission::PROJECT_MANAGEMENT_DELETE());
-
 
 });

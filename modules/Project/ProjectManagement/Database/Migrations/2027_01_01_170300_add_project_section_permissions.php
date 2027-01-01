@@ -18,9 +18,10 @@ return new class extends Migration
             return;
         }
 
+        $export = config('projectmanagement.permissions.PROJECT_NOTIFICATION_EXPORT');
         $names = array_filter(
             (array) config('projectmanagement.permissions', []),
-            fn (string $key) => Str::startsWith($key, ['PROJECT_CONTRACTOR_', 'PROJECT_WORK_ORDER_', 'PROJECT_SAFETY_']),
+            fn (string $key) => Str::startsWith($key, ['PROJECT_CONTRACTOR_', 'PROJECT_WORK_ORDER_', 'PROJECT_SAFETY_', 'PROJECT_NOTIFICATION_EXPORT']),
             ARRAY_FILTER_USE_KEY,
         );
         foreach ($names as $name) {
@@ -32,7 +33,24 @@ return new class extends Migration
             ]);
         }
 
-        $permissionIds = DB::table('project_permissions')->whereIn('name', $names)->pluck('id');
+        $exportId = DB::table('project_permissions')->where('name', $export)->value('id');
+        $permissionIds = DB::table('project_permissions')->whereIn('name', $names)->where('name', '!=', $export)->pluck('id');
+
+        // The export button of the notifications showed for whoever could see them.
+        $seesNotifications = DB::table('project_role_permissions')
+            ->join('project_permissions', 'project_permissions.id', '=', 'project_role_permissions.project_permission_id')
+            ->whereIn('project_permissions.name', [
+                config('projectmanagement.permissions.PROJECT_NOTIFICATION_VIEW'),
+                config('projectmanagement.permissions.PROJECT_NOTIFICATION_LIST'),
+            ])
+            ->distinct()->pluck('project_role_permissions.project_role_id');
+        foreach ($seesNotifications->chunk(200) as $roleIds) {
+            DB::table('project_role_permissions')->insertOrIgnore($roleIds->map(fn (string $roleId) => [
+                'project_role_id' => $roleId, 'project_permission_id' => $exportId,
+                'created_at' => now(), 'updated_at' => now(),
+            ])->values()->all());
+        }
+
         DB::table('project_roles')->select('id')->orderBy('id')->chunk(200, function ($roles) use ($permissionIds) {
             DB::table('project_role_permissions')->insertOrIgnore($roles->crossJoin($permissionIds)->map(fn (array $pair) => [
                 'project_role_id' => $pair[0]->id, 'project_permission_id' => $pair[1],
