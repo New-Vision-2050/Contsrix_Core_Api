@@ -41,6 +41,7 @@ return [
     ],
     'leave' => [
         'none_assigned' => 'Your account has no leave policy. Ask human resources for one.',
+        'own_only' => 'I only request leave for the owner of this account. An employee requests it from their own.',
         'need_days' => 'The first day and the number of days',
         'sent' => 'The leave request was sent and is waiting for approval.',
         'approved' => 'The leave was recorded and approved.',

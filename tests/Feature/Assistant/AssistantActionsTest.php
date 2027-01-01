@@ -349,6 +349,20 @@ class AssistantActionsTest extends TestCase
         $this->assertStringContainsString('إجازة حج', json_encode($delete('وامسح التاني كمان', 'إجازة زواج')['lines'], JSON_UNESCAPED_UNICODE));
     }
 
+    public function test_leave_is_not_requested_for_someone_else_or_without_a_reason(): void
+    {
+        $this->travelTo('2027-01-03 12:00:00'); // a Sunday
+        $this->assignPolicy('سنوية', days: 21);
+
+        foreach (['قدم اجازة لسامي الحربي بكرة', 'اجازة سامي بكرة', 'request leave for سامي tomorrow'] as $text) {
+            $this->assertSame('أقدم طلب إجازة لصاحب هذا الحساب فقط. الموظف يقدم طلبه من حسابه.', $this->propose($text, 'request_leave', ['start' => 'tuesday'])->json('answer'));
+        }
+        $this->assertStringContainsString('السبب', $this->propose('عايز إجازة سنوية لمدير الفرع بكرة', 'request_leave', [
+            'leave_type' => 'سنوية', 'start' => 'tuesday', 'reason' => 'غير محدد',
+        ])->json('answer'));
+        $this->assertNotNull($this->propose('عايز إجازة سنوية بكرة عشان فرح سامي', 'request_leave', ['leave_type' => 'سنوية', 'start' => 'tuesday', 'reason' => 'فرح سامي'])->json('card'));
+    }
+
     public function test_a_user_requests_their_own_leave(): void
     {
         $this->travelTo('2027-01-03 12:00:00'); // a Sunday
