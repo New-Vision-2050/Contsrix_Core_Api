@@ -31,7 +31,7 @@
 - سامي الحربي شغال ايه؟ => search_employees: name=سامي الحربي
   وفي فرع ايه؟ => search_employees: name=سامي الحربي; outcome=allowed/none
 - ابغى جوال ليلى الشهري => search_employees: name=ليلى الشهري
-  وايميلها؟ => search_employees: name=ليلى الشهري
+  وايميلها؟ => search_employees: name=ليلى الشهري; outcome=allowed/none
 - كم محاسب في فرع جدة => search_employees: job_title=محاسب; branch=جدة
 * how many employees do we have? => search_employees: name!
 * لستة الموظفين كلهم => search_employees: name!; branch!; job_title!

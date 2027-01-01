@@ -137,7 +137,7 @@ async function answer(messages: Message[], schema: Schema, maxTokens: number, si
   };
   const isCut = choices[0]?.finish_reason === "length";
   const json = choices[0]?.message.content ?? "";
-  return { value: parseJson(isCut ? closed(json) : json), isCut, inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens };
+  return { value: parseJson(isCut ? closed(json) : json) ?? {}, isCut, inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens };
 }
 
 /** JSON that stops in the middle, without its last entry, which may be half of one. */
@@ -208,15 +208,34 @@ export async function warmLocalModel(prompt: Prompt): Promise<Timings> {
 
 /** Broken JSON becomes an empty call; the backend refuses it and tells the model what is missing. */
 function parseArguments(json: string): Record<string, unknown> {
-  const value = parseJson(json);
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  return withoutTags(asObject(parseJson(json)) ?? {});
+}
+
+/** Now and then the model closes the call too early, and its tags and the values end up in the first argument. */
+function withoutTags(given: Record<string, unknown>): Record<string, unknown> {
+  const tidy: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(given)) {
+    const at = typeof value === "string" ? value.search(/\s*<\/?(function|tool_call|parameter)\b/) : -1;
+    if (typeof value !== "string" || at < 0) {
+      tidy[name] = value;
+      continue;
+    }
+    tidy[name] = value.slice(0, at);
+    const values = asObject(parseJson(value.slice(at).match(/\{.*\}/s)?.[0] ?? ""));
+    if (values && !("values" in given)) tidy.values = values;
+  }
+  return tidy;
+}
+
+function asObject(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 }
 
 function parseJson(json: string): unknown {
   try {
     return JSON.parse(json);
   } catch {
-    return {};
+    return undefined;
   }
 }
 
