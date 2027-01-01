@@ -38,7 +38,7 @@ class ChangeRecordTool implements WriteTool
 
     private const PEOPLE = ['employee', 'client', 'broker'];
 
-    private const SAME_FIELD = ['title' => ['name'], 'name' => ['title', 'number'], 'mobile' => ['phone'], 'discount' => ['discount_value', 'discount_amount'], 'discount_value' => ['discount_amount'], 'discount_amount' => ['discount_value'], 'quantity' => ['stock']];
+    private const SAME_FIELD = ['status' => ['active', 'is_active'], 'active' => ['is_active', 'status'], 'title' => ['name'], 'name' => ['title', 'number'], 'mobile' => ['phone'], 'discount' => ['discount_value', 'discount_amount'], 'discount_value' => ['discount_amount'], 'discount_amount' => ['discount_value'], 'quantity' => ['stock']];
 
     public function __construct(
         private readonly RecordCatalog $catalog,

@@ -228,8 +228,8 @@ class RecordForm
             FieldKind::PHONE => Contact::phone($text, $said),
             FieldKind::NUMBER => is_numeric(Words::plain($text)) ? Words::plain($text) + 0 : null,
             FieldKind::YES_NO => match (Words::plain($text)) {
-                '1', 'true', 'yes', 'نعم', 'ايوه', 'اه' => 1,
-                '0', 'false', 'no', 'لا' => 0,
+                '1', 'true', 'yes', 'نعم', 'ايوه', 'اه', 'active', 'نشط', 'مفعل' => 1,
+                '0', 'false', 'no', 'لا', 'inactive', 'stopped', 'غير نشط', 'موقوف', 'متوقف', 'غير مفعل' => 0,
                 default => null,
             },
             FieldKind::DATE => $this->day($text),
@@ -278,6 +278,8 @@ class RecordForm
 
     private function choice(Field $field, string $text, string $said): ?string
     {
+        // "active": false
+        $text = in_array('inactive', $field->options, true) ? ['0' => 'inactive', 'false' => 'inactive', '1' => 'active', 'true' => 'active'][$text] ?? $text : $text;
         // "Stop the project" where "inactive" is something else.
         $stops = preg_match('/(^|\s)[وف]?(ا?وقف\p{L}{0,2}|stop|pause)(\s|$)/u', Words::plain(Str::afterLast($said, "\n"))) === 1;
         $text = $stops && $text === 'inactive' && in_array('stopped', $field->options, true) ? 'stopped' : $text;

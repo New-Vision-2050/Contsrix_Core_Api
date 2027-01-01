@@ -103,6 +103,11 @@ final readonly class Expectation
             if (! $isRight && $wanted !== null && $text === '' && $key !== 'outcome') {
                 $isRight = Arr::first($wanted, fn (string $one) => self::isSame($one, $call['shown'] ?? '')) !== null;
             }
+            // "inactive" for a project that is to be stopped, or for a brand: the card says what it became.
+            if (! $isRight && $wanted !== null && in_array($key, ['status', 'active'], true) && isset($call['shown'])) {
+                $label = fn (string $one) => __(['true' => 'assistant_records.yes', 'false' => 'assistant_records.no'][$one] ?? "assistant_records.option.{$one}", locale: 'ar');
+                $isRight = Arr::first($wanted, fn (string $one) => str_ends_with(trim($call['shown']), $label($one))) !== null;
+            }
             if (! $isRight) {
                 return "{$key} is «{$text}»".($wanted === null ? '' : ' and not «'.implode('/', $wanted).'»');
             }
