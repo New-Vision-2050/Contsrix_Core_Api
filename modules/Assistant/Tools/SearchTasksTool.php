@@ -60,6 +60,14 @@ class SearchTasksTool implements Tidies, Tool
     {
         $isMine = preg_match('/\s(ورايا|وراي|عليا|مطلوب مني|مهامي|تاسكاتي|my tasks|do i have|for me)\s/u', ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ') === 1;
 
+        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
+        // "The tasks that are still being done" are not the ones that wait.
+        $arguments = match (true) {
+            preg_match('/\s(خلصت|خلصانه|اتقفلت|اتقفلوا|منتهيه|المنتهيه|completed|finished)\s/u', $words) === 1 => [...$arguments, 'status' => 'completed'],
+            preg_match('/\s(لسه )?(بتتعمل|بيتعمل|شغالين عليها|جاريه|الجاريه|in progress)\s/u', $words) === 1 => [...$arguments, 'status' => 'in_progress'],
+            default => $arguments,
+        };
+
         return ($isMine && blank($arguments['employee_name'] ?? null)) || Words::meanTheUser($arguments['employee_name'] ?? null) ? [...$arguments, 'employee_name' => 'me'] : $arguments;
     }
 

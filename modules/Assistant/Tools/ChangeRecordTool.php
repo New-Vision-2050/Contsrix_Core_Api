@@ -249,6 +249,10 @@ class ChangeRecordTool implements WriteTool
             $arguments = ['action' => 'delete', 'type' => 'project_employee', 'name' => $arguments['name'], 'values' => ['project' => $arguments['values']['project'] ?? ($found[2] ?? $found[1])]];
         }
         // "Put Noura as the manager of the project": more than one of its people.
+        // "Add Noura to the team": the verb is no part of the name.
+        if ($arguments['type'] === 'project_employee' && is_string($arguments['values']['employees'] ?? null)) {
+            $arguments['values']['employees'] = Words::withoutVerb($arguments['values']['employees']) ?? $arguments['values']['employees'];
+        }
         if ($arguments['type'] === 'project_employee' && $arguments['action'] === 'add' && is_string($arguments['values']['employees'] ?? null) && filled($arguments['values']['project'] ?? null)
             && preg_match('/\s(ال)?مدير\s(علي|ل|في|علي ال)?\s?\S*مشروع\s|\smanager\s(of|for)\s/u', $plain)) {
             $arguments = ['action' => 'edit', 'type' => 'project', 'name' => $arguments['values']['project'], 'values' => ['manager' => $arguments['values']['employees']]];
@@ -285,9 +289,23 @@ class ChangeRecordTool implements WriteTool
             && preg_match('/\s(ال)?سجل\s/u', ' '.Words::plain($message).' ')) {
             $arguments['values'] = [...Arr::except($arguments['values'], 'phone'), 'registration_number' => $arguments['values']['phone']];
         }
-        // "Site coordinator under engineering jobs".
-        if ($arguments['type'] === 'job_title' && blank($arguments['values']['job_type'] ?? null) && preg_match('/^(.{3,}?)\s(?:تحت|ضمن|تبع|under)\s(.{3,})$/u', (string) ($arguments['values']['name'] ?? ''), $found)) {
-            $arguments['values'] = [...$arguments['values'], 'name' => $found[1], 'job_type' => $found[2]];
+        // "Site coordinator under engineering jobs", "feasibility studies in designs".
+        $group = ['job_title' => 'job_type', 'website_service' => 'category'][$arguments['type']] ?? null;
+        if ($group !== null && $arguments['action'] === 'add' && blank($arguments['values'][$group] ?? null) && preg_match('/^(.{3,}?)\s(?:تحت|ضمن|تبع|under)\s(.{3,})$/u', (string) ($arguments['values']['name'] ?? ''), $found)) {
+            $arguments['values'] = [...$arguments['values'], 'name' => $found[1], $group => $found[2]];
+        }
+        // "Wireless headset 857": its price. A code would have been called one.
+        if ($arguments['type'] === 'product' && array_keys(Arr::except($arguments['values'] ?? [], ['name'])) === ['sku'] && is_numeric($arguments['values']['sku']) && ! preg_match('/(كود|رمز|باركود|sku|code)/iu', $message)) {
+            $arguments['values'] = [...Arr::except($arguments['values'], 'sku'), 'price' => $arguments['values']['sku']];
+        }
+        // "Send Noura to the branch of Jeddah", and the model wrote no change.
+        if ($arguments['type'] === 'employee' && $arguments['action'] === 'edit' && ($arguments['values'] ?? []) === [] && preg_match('/\sفرع\s(\S.*?)\s*$/u', $plain, $found)) {
+            $arguments['values'] = ['branch' => Words::original($found[1], $message)];
+        }
+        // "The employee called Algohani", whose first name is "باسم".
+        if ($arguments['type'] === 'employee' && $arguments['action'] === 'add' && filled($arguments['values']['first_name'] ?? null) && blank($arguments['values']['last_name'] ?? null)
+            && preg_match('/(موظف|موظفه)\sباسم\s'.preg_quote(Words::plain($arguments['values']['first_name']), '/').'\s/u', $plain)) {
+            $arguments['values'] = [...$arguments['values'], 'first_name' => 'باسم', 'last_name' => $arguments['values']['first_name']];
         }
         // Hidden is not out of stock.
         if ($arguments['action'] === 'edit' && preg_match(self::HIDES, ' '.Words::plain($message).' ')
@@ -423,15 +441,23 @@ class ChangeRecordTool implements WriteTool
             && $isThere()->isEmpty() && str_contains(Words::plain($message), Words::plain($name))) {
             return $this->tidy([...$arguments, 'action' => 'add']);
         }
+        $bare = fn (string $text) => implode(' ', array_map(Words::bare(...), preg_split('/\s+/u', trim($text))));
         $changes = Arr::except($values, [...$nameKeys, 'name_en', 'title_en', (string) $record->within]);
         // "Coupon Opening 25%" is the one called "Opening".
         $name = trim(preg_replace('/\s+[\d٠-٩]+\s*[%٪]?$/u', '', Words::withoutKind($name, $record->label()) ?? $name));
         if ($arguments['action'] === 'add' && ! $isNew && isset($record->routes['edit']) && $arguments['type'] !== 'employee' && $changes !== []
-            && $isThere()->filter(fn (string $one) => Words::plain($one) === Words::plain($name))->count() === 1) {
+            && $isThere()->filter(fn (string $one) => $bare($one) === $bare($name))->count() === 1) {
             return [...$arguments, 'action' => 'edit', 'name' => $name, 'values' => $changes + Arr::only($values, (string) $record->within)];
         }
 
         return $arguments;
+    }
+
+    /** "Cancel the leave of Mona": what goes is something of hers, and never Mona. */
+    public static function isOfAnother(array $arguments, string $message): bool
+    {
+        return $arguments['action'] === 'delete' && in_array($arguments['type'], self::PEOPLE, true)
+            && preg_match('/\s[وفب]?[اتن]?(الغي|لغي|الغ|شيل|مسح|امسح|حذف|احذف|كنسل|cancel|delete|remove)(ي|لي)?\s(ال|the |his |her )?(طلب |طلبات )?(اجازه|اجازات|مهمه|مهام|تاسك|تاسكات|طلب|طلبات|سلفه|عقد|راتب|حضور|غياب|بصمه|خصم|جزاء|دور|leave|task|request|contract)\s/u', ' '.Words::plain($message).' ') === 1;
     }
 
     /**

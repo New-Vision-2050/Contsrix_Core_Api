@@ -10,12 +10,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Modules\Assistant\Services\SystemPrompt;
+use Modules\Assistant\Services\Understanding;
 use Modules\Assistant\Support\Contact;
 use Modules\Assistant\Support\Day;
 use Modules\Assistant\Support\Franco;
 use Modules\Assistant\Support\Sounds;
 use Modules\Assistant\Support\Spoken;
 use Modules\Assistant\Support\Words;
+use Modules\Assistant\Tools\ChangeRecordTool;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\Company\CompanyCore\Models\Domain;
 use Modules\JobTitle\Models\JobTitle;
@@ -138,6 +140,18 @@ class AssistantTurnTest extends TestCase
         $this->travelTo('2027-01-20');
 
         $this->assertSame(['2027-01-29', '2028-01-14', null], array_map(Day::in(...), ['اجازة 4 ايام من 29 يناير', '9 ايام من ١٤ يناير بسرعة', 'اجازة 4 ايام']));
+    }
+
+    public function test_what_goes_with_a_person_never_deletes_the_person(): void
+    {
+        $isOfAnother = fn (string $text) => ChangeRecordTool::isOfAnother(['action' => 'delete', 'type' => 'employee'], $text);
+
+        $this->assertSame([true, true, false, false], array_map($isOfAnother, ['الغي اجازة منى', 'cancel the leave of Mona', 'امسح الموظف بدر', 'احذف الموظفة اللي طلبها اترفض']));
+        $this->assertSame(['edit', 'delete', 'show'], [
+            app(Understanding::class)->settle('delete', 'وقف العميل شركة النور', true),
+            app(Understanding::class)->settle('delete', 'احذف العميل شركة النور', true),
+            app(Understanding::class)->settle('delete', 'نسيت موبايل بدر', false),
+        ]);
     }
 
     public function test_it_is_closed_unless_it_is_switched_on_for_the_company(): void

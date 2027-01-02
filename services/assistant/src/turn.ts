@@ -28,7 +28,10 @@ const GIVES_UP = /(^|[^\p{L}])(مش|مو|ما|لا|لن)\s+[هب]?([اأ]?قدر
 const CLAIMS = /^[^.؟?\n]{0,30}?(?<!(^|[^\p{L}])(لم|ما|لو|إذا|اذا)\s)(?<!\p{L})(تم|تمت|(و|لقد )?(غي[ّ]?رت|عد[ّ]?لت|حذفت|[أا]?ضفت|مسحت|نقلت|سج[ّ]?لت|[أا]?وقفت|شلت|حد[ّ]?ثت|خل[ّ]?يت|فع[ّ]?لت|[أا]نش[أا]ت|[أا]لغيت|بد[ّ]?لت)|(I('ve| have)?|has been|have been|is now|successfully) (added|changed|updated|deleted|removed|created|moved|cancel+ed|set|made))(?!\p{L})/iu;
 
 /** A call written as text. Nobody runs it. */
-const WRITES_CALL = /\b(change_record|request_leave|find_records|(search|get)_[a-z_]+)\b|\{\s*"/;
+const WRITES_CALL = /^\s*(show|add|edit|delete|leave|none): |\b(change_record|request_leave|find_records|(search|get)_[a-z_]+)\b|\{\s*"/;
+
+/** It was asked for an answer, and wrote which requests are in the message. */
+const LISTS_REQUESTS = /^\s*(show|add|edit|delete|leave): /;
 
 /** Tools that change something. All others only show. */
 const CHANGES = new Set(["change_record", "request_leave"]);
@@ -159,6 +162,11 @@ async function answer(turn: Turn, request: Request | null, mayDoubt: boolean): P
       // To look it up was right when that is all that was asked for.
       const isRight = requests.length === 0 || (!onlyTalks && requests.length === 1 && requests[0]!.asked.do === "show");
       if (!isRight) return answerEach(turn, requests);
+    }
+
+    if (isFirst && onlyTalks && request === null && context.understand && LISTS_REQUESTS.test(reply.text)) {
+      const requests = await backend.understood(reply.text, signal);
+      if (requests.length > 0) return answerEach(turn, requests);
     }
 
     if (isFirst && onlyTalks) {

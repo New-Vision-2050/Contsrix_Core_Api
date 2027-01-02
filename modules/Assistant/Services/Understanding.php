@@ -42,7 +42,7 @@ class Understanding
     private const SWITCHES = '/\s[وفب]?[اتن]?((خبي|خفي|اخفي|نيم|جمد|علق|فعل|hide|pause|freeze|suspend|disable|enable|activate)(ي|لي|ه|ها|هم|وه|وها)?|(عطل|(?<!امر )شغل)(ي|لي)?|اخفاء|ايقاف|تعطيل|تفعيل|تجميد)\s|\s[وفب]?[اتن]?(قفل|سكر|وقف)(ي|لي)?\s(ال)?حساب|^(?!.*(رسمي|اجاز|ضيف|سجل|جديد)).*\sعطله\s$/u';
 
     /** "Call the project X": it has a name already. "Make a folder and call it X" has not. */
-    private const RENAMES = '/\s[وف]?([نت]?سمي|سميه|سميها|rename|(غير|عدل|بدل)(ي|لي)? (ال)?اسم)\s/u';
+    private const RENAMES = '/\s[وف]?([نت]?سمي|سميه|سميها|rename|(غير|عدل|بدل)(ي|لي)? (ال)?اسم(ه|ها|هم)?|change the name|غير(ه|ها) ل)\s/u';
 
     /** What is called something, or is here now, may be new without a word that says so. */
     private const MAY_BE_NEW = '/\s[وفب]?[نيت]?(اسمه|اسمها|باسم|عنوانه|عنوانها|سميت\p{L}*|عندنا|جالنا|جانا|حط|حطي|انشر|انشري|زيد|called|named)\s|:|\sعلي (ال)?مشروع\s/u';
@@ -53,7 +53,7 @@ class Understanding
     /** "Make Theqa the broker of Mahmoud", "and his broker is Theqa". */
     private const GIVES_A_ROLE = '/\sهو (ال)?(وسيط|مدير|مس[وؤ]*ل)\s|^\sو?(وسيطه|وسيطها|مديره|مديرها)\s/u';
 
-    private const NUMBER_OF = '/\s(رقم|نمره|موبايل|جوال|سعر|price?|phone|number)\s(?!.*\d{2})/u';
+    private const NUMBER_OF = '/\s(رقم|نمره|موبايل|جوال|ميل|سعر|price?|phone|number)\s(?!.*\d{2})/u';
 
     /** "The districts of Palm Tower", "the phone of Badr": to be seen. */
     private const NAMES_MANY = '/^\s(ال)(\p{L}+(ات|ين|ون)|احياء|فروع|مشاريع|بنود|عملاء|وسطاء|اقسام|طلبيات)\s(?!.*\d{2})|^\s(طلبات|اوامر|مهام|عملاء|مشاريع|فروع|اجازات|موظفين|مقاولين|منتجات|كوبونات|بنود|احياء)\s(?!.*\d{2})|^(?!.*\d{2}).*\sاللي (عندنا|شغالين|موجودين|موجوده)\s|^\s(رقم|نمره|موبايل|جوال|ايميل|عنوان)\s(?!.*\d{3})/u';
@@ -73,16 +73,30 @@ class Understanding
     private const ONLY_STOPS = '/[،,.]\s*لا\s+(?:ما |لا )?م?ت\p{L}+\s+[وف]?(وقف|نيم|عطل|جمد|خبي|خفي|اخفي)(ه|ها|ي|يه|يها)?(\s|$)/u';
 
     /** "Make an update of her phone". */
-    private const MAKES_A_CHANGE = '/\s[وف]?[انت]?(عمل|سوي?)(ي|لي)?\s(ال)?(update|edit|change|تعديل|تحديث|تغيير)\s/u';
+    private const MAKES_A_CHANGE = '/\s[وف]?[انت]?(عمل|سوي?)(ي|لي)?\s(ال)?(update|edit|change|deactivate|activate|disable|enable|تعديل|تحديث|تغيير)\s/u';
 
     /** "Is it running or stopped". */
     private const EITHER = '/\s(شغال|شغاله|ماشي|نشط|فعال|موجود|موجوده)\s(ولا|او|or)\s/u';
 
     /** "Tasks of 14 February", "the work orders of the bridge". */
-    private const IS_LIST = '/^\s(ال)?(تاسكات|مهام|مهمات|طلبات|اوامر|اجازات|عملاء|مشاريع|فروع|موظفين|منتجات|كوبونات|بنود|احياء|مخازن|زيارات)\s/u';
+    private const IS_LIST = '/^\s(ال)?(تاسكات|مهام|مهمات|طلبات|اكواد|اعلانات|بانرات|مقاولين|اوامر|اجازات|عملاء|مشاريع|فروع|موظفين|منتجات|كوبونات|بنود|احياء|مخازن|زيارات)\s/u';
 
     /** "The district Roses, its right name is Nozha". */
     private const HAS_NEW_NAME = '/\s(اسمه|اسمها)\s(الصح|الصحيح|المظبوط|الجديد|بقي)\s/u';
+
+    /** "The contractors in it": what "it" is was said in the story. */
+    private const SPEAKS_OF_THE_STORY = '/\s(فيه|فيها|منه|منها|ليه|ليها|عنه|عنها|عليه|عليها|بتاعه|بتاعها|بتاعهم|عنده|عندها)\s|\s[وف]?\p{L}{2,}(رقمه|رقمها|امسحه|احذفه|وقفه|وقفها|شيله|شيلها)\s/u';
+
+    /** "I forgot the phone of Badr": to be told. */
+    private const FORGOT = '/\s(نسيت|ناسي|ناسيه|مش فاكر|مش فاكره|مش لاقي|مش لاقيه|ضاع مني)\s/u';
+
+    /** "Details of the Dammam branch", "mail of Badr". */
+    private const TELLS_OF = '/^\s(بيانات|تفاصيل|معلومات|ميل|رقم|موبايل|جوال|ايميل|details of|info of)\s(?!.*(\d{3}|@|جديد|بقي|يبقي|خلي|غير|عدل))/u';
+
+    /** "Wireless headset 2052 riyals". */
+    private const IS_PRICED = '/^\s(?!رقم|كوبون|سياس|امر|طلب)(\p{L}{3,}\s){1,4}\d{1,7}(\s(ريال|جنيه|درهم|دينار|sar|egp))?\s$/u';
+
+    private const ENDS = '/\s[وفب]?[اتن]?(الغي|لغي|انهي|كنسل|فصل|تخلص|خلصنا|خلصت|فنش|فضيها|نحي|نحيو|فسخ|cancel|drop|get rid|take off|throw|kick|fire|sack)|مش (عايز|عاوز|محتاج)|م(ش )?بق\p{L}*ش|ما ?عاد|مالهاش لازمه|ملهاش لازمه|مش لازم|ملوش لازمه|معادش|استقال|مشي|ازال|شطب|محي|امحي|امحو|حذف|مسح|supprim|effac|elimin|borr|sil\s/u';
 
     private const STOPS = '/\s[وف]?[اتن]?((وقف|نيم|جمد|علق|قفل|سكر|stop|pause|disable|freeze)(ي|لي|ه|ها)?|عطل(ي|لي)?)\s/u';
 
@@ -169,7 +183,7 @@ class Understanding
         $asks = $this->inTheirWords($asks, $question);
 
         // Its summary of a short message may leave out a word that matters: "the leaves that were refused".
-        if ($asks->count() === 1 && ! $isPoint && $this->isShort($question)) {
+        if ($asks->count() === 1 && $this->isShort($question) && (! $isPoint || ($this->isFrom($asks->first()['ask'], $written) && ! preg_match(self::SPEAKS_OF_THE_STORY, ' '.Words::plain($question).' ')))) {
             return [[...$asks->first(), 'ask' => $question]];
         }
 
@@ -249,9 +263,17 @@ class Understanding
             $isChange && preg_match(self::IS_LIST, $words) === 1 && ! preg_match(self::MAY_BE_NEW, ' '.Words::plain($ask).' '),
             $isChange && preg_match(self::EITHER, $words) === 1 => 'show',
             preg_match(self::HAS_NEW_NAME, ' '.Words::plain($ask).' ') === 1 => 'edit',
-            $isChange && preg_match(self::ONLY_STOPS, Words::plain($ask)) === 1, $isChange && preg_match(self::MAKES_A_CHANGE, $words) === 1 => 'edit',
+            ($isChange || $isOrder) && (preg_match(self::ONLY_STOPS, Words::plain($ask)) === 1 || preg_match(self::MAKES_A_CHANGE, $words) === 1) => 'edit',
+            // "Record a holiday called Flag Day". The word is also the one for a history.
+            $do === 'show' && preg_match('/^\sسجل(ي|لي)?\s\S+\s(\S+\s)?(اسمه|اسمها|باسم)\s/u', ' '.Words::plain($ask).' ') === 1 => 'add',
+            preg_match(self::FORGOT, $words) === 1 && ! preg_match('/\d{3}/', $words), $isChange && preg_match(self::TELLS_OF, $words) === 1 => 'show',
+            $do === 'leave' && preg_match(self::DELETES, $words) === 1 => 'delete',
+            $do === 'add' && ! $isNew && preg_match(self::IS_PRICED, $words) === 1 => 'edit',
+            // "A policy called Housing Advance, at most 27000": nobody said that it is there.
+            $do === 'edit' && ! $isNew && preg_match(self::NEW_ONE, ' '.Words::plain($ask).' ') === 1 && ! preg_match(self::RENAMES, ' '.Words::plain($ask).' ') => 'add',
             // "Stop the client Noor", "the leaves that were cancelled": nothing in it says to delete.
             $do === 'delete' && preg_match(self::STOPS, $words) === 1 && ! preg_match(self::DELETES, $words) && ! preg_match(ChangeRecordTool::TAKES_AWAY, $words) => 'edit',
+            $do === 'delete' && ! preg_match(self::DELETES, $words) && ! preg_match(ChangeRecordTool::TAKES_AWAY, $words) && ! preg_match(self::ENDS, $words) && preg_match('/\p{Arabic}/u', $words) === 1 => $isOrder ? 'edit' : 'show',
             $do === 'delete' && preg_match('/^\s(ال)?\S+ات\s(اللي|التي|يلي)\s/u', $words) === 1, $do === 'leave' && preg_match('/\s(مين|منو|who)\s/u', $words) === 1 => 'show',
             // "The broker Khaled": who he is, and no new one.
             $do === 'add' && ! $isOrder && ! $isNew && preg_match('/^\s(ال)(وسيط|عميل|موظف|مقاول|مهندس)\s(\S+\s){1,3}$/u', $words) === 1 => 'show',

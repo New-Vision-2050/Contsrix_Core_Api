@@ -61,13 +61,13 @@ class ToolRegistry
             [$name, $param] = self::OWN_SEARCH[$arguments['type']];
             $arguments = array_filter([$param => $arguments['name'] ?? null]);
         }
-        $leaves = $name === 'find_records' && str_starts_with((string) ($arguments['type'] ?? ''), 'leave_') ? GetLeavesTool::meantBy($asked?->ask ?? $this->question($turn)) : null;
+        $leaves = $name === 'search_employees' || ($name === 'find_records' && str_starts_with((string) ($arguments['type'] ?? ''), 'leave_')) ? GetLeavesTool::meantBy($asked?->ask ?? $this->question($turn)) : null;
         if ($leaves !== null) {
             [$name, $arguments] = ['get_leaves', array_filter([...$leaves, 'employee_name' => str_contains((string) ($arguments['name'] ?? ''), ' ') ? $arguments['name'] : null])];
         }
-        $asksForDay = $name === 'search_employees' && filled($arguments['name'] ?? null) ? GetAttendanceTool::meantBy($asked?->ask ?? $this->question($turn)) : null;
+        $asksForDay = $name === 'search_employees' ? GetAttendanceTool::meantBy($asked?->ask ?? $this->question($turn)) : null;
         if ($asksForDay !== null) {
-            [$name, $arguments] = ['get_attendance', [...$asksForDay, 'employee_name' => $arguments['name']]];
+            [$name, $arguments] = ['get_attendance', array_filter([...$asksForDay, 'employee_name' => $arguments['name'] ?? null])];
         }
         $record = fn (ToolOutcome $outcome, ?string $reason = null, ?int $rows = null, ?array $kept = null) => $this->log
             ->write($turn, $name, $outcome, $kept ?? $arguments, $startedAt, $reason, $rows);
@@ -99,6 +99,12 @@ class ToolRegistry
 
         if ($tool instanceof ChangeRecordTool) {
             $arguments = $tool->ofItsKind($arguments, $viewer, $asked?->ask ?? $this->actions->lastSaid($turn->conversation_id), fn (array $other) => $this->toolbox->allows($tool, $other));
+        }
+
+        if ($tool instanceof ChangeRecordTool && ChangeRecordTool::isOfAnother($arguments, $asked?->ask ?? $this->actions->lastSaid($turn->conversation_id))) {
+            $record(ToolOutcome::REFUSED, 'not from the chat');
+
+            return ['error' => 'not_allowed', 'message' => __('assistant.not_from_chat'), ...$this->answer($viewer, __('assistant.not_from_chat'))];
         }
 
         // Checked again here, at the moment of the call.

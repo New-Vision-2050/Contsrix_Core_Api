@@ -24,7 +24,7 @@ class GetLeavesTool implements Tidies, Tool
 
     private const SAID = [
         LeaveRequest::STATUS_CANCELLED => 'ملغي|ملغا|اتلغ|cancel',
-        LeaveRequest::STATUS_REJECTED => 'مرفوض|اترفض|rejected|declined|refused',
+        LeaveRequest::STATUS_REJECTED => 'مرفوض|اترفض|اتقال (ليها|عليها|لهم|ليهم) لا|rejected|declined|refused',
         LeaveRequest::STATUS_PENDING => 'معلق|متعلق|مستني|منتظر|لسه|محدش|pending|waiting',
         LeaveRequest::STATUS_APPROVED => 'موافق عليها|مقبول|معتمد|اتوافق|approved',
     ];

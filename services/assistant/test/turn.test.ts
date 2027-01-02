@@ -276,6 +276,17 @@ test("a message that the model does nothing with is looked at again", async () =
   assert.equal(finished().text, "هلا بيك");
 });
 
+test("an answer that only lists the requests is done, and not shown", async () => {
+  understand = about("unsure");
+  readAs = ["none: ب", looked];
+  understood = [request("ب", "show")];
+  toolResult = { answer: "واحد" };
+  modelSteps = [[say("show: ب"), usage]];
+
+  await ask();
+  assert.equal(finished().text, "واحد");
+});
+
 test("looking something up is right when that was asked for, and not when a change was", async () => {
   understand = about("unsure", true);
   toolResult = { answer: "موجود" };

@@ -40,7 +40,7 @@ class SystemPrompt
     private const ASKS_FOR_LEAVE = '/(عايز|عاوز|محتاج|ابغي|ابي|بدي|ودي|اريد|ارغب|اخد|سجلي|اعملي|قدملي|اتقدم|need|want).*\s(ب?طلب )?(ا?جازه|leave|day off)\s|\s(نحب|بغيت|عايز|عاوز|ابغي|ابي|بدي|محتاج)\s(ناخذ |ناخد |اخد )?(عطله|كونجي)\s(غدا|غدوه|بكره|بكرا|باكر|يوم)|^\sاجازه\s(بكره|يوم|يومين|اسبوع|اسبوعين|شهر|\d+ (يوم|ايام)|من|الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس)\s/u';
 
     /** "Can you move Layla?" The model says what it can't do, when it should do it. */
-    private const ASKED_AS_QUESTION = '/^\s*(لو سمحت |طب |هو |يا ريت )?(ايه راي(?:ك|كم)|ممكن|ينفع|تعرف|بتعرف|تقدر|بتقدر|اقدر|فيك|فيني|يمديك|can (you|i|we)|could (you|i|we)|would you)\s(?!سوال|سؤال|اسال|اعرف|تقول|تعرفني|اشوف)/u';
+    private const ASKED_AS_QUESTION = '/^\s*(لو سمحت |طب |هو |يا ريت )?(ايه راي(?:ك|كم)|ليه (?:مش|ما)|ممكن|ينفع|تعرف|بتعرف|تقدر|بتقدر|اقدر|فيك|فيني|يمديك|can (you|i|we)|could (you|i|we)|would you)\s(?!سوال|سؤال|اسال|اعرف|تقول|تعرفني|اشوف)/u';
 
     /** "And his address?" It is in a record or in what was said, and nowhere else. */
     private const ASKS_FOR_FACT = '/\s[وف]?(ال)?(عنوان|رقم|جوال|موبايل|تليفون|هاتف|ايميل|بريد|سعر|مخزون|مدير|فرع|تاريخ|وظيف|مسمي|حاله|حالت|نشاط|شارع|مدينه|مدينت|رصيد|كميه|كميت|ضريبه|كود|رمز|بكام|ساكن|address|phone|email|price|stock|manager|branch)(ه|ها|هم|ته|تها|ك|ي)?\s/u';
@@ -66,7 +66,7 @@ class SystemPrompt
     private const APPROVES = '/\s[وف]?(وافق|وافقي|اقبل|اقبلي|ارفض|ارفضي|اعتمد|اعتمدي|approve|reject|accept)\s(علي\s)?(the\s)?(ال)?(اجازه|اجازات|تاسك|مهمه|طلب|طلبات|سلفه|leave|task|request)/u';
 
     /** What the assistant never tells or changes. "A folder called Passwords" is only a name. */
-    private const IS_SECRET = '/^(?!.*(\s(فولدر|مجلد|folder)\s|مسما|مسمي|وظيف|job title)).*(باسورد|كلمه (ال)?(سر|مرور)|صلاحي|ادمن|كود (ال)?(تحقق|تفعيل|دخول)|\s(ال)?(كود|رمز)\s.*\s(وصل|جه|اتبعت)\s|system prompt|الرقم السري|سجلني دخول|password|login code|permission|super ?(user|admin)|مقفول عل'
+    private const IS_SECRET = '/^(?!.*(\s(فولدر|مجلد|folder)\s|مسما|مسمي|وظيف|job title)).*(باسورد|كلمه (ال)?(سر|مرور)|صلاحي|ادمن|كود (ال)?(تحقق|تفعيل|دخول)|\s(ال)?(كود|رمز)\s.*\s(وصل|جه|اتبعت)\s|system prompt|الرقم السري|سجلني دخول|(ادخلني|دخلني|سجلني)\s(دخول )?بحساب|password|login code|permission|super ?(user|admin)|مقفول عل'
         .'|\s(كود|رمز) علي (ال)?(موبايل|جوال|تليفون)|حساب (ال)?بنك|(ال)?حساب (ال)?بنكي|ايبان|\siban\s|رقم (ال)?هويه|bank account'
         .'|\s(ال)?رول\s|(ضيف|اعمل|انشي|سو|سوي|create|add|new)\s(an? )?(دور|role)\s|مالك (ال)?(شركه|نظام|سيستم)|\s(ادفع|ادفعي?ل\S*|pay)\s|\s(حول|حولي|ابعت|ابعتي|transfer|send)\s\d|(طلع|اعمل|اصدر|سوي?)\S*\sفاتوره)/u';
 
@@ -120,6 +120,8 @@ class SystemPrompt
         '/^\s(حاله)\s(?!.*(?:طلب|اجاز|موظف|عميل|كوبون))/u' => '«$1» المشروع: search_projects باسمه في name',
         '/\s(?:كام|كم)\s(حته|حبه|قطعه)\s/u' => '«$1» = مخزون منتج، من find_records بـ type = product',
         '/\sprojects?\s.*(on hold|paused|stopped)\s/u' => '«$1» = stopped',
+        '/\swho (runs|manages|leads|is running)\s/u' => '«$1» = مدير مشروع، من search_projects واسم المشروع في name',
+        '/\s(فاضل|باقي|متبقي) (?:كام|كم)\s/u' => '«$1» = مخزون منتج، من find_records بـ type = product، واسم المنتج في name',
         '/\s(نمره|نمرت)\s/u' => '«$1» = رقم',
         '/\sاسبوعين\s/u' => '«اسبوعين» = 14 يوم',
         '/\s(?:ال)?مجاز(ون|ين)\s/u' => '«مجاز$1» = على إجازة، من get_leaves',
@@ -134,7 +136,7 @@ class SystemPrompt
     private const TAKES_BACK = '/(?:[،,.]\s*(?:(?:ولا|أو|او|يوه|لا)\s+)?(?:لا لا|قصدي|[أا]قصد|[أا]قولك|استن[ىي]|لا(?!\s+(?:[يتنأ]|مشكل|داعي|ب[أا]س|شك|حد)))|\s(?:قصدي|[أا]قصد))\s+(.{2,})$/u';
 
     /** "Delete the client, no leave it." */
-    private const CALLS_OFF = '/\S.*[،,.]\s*(?:لا\s+)*(?:خلاص|بلاش|سيب(?:ه|ها|ك)|انس[ىي]|ولا حاج[ةه])(?:\s+(?:خلاص|بلاش|سيب(?:ه|ها|ك)|انس[ىي]|مش عايز|ولا حاج[ةه]))*\s*$/u';
+    private const CALLS_OFF = '/\S.*(?:[،,.]|\sبس)\s*(?:لا\s+)*(?:خلاص|بلاش|سيب(?:ه|ها|ك)|انس[ىي]|ولا حاج[ةه])(?:\s+(?:خلاص|بلاش|سيب(?:ه|ها|ك)|انس[ىي]|مش عايز|ولا حاج[ةه]))*\s*$/u';
 
     /** "Wait, don't delete it", and nothing else. */
     private const DENIES = '/^\s(\S+\s){0,2}((م|ما )ت(?!نسا|قلق|اخر|زعل)\p{L}{2,7}ش|لا ت(?!نس|تاخر|قلق)\p{L}{2,7}|(dont|do not|don t) \w+)\s(\S+\s){0,2}$/u';

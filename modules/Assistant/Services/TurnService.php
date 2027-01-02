@@ -145,6 +145,10 @@ class TurnService
         $question = $this->question($turn);
 
         $asks = $this->understanding->read($understood, $question, $this->before($turn));
+        // "Can we call the brand Bosch Tefal? Change it": one request, and not a question beside it.
+        if (count($asks) > 1 && preg_match('/[؟?]\s*(?:يلا|غيره|غيرها|سميه|سميها|عدله|عدلها|نفذ|اعمله|اعملها|خليه|go|do it)[.!\s]*$/u', $question) && preg_match_all('/[؟?]/u', $question) === 1) {
+            $asks = [['do' => 'edit', 'ask' => $question]];
+        }
         if ($asks === [] && $this->prompt->isOrder($question)) {
             $asks = [['do' => 'show', 'ask' => $question]];
         }

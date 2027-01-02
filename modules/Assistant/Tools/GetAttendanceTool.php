@@ -90,7 +90,7 @@ class GetAttendanceTool implements Tidies, Tool
     public static function meantBy(string $question): ?array
     {
         $words = ' '.preg_replace('/[^\p{L}\p{N}\/-]+/u', ' ', Words::plain($question)).' ';
-        if (! preg_match('/\s(داوم|داومت|بصم|بصمت|حضر|حضرت|غايب|غايبه|غاب|غابت|باين|باينه|متاخر|متاخره|اتاخر|اتاخرت|اجا|اجت|(كان|كانت) (موجود|موجوده)|نزلت? (ال)?(شغل|دوام)|جه|جت|جا|(دخل|دخلت|وصل|وصلت) (ال)?(شركه|شغل|مكتب|دوام))\s/u', $words)) {
+        if (! preg_match('/\s(داوم|داومت|بصم|بصمت|حضر|حضرت|غايب|غايبه|غاب|غابت|باين|باينه|متاخر|متاخره|اتاخر|اتاخرت|اجا|اجت|(كان|كانت) (موجود|موجوده)|نزلت? (ال)?(شغل|دوام)|جه|جت|جا|مبانش|مظهرش|مجاش|معطل|سجلت? (ال)?حضور|وصل بعد|(دخل|دخلت|وصل|وصلت) (ال)?(شركه|شغل|مكتب|دوام))\s/u', $words)) {
             return null;
         }
         $day = match (true) {
@@ -105,11 +105,11 @@ class GetAttendanceTool implements Tidies, Tool
     public function tidy(array $arguments, Viewer $viewer, string $question): array
     {
         // "How was attendance today, who was late": the last of the two counts.
-        if (blank($arguments['status'] ?? null) && blank($arguments['employee_name'] ?? null)) {
+        if (in_array($arguments['status'] ?? null, [null, '', 'present'], true) && blank($arguments['employee_name'] ?? null)) {
             $who = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
             $status = array_keys(array_filter([
-                'late' => preg_match('/\s(مين|منو|who)\s(\S+\s)?(متاخر\p{L}*|اتاخر\p{L}*|تاخر\p{L}*|late)\s/u', $who),
-                'absent' => preg_match('/\s(مين|منو|who)\s(\S+\s)?(غايب\p{L}*|غاب\p{L}*|absent)\s/u', $who),
+                'late' => preg_match('/\s(مين|منو|who)\s(\S+\s)?(متاخر\p{L}*|اتاخر\p{L}*|تاخر\p{L}*|late|(جا |جه )?معطل|(وصل|جه|جا|بصم) بعد (ال)?(معاد|ميعاد|موعد))\s/u', $who),
+                'absent' => preg_match('/\s(مين|منو|who)\s(\S+\s)?(غايب\p{L}*|غاب\p{L}*|absent|مبانش|مظهرش|مجاش|مزوغ|كان مزوغ|(ما )?جاش)\s/u', $who),
             ]));
             $arguments = count($status) === 1 ? [...$arguments, 'status' => $status[0]] : $arguments;
         }

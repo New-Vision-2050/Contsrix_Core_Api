@@ -157,7 +157,8 @@ class ExamineCommand extends Command
             try {
                 $answer = $rehearsal->say($said, $conversation, $this->option('service'));
                 if ($answer['card'] !== null && $answer['calls'] !== []) {
-                    $answer['calls'][array_key_last($answer['calls'])]['shown'] = implode(' ', array_column($answer['card']['lines'] ?? [], 'value'));
+                    $ofCard = array_key_last(array_filter($answer['calls'], fn (array $call) => $call['outcome'] === 'proposed')) ?? array_key_last($answer['calls']);
+                    $answer['calls'][$ofCard]['shown'] = implode(' ', array_column($answer['card']['lines'] ?? [], 'value'));
                 }
                 $failure = $expected->missedIn($answer['calls'], $answer['card'] !== null, $said);
                 if ($failure === null && $expected->isPressed) {
