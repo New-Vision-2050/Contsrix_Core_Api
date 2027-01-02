@@ -87,6 +87,10 @@ class SearchEmployeesTool implements Tidies, Tool
         if (filled($title) && blank($arguments['name'] ?? null) && str_contains(trim($title), ' ') && $this->employees->query($viewer, ['name' => $title])->exists()) {
             $arguments = [...Arr::except($arguments, 'job_title'), 'name' => $title];
         }
+        // "The accountants in the branch of Dammam": one of the two gets lost.
+        if (filled($arguments['job_title'] ?? null) && blank($arguments['branch'] ?? null) && preg_match('/\sفرع\s(?!ايه|مين|كام|ايش)(\p{L}{3,})/u', ' '.Words::plain($question), $found)) {
+            $arguments['branch'] = Words::asWritten($found[1], $question);
+        }
         $words = preg_split('/\s+/u', trim((string) ($arguments['name'] ?? '')), -1, PREG_SPLIT_NO_EMPTY);
         for ($at = 0; $at < min(3, count($words) - 1); $at++) {
             $name = implode(' ', array_slice($words, $at));

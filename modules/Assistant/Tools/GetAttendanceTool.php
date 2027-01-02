@@ -82,6 +82,26 @@ class GetAttendanceTool implements Tidies, Tool
     }
 
     /** "On 16 December", said in January: nobody has come in on a day that is still to come. */
+    /**
+     * "Badr, did he come to work today?": the model looks up who he is. Null when it is not about a day at work.
+     *
+     * @return array<string, string>|null what to look for here instead
+     */
+    public static function meantBy(string $question): ?array
+    {
+        $words = ' '.preg_replace('/[^\p{L}\p{N}\/-]+/u', ' ', Words::plain($question)).' ';
+        if (! preg_match('/\s(داوم|داومت|بصم|بصمت|حضر|حضرت|غايب|غايبه|غاب|غابت|باين|باينه|متاخر|متاخره|اتاخر|اتاخرت|اجا|اجت|(كان|كانت) (موجود|موجوده)|نزلت? (ال)?(شغل|دوام)|جه|جت|جا|(دخل|دخلت|وصل|وصلت) (ال)?(شركه|شغل|مكتب|دوام))\s/u', $words)) {
+            return null;
+        }
+        $day = match (true) {
+            preg_match('/\s(امبارح|انبارح|مبارح|امس|البارحه|البارح|yesterday)\s/u', $words) === 1 => 'yesterday',
+            preg_match('/\s(النهارده|انهارده|اليوم|هلق|هسه|الحين|دلوقتي|today)\s/u', $words) === 1 => 'today',
+            default => null,
+        };
+
+        return $day === null ? null : ['day' => $day];
+    }
+
     public function tidy(array $arguments, Viewer $viewer, string $question): array
     {
         // "How was attendance today, who was late": the last of the two counts.

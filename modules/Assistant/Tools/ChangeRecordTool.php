@@ -58,7 +58,7 @@ class ChangeRecordTool implements WriteTool
 
     private const PEOPLE = ['employee', 'client', 'broker'];
 
-    private const SAME_FIELD = ['status' => ['active', 'is_active'], 'district' => ['neighborhood'], 'active' => ['is_active', 'status'], 'title' => ['name'], 'name' => ['title', 'number'], 'mobile' => ['phone'], 'discount' => ['discount_value', 'discount_amount'], 'discount_value' => ['discount_amount'], 'discount_amount' => ['discount_value'], 'quantity' => ['stock'], 'end_date' => ['expire_date', 'permit_end_date', 'to'], 'expire_date' => ['end_date'], 'expiry_date' => ['expire_date', 'end_date'], 'date' => ['start_date', 'from'], 'start_date' => ['from', 'permit_start_date'], 'value' => ['project_value', 'discount_amount'], 'price' => ['project_value']];
+    public const SAME_FIELD = ['code' => ['job_code', 'number'], 'status' => ['active', 'is_active'], 'district' => ['neighborhood'], 'active' => ['is_active', 'status'], 'title' => ['name'], 'name' => ['title', 'number'], 'mobile' => ['phone'], 'discount' => ['discount_value', 'discount_amount'], 'discount_value' => ['discount_amount'], 'discount_amount' => ['discount_value'], 'quantity' => ['stock'], 'end_date' => ['expire_date', 'permit_end_date', 'to'], 'expire_date' => ['end_date'], 'expiry_date' => ['expire_date', 'end_date'], 'date' => ['start_date', 'from'], 'start_date' => ['from', 'permit_start_date'], 'value' => ['project_value', 'discount_amount'], 'price' => ['project_value']];
 
     public function __construct(
         private readonly RecordCatalog $catalog,
@@ -206,6 +206,30 @@ class ChangeRecordTool implements WriteTool
             $arguments['action'] = 'edit';
         }
 
+        $plain = ' '.Words::plain($message).' ';
+        // "Make Khaled the broker of the client Mahmoud": the client changes, whatever the model makes of it.
+        if ($arguments['action'] !== 'delete' && in_array($arguments['type'], ['client', 'broker'], true)
+            && preg_match('/\s(?:خلي|حط|عين|سجل)(?:ي|لي)?\s(\S.*?)\s(?:هو\s)?(?:ال)?وسيط\s(?:بتاع |علي |ل|لل|مع )?\s?(?:ال)?(?:عميل|زبون)\s(\S.*?)\s*$/u', $plain, $found)) {
+            return [...$arguments, 'action' => 'edit', 'type' => 'client', 'name' => Words::original($found[2], $message), 'values' => ['broker' => Words::original($found[1], $message)]];
+        }
+        // "Call the project Bridge Asil Factory": a new name, and no other field.
+        if ($arguments['action'] === 'edit' && ! isset($arguments['values']['name']) && ! isset($arguments['values']['title']) && preg_match('/\s[وف]?[انت]?سمي?\s\S.*\s(?:ل|الي)\s(\S.*?)\s*$/u', $plain, $found)
+            && ! str_contains($found[1], ' ل ')) {
+            $arguments['values'] = [...Arr::only($arguments['values'] ?? [], 'project'), 'name' => Words::original($found[1], $message)];
+        }
+        // "Call it Midea": its name, and not only the one for English screens.
+        if ($arguments['action'] === 'edit' && array_diff(array_keys($arguments['values'] ?? []), ['project']) === ['name_en'] && ! preg_match('/(انجليز|انقليز|english|name_en)/u', $plain)) {
+            $arguments['values'] = [...Arr::except($arguments['values'], 'name_en'), 'name' => $arguments['values']['name_en']];
+        }
+        // "He moved to Falastin Street" is no branch, and "the building of Ofoq 95" no name.
+        $street = Arr::first(Arr::only($arguments['values'] ?? [], ['branch', 'branches', 'address']), fn (mixed $value) => is_string($value) && preg_match('/^شارع\s/u', trim($value)) === 1);
+        if ($street !== null && in_array($arguments['type'], ['client', 'broker'], true)) {
+            $arguments['values'] = [...Arr::except($arguments['values'], ['branch', 'branches', 'address']), 'street' => $street];
+        }
+        if ($arguments['action'] === 'edit' && $arguments['type'] === 'client' && preg_match('/\s(?:ال)?(?:مبني|رقم (?:ال)?مبني)\s\S.*\s(\d+)\s*$/u', $plain, $found)) {
+            $arguments = [...$arguments, 'name' => preg_replace('/\s+[\d٠-٩]+$/u', '', trim((string) ($arguments['name'] ?? ''))), 'values' => ['building_number' => $found[1]]];
+        }
+
         // "emsa7 brand samsung".
         if (filled($arguments['name'] ?? null)) {
             $arguments['name'] = preg_replace('/^(the )?'.str_replace('_', ' ', preg_quote($arguments['type'])).'\s+(?=\S{3})/iu', '', trim((string) $arguments['name']));
@@ -219,7 +243,6 @@ class ChangeRecordTool implements WriteTool
             }, $arguments['values'] ?? []);
         }
         $arguments = $this->notItsKind($arguments, $message);
-        $plain = ' '.Words::plain($message).' ';
         // "Take Badr off the team of Palm Tower": he leaves the project, and not the company.
         if ($arguments['type'] === 'employee' && $arguments['action'] === 'delete' && filled($arguments['name'] ?? null)
             && preg_match('/\sمن\s(?:ال)?(?:فريق|مشروع|كادر|تيم)(?:\sمشروع)?\s(\S.*?)\s*[.،,!]?\s*$|\sfrom\s(?:the\s)?(?:project|team)(?:\sof)?\s(\S.*?)\s*$/u', $plain, $found)) {
@@ -276,6 +299,10 @@ class ChangeRecordTool implements WriteTool
         $arguments = $this->worksHere($arguments, $viewer, $message);
 
         $name = $arguments['name'] ?? null;
+        // "إخفاء الشاشة الذكية" as a name.
+        if ($arguments['action'] !== 'add' && ($short = Words::withoutVerb($name)) !== null && $this->record($arguments)->lookup->names($viewer, [], $name)->doesntContain(fn (?string $one) => Words::plain($one) === Words::plain($name))) {
+            $arguments['name'] = $name = $short;
+        }
         if ($arguments['action'] === 'add' || blank($name) || mb_strlen(Words::plain($name)) < 3 || ProjectAccess::keeps($arguments['type'])) {
             return $arguments;
         }
@@ -307,6 +334,9 @@ class ChangeRecordTool implements WriteTool
         }
         $fields = array_column($this->catalog->find($others->first())->offered($arguments['action']), 'name');
         $values = Arr::only($arguments['values'] ?? [], $fields);
+        if (in_array('visible', $fields, true) && preg_match(self::HIDES, $plain)) {
+            $values = ['visible' => false];
+        }
         if ($values === [] && in_array('active', $fields, true) && preg_match(self::STOPS, ' '.Words::plain($message).' ')) {
             // What it meant to turn off has another name there.
             $values = ['active' => false];
@@ -449,7 +479,7 @@ class ChangeRecordTool implements WriteTool
         $isCalled = preg_match("/{$kind} جديده?\s+(?:اسمه?ا? )?(\S+(?:\s\S+){0,3}?)(?=\s(?:نوع|في|رقم|تبع|وصف|قسم|ب)\p{L}*\s|\s*[،,.]|\s*$)/u", Words::plain($message), $found) === 1;
         $values = Arr::except($arguments['values'], $key);
 
-        return [...$arguments, 'values' => $isCalled ? [$key => Words::asWritten($found[1], $message), ...$values] : $values];
+        return [...$arguments, 'values' => $isCalled ? [$key => Words::original($found[1], $message), ...$values] : $values];
     }
 
     /**

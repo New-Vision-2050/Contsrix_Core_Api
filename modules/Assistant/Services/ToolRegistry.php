@@ -20,6 +20,7 @@ use Modules\Assistant\Models\Event;
 use Modules\Assistant\Models\Message;
 use Modules\Assistant\Models\Turn;
 use Modules\Assistant\Tools\ChangeRecordTool;
+use Modules\Assistant\Tools\GetAttendanceTool;
 use Modules\Assistant\Tools\GetLeavesTool;
 use Throwable;
 
@@ -63,6 +64,10 @@ class ToolRegistry
         $leaves = $name === 'find_records' && str_starts_with((string) ($arguments['type'] ?? ''), 'leave_') ? GetLeavesTool::meantBy($asked?->ask ?? $this->question($turn)) : null;
         if ($leaves !== null) {
             [$name, $arguments] = ['get_leaves', array_filter([...$leaves, 'employee_name' => str_contains((string) ($arguments['name'] ?? ''), ' ') ? $arguments['name'] : null])];
+        }
+        $asksForDay = $name === 'search_employees' && filled($arguments['name'] ?? null) ? GetAttendanceTool::meantBy($asked?->ask ?? $this->question($turn)) : null;
+        if ($asksForDay !== null) {
+            [$name, $arguments] = ['get_attendance', [...$asksForDay, 'employee_name' => $arguments['name']]];
         }
         $record = fn (ToolOutcome $outcome, ?string $reason = null, ?int $rows = null, ?array $kept = null) => $this->log
             ->write($turn, $name, $outcome, $kept ?? $arguments, $startedAt, $reason, $rows);

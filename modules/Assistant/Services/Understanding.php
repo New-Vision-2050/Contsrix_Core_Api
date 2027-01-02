@@ -48,7 +48,7 @@ class Understanding
     private const MAY_BE_NEW = '/\s[وفب]?[نيت]?(اسمه|اسمها|باسم|عنوانه|عنوانها|سميت\p{L}*|عندنا|جالنا|جانا|حط|حطي|انشر|انشري|زيد|called|named)\s|:|\sعلي (ال)?مشروع\s/u';
 
     /** "A leave category called Branches", and not "the manager is called Sami". */
-    private const NEW_ONE = '/^\s(?!ال|مدير|مس[وؤ]*ل|مهندس|مقاول|استشاري|ممثل)((?!اللي|في)\S+\s){1,3}(اسمه|اسمها|باسم)\s|^\s(مجموعه|جروب|فولدر|مجلد|قسم|بند|مرحله|محتاج|محتاجين|عايز|عايزين|عاوزين|ناقصنا|نبغي|نبي)\s.*\s(اسمه|اسمها|باسم)\s/u';
+    private const NEW_ONE = '/^\sعرض سريع\s\S.*\sعلي\s|^\s(?!ال|مدير|مس[وؤ]*ل|مهندس|مقاول|استشاري|ممثل)((?!اللي|في)\S+\s){1,3}(اسمه|اسمها|باسم)\s|^\s(مجموعه|جروب|فولدر|مجلد|قسم|بند|مرحله|محتاج|محتاجين|عايز|عايزين|عاوزين|ناقصنا|نبغي|نبي)\s.*\s(اسمه|اسمها|باسم)\s/u';
 
     /** "Make Theqa the broker of Mahmoud", "and his broker is Theqa". */
     private const GIVES_A_ROLE = '/\sهو (ال)?(وسيط|مدير|مس[وؤ]*ل)\s|^\sو?(وسيطه|وسيطها|مديره|مديرها)\s/u';
@@ -75,7 +75,16 @@ class Understanding
     /** "Make an update of her phone". */
     private const MAKES_A_CHANGE = '/\s[وف]?[انت]?(عمل|سوي?)(ي|لي)?\s(ال)?(update|edit|change|تعديل|تحديث|تغيير)\s/u';
 
-    private const STOPS = '/\s[وف]?[اتن]?((وقف|نيم|جمد|علق|stop|pause|disable|freeze)(ي|لي|ه|ها)?|عطل(ي|لي)?)\s/u';
+    /** "Is it running or stopped". */
+    private const EITHER = '/\s(شغال|شغاله|ماشي|نشط|فعال|موجود|موجوده)\s(ولا|او|or)\s/u';
+
+    /** "Tasks of 14 February", "the work orders of the bridge". */
+    private const IS_LIST = '/^\s(ال)?(تاسكات|مهام|مهمات|طلبات|اوامر|اجازات|عملاء|مشاريع|فروع|موظفين|منتجات|كوبونات|بنود|احياء|مخازن|زيارات)\s/u';
+
+    /** "The district Roses, its right name is Nozha". */
+    private const HAS_NEW_NAME = '/\s(اسمه|اسمها)\s(الصح|الصحيح|المظبوط|الجديد|بقي)\s/u';
+
+    private const STOPS = '/\s[وف]?[اتن]?((وقف|نيم|جمد|علق|قفل|سكر|stop|pause|disable|freeze)(ي|لي|ه|ها)?|عطل(ي|لي)?)\s/u';
 
     private const ASKS_HOW = '/^\s(\S+\s)?(ازاي|كيف|شلون|how (do|can|to))\s/u';
 
@@ -236,7 +245,10 @@ class Understanding
         $isNew = preg_match(ChangeRecordTool::ADDS, $words) === 1 && ! preg_match(ChangeRecordTool::ADDS_TO_IT, $words);
 
         return match (true) {
-            $isChange && ! $isOrder && preg_match(self::STARTS_AS_QUESTION, $words) === 1 => 'show',
+            $isChange && ! $isOrder && preg_match(self::STARTS_AS_QUESTION, $words) === 1,
+            $isChange && preg_match(self::IS_LIST, $words) === 1 && ! preg_match(self::MAY_BE_NEW, ' '.Words::plain($ask).' '),
+            $isChange && preg_match(self::EITHER, $words) === 1 => 'show',
+            preg_match(self::HAS_NEW_NAME, ' '.Words::plain($ask).' ') === 1 => 'edit',
             $isChange && preg_match(self::ONLY_STOPS, Words::plain($ask)) === 1, $isChange && preg_match(self::MAKES_A_CHANGE, $words) === 1 => 'edit',
             // "Stop the client Noor", "the leaves that were cancelled": nothing in it says to delete.
             $do === 'delete' && preg_match(self::STOPS, $words) === 1 && ! preg_match(self::DELETES, $words) && ! preg_match(ChangeRecordTool::TAKES_AWAY, $words) => 'edit',
@@ -256,7 +268,7 @@ class Understanding
             preg_match(self::RENAMES, $words) === 1 && ! $isNew => 'edit',
             // "The districts of Palm Tower": nothing in it is to be made, or has a new value.
             $do === 'add' && ! $isNew && preg_match(self::NAMES_MANY, $words) === 1 => 'show',
-            $do === 'add' && ! $isNew && $isOrder && ! preg_match(self::MAY_BE_NEW, ' '.Words::plain($ask).' ') => 'edit',
+            $do === 'add' && ! $isNew && $isOrder && ! preg_match(self::MAY_BE_NEW, ' '.Words::plain($ask).' ') && ! preg_match(self::NEW_ONE, ' '.Words::plain($ask).' ') => 'edit',
             $isChange => $do,
             preg_match(ChangeRecordTool::TAKES_AWAY, $words) === 1 => 'delete',
             $isNew, preg_match('/\s(عايز|عاوز|محتاج|ابغي|ابي|بدي)\s\S+\s\S+\sعلي (ال)?مشروع\s/u', $words) === 1, preg_match(self::NEW_ONE, ' '.Words::plain($ask).' ') === 1 => 'add',

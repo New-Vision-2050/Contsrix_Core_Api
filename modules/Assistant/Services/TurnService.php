@@ -166,7 +166,7 @@ class TurnService
         if ($parts !== [] && (count($does) > 1 || $does === ['show'] && $asks[0]['do'] === 'show')) {
             $asks = array_map(fn (string $part) => ['do' => 'show', 'ask' => $part], $parts);
         }
-        $asks = array_map(fn (array $one) => [...$one, 'do' => $settled($one['do'], $one['ask'])], $asks);
+        $asks = array_map(fn (array $one) => ['do' => $settled($one['do'], $one['ask']), 'ask' => $this->prompt->withoutCourtesy($one['ask'])], $asks);
 
         return array_map(fn (array $one) => [
             'asked' => $one,

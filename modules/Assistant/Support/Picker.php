@@ -20,7 +20,7 @@ final class Picker
         $names = $names->filter(filled(...));
         $matches = self::matches($names, $wanted);
         // "The coupon Summer" is the one that is called "Summer", and "and Summer" is too.
-        foreach ([Words::withoutKind($wanted, $label), Words::withoutAnd($wanted)] as $short) {
+        foreach ([Words::withoutKind($wanted, $label), Words::withoutAnd($wanted), Words::withoutVerb($wanted)] as $short) {
             if ($matches->isEmpty() && filled($short) && ($found = self::matches($names, $short))->isNotEmpty()) {
                 [$wanted, $matches] = [$short, $found];
             }

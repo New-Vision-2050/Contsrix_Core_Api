@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Assistant\Tools;
 
 use Illuminate\Support\Arr;
+use Modules\Assistant\Contracts\Tidies;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
@@ -14,7 +15,7 @@ use Modules\Assistant\Support\Words;
 use Modules\Attendance\Models\LeaveRequest;
 use Modules\RoleAndPermission\Enums\Permission;
 
-class GetLeavesTool implements Tool
+class GetLeavesTool implements Tidies, Tool
 {
     private const STATUSES = [
         LeaveRequest::STATUS_PENDING, LeaveRequest::STATUS_APPROVED,
@@ -22,10 +23,10 @@ class GetLeavesTool implements Tool
     ];
 
     private const SAID = [
-        LeaveRequest::STATUS_CANCELLED => 'ملغي|ملغا|اتلغ',
-        LeaveRequest::STATUS_REJECTED => 'مرفوض|اترفض',
-        LeaveRequest::STATUS_PENDING => 'معلق|متعلق|مستني|منتظر|لسه',
-        LeaveRequest::STATUS_APPROVED => 'موافق عليها|مقبول|معتمد|اتوافق',
+        LeaveRequest::STATUS_CANCELLED => 'ملغي|ملغا|اتلغ|cancel',
+        LeaveRequest::STATUS_REJECTED => 'مرفوض|اترفض|rejected|declined|refused',
+        LeaveRequest::STATUS_PENDING => 'معلق|متعلق|مستني|منتظر|لسه|محدش|pending|waiting',
+        LeaveRequest::STATUS_APPROVED => 'موافق عليها|مقبول|معتمد|اتوافق|approved',
     ];
 
     public function __construct(private readonly EmployeeScope $employees) {}
@@ -71,12 +72,18 @@ class GetLeavesTool implements Tool
     public static function meantBy(string $question): ?array
     {
         $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
-        if (! preg_match('/^(?!.*(سياس|فئ|فءات|انواع|نوع|رسمي|تصنيف|رصيد|عطل)).*\s(ال)?(اجازات|طلبات (ال)?اجازه)\s/u', $words)) {
+        if (! preg_match('/^(?!.*(سياس|policy|policies|types?|categor|فئ|فءات|انواع|نوع|رسمي|تصنيف|رصيد|عطل)).*\s((ال)?(اجازات|طلبات? (ال)?اجازه)|leave requests?|leaves)\s/u', $words)) {
             return null;
         }
         $status = Arr::first(array_keys(self::SAID), fn (string $status) => preg_match('/'.self::SAID[$status].'/u', $words) === 1);
 
         return $status === null ? [] : ['status' => $status];
+    }
+
+    /** "Which request was approved": not the ones that wait. */
+    public function tidy(array $arguments, Viewer $viewer, string $question): array
+    {
+        return [...$arguments, ...self::meantBy($question) ?? []];
     }
 
     public function permissions(array $arguments): array

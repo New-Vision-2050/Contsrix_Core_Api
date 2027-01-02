@@ -76,6 +76,14 @@ class RequestLeaveTool implements Tidies, WriteTool
     /** "Nine days off from 14 January, quickly": the model leaves the day out now and then. */
     public function tidy(array $arguments, Viewer $viewer, string $question): array
     {
+        // "باجر" is tomorrow, and no type of leave.
+        if (preg_match('/(?<!بعد )(?<!عقب )(?<!\p{L})(بكره|بكرا|باكر|باجر|غدا|غدوه|tomorrow)(?!\p{L})/u', Words::plain($question), $found) && in_array($arguments['start'] ?? 'today', ['today', Day::today()->toDateString()], true)) {
+            $arguments = [...$arguments, 'start' => 'tomorrow'];
+        }
+        if (isset($found[1]) && Words::plain($arguments['leave_type'] ?? null) === $found[1]) {
+            unset($arguments['leave_type']);
+        }
+
         return blank($arguments['start'] ?? null) && ($start = Day::in($question)) !== null ? [...$arguments, 'start' => $start] : $arguments;
     }
 

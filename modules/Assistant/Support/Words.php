@@ -39,6 +39,27 @@ final class Words
         return $rest !== '' && self::bare($first) === self::bare(Str::before($kind, ' ')) ? $rest : null;
     }
 
+    /** The user's own spelling of words that were found in the plain form of what they wrote. */
+    public static function original(string $plain, string $said): string
+    {
+        $words = preg_split('/\s+/u', trim($said), -1, PREG_SPLIT_NO_EMPTY);
+        $length = count(explode(' ', trim($plain)));
+        for ($at = count($words) - $length; $at >= 0; $at--) {
+            $written = trim(implode(' ', array_slice($words, $at, $length)), ' ،,.؛:؟?!');
+            if (self::plain($written) === trim($plain, ' ،,.؛:؟?!')) {
+                return $written;
+            }
+        }
+
+        return $plain;
+    }
+
+    /** "ضم بدر العنزي" without the verb. Null when it doesn't start with one. */
+    public static function withoutVerb(?string $name): ?string
+    {
+        return preg_match('/^(?:ضم|زيد|زود|ضيف|حط|دخل|انقل|نقل|عين|وقف|شيل|امسح|احذف|رجع|خلي|اخفاء|إخفاء|ايقاف|إيقاف|تعطيل|تفعيل|حذف|تعديل)\s+(\S{2}.*)$/us', trim((string) $name), $found) ? $found[1] : null;
+    }
+
     /** "وليلى الشهري" without the "and". Null when it doesn't start with one. */
     public static function withoutAnd(?string $name): ?string
     {
