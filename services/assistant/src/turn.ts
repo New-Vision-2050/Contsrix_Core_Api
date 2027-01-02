@@ -3,7 +3,7 @@ import { config } from "./config.ts";
 import { textOf } from "./files.ts";
 import { inventsNumbers, isGrounded } from "./grounds.ts";
 import { anthropicSession } from "./providers/anthropic.ts";
-import { askLocalModel, localSession, understandLocally } from "./providers/local.ts";
+import { askLocalModel, callLocally, localSession, understandLocally } from "./providers/local.ts";
 import type { Guard, Request, Session, TurnContext, UploadedFile } from "./providers/types.ts";
 
 export type TurnEvent =
@@ -99,8 +99,25 @@ async function understand({ backend, context, signal, result }: Turn): Promise<R
 async function answerEach(turn: Turn, requests: Request[]): Promise<void> {
   for (const request of requests) {
     separate(turn);
-    await answer(turn, request, false);
+    if (!(await callFor(turn, request))) await answer(turn, request, false);
   }
+}
+
+/** Does what one request needs in one go. False when that gave no answer, and nothing was written yet. */
+async function callFor(turn: Turn, request: Request): Promise<boolean> {
+  const { backend, context, signal, result, emit } = turn;
+  const { calls, inputTokens, outputTokens } = await callLocally(context, request, signal);
+  result.input_tokens += inputTokens;
+  result.output_tokens += outputTokens;
+  const answers = [];
+  for (const call of calls) {
+    emit({ type: "tool", name: call.name });
+    const { card, answer } = await backend.tool(call, signal, { ...request.asked, is_first: false });
+    if (card) emit({ type: "card", card });
+    if (answer !== undefined) answers.push(answer);
+  }
+  if (answers.length > 0) write(turn, answers.join("\n\n"));
+  return answers.length > 0;
 }
 
 /**
@@ -115,9 +132,6 @@ async function answer(turn: Turn, request: Request | null, mayDoubt: boolean): P
   const messages = request === null ? context.messages : [...context.messages.slice(0, -1), { role: "user" as const, content: request.message }];
   const session = sessionFor({ ...context, messages });
   result.model = session.model;
-  // What changes things is one tool, and the model can be made to call it.
-  const changes = request === null ? undefined : request.asked.do === "leave" ? "request_leave" : request.asked.do === "show" ? undefined : "change_record";
-  let must: string | undefined;
   let hasWritten = false;
   let hasCalled = false;
   const say = (delta: string) => {
@@ -134,8 +148,7 @@ async function answer(turn: Turn, request: Request | null, mayDoubt: boolean): P
     const isAfterLookup = step === 2 && !hasWritten && hasCalled && Boolean(guard.saves);
     const isHeld = isFirst || isAfterLookup;
     const honest = honestly(say, guard.nothing_done);
-    const reply = await session.next(isHeld ? () => {} : honest.write, signal, must);
-    must = undefined;
+    const reply = await session.next(isHeld ? () => {} : honest.write, signal);
     result.input_tokens += reply.inputTokens;
     result.output_tokens += reply.outputTokens;
     result.cost_usd += reply.costUsd;
@@ -153,8 +166,6 @@ async function answer(turn: Turn, request: Request | null, mayDoubt: boolean): P
       const says = isClaim || GIVES_UP.test(reply.text) || !/[؟?]/.test(reply.text);
       if (step === 1 && guard.insist && (says || request !== null)) {
         session.insist(guard.insist);
-        // "I can't do that" may be true, and then it says so again.
-        must = GIVES_UP.test(reply.text) ? undefined : changes;
         continue;
       }
       const isMadeUp = Boolean(guard.facts) && !isGrounded(reply.text, messages.map((message) => message.content));
@@ -171,16 +182,10 @@ async function answer(turn: Turn, request: Request | null, mayDoubt: boolean): P
       say(isMadeUp ? guard.facts!.not_found : isNonsense ? guard.not_found! : isClaim && guard.nothing_done ? guard.nothing_done : withoutIds(reply.text));
     } else if (isAfterLookup && onlyTalks && guard.insist && (request !== null || !/[؟?]/.test(reply.text))) {
       session.insist(guard.insist);
-      must = changes;
       continue;
-    } else if (isHeld) {
+    } else if (isHeld && onlyTalks) {
+      // What it says before a call is no answer, and at times the call once more.
       honest.write(reply.text);
-    }
-    // It looks up what it should change.
-    if (step === 1 && changes && guard.insist && !onlyTalks && !reply.toolCalls.some((call) => CHANGES.has(call.name))) {
-      session.insist(guard.insist);
-      must = changes;
-      continue;
     }
     honest.end();
     hasCalled ||= !onlyTalks;

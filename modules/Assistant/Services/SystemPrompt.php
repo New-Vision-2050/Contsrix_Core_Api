@@ -72,11 +72,14 @@ class SystemPrompt
 
     /** Dialect words that the model doesn't know or takes for something else. */
     private const MEANINGS = [
+        '/\sطلبات\s.*\s(ال)?(متعلقه|معلقه|متعلقين|معلقين)\s/u' => '«$2» = pending',
+        '/\s(نيم|نيمي|نيمه)\s/u' => '«$1» = وقف، لا يعمل',
         '/\sباكر\s/u' => '«باكر» = tomorrow',
         '/\s(?:قبل (?:امبارح|امس|البارحه)|او?ل امبارح|او?ل امس|day before yesterday)\s/u' => '«$0» = {-2}',
         '/\s(?:بعد (?:بكره|بكرا|غدا|غد|باكر)|عقب باكر|day after tomorrow)\s/u' => '«$0» = {+2}',
         '/\s(هلق|هسه|هسع|الحين|دحين|ذحين)\s/u' => '«$1» = today',
         '/(?<!ولا)\s(ال)?ما (جو|جا|اجا|اجو|اجوا|جم|جوش|جاش|داوم|داوموا|حضر|حضروا)\s/u' => '«ما $2» = absent',
+        '/\s(مش ه[يت]بقي موجود(?:ين)?|مش هيكون موجود(?:ين)?|مش جاي(?:ين)?)\s/u' => '«$1» = على إجازة، من get_leaves',
         '/\s(م(?:ا )?كا?ن(?:و)?ش موجود(?:ين)?|ما كانو?ا? موجود(?:ين)?|مش موجود(?:ين)?)\s/u' => '«$1» عن الموظفين = absent',
         '/\s(ال)?(موجودين|حاضرين)\s(?:النهارده|انهارده|اليوم|امبارح|امس|دلوقتي|الحين)\s/u' => '«$2» = present',
         '/\sاسبوعين\s/u' => '«اسبوعين» = 14 يوم',
@@ -340,6 +343,14 @@ class SystemPrompt
 
         return ($this->sounds($meant, self::ASKS_FOR_CHANGE, 'change_record') || $this->sounds($meant, self::ASKS_FOR_NEW, 'change_record') || $this->sounds($meant, self::GIVES_VALUE, 'change_record'))
             && ! $this->asksForLeave($meant) && ! preg_match(self::CALLS_OFF, $meant);
+    }
+
+    /** It asks for a change, and not about one. "Can you stop Sami?" is an order too. */
+    public function isOrder(string $question): bool
+    {
+        $meant = Franco::read($question) ?? $question;
+
+        return $this->asksForChange($question) && (! Understanding::isQuestion($meant) || preg_match(self::ASKED_AS_QUESTION, Words::plain($meant)) === 1);
     }
 
     private function mayChange(): bool

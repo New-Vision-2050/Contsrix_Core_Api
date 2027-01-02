@@ -80,8 +80,7 @@ export type Step = {
 /** One conversation with one model. It keeps the history in the format that model needs. */
 export interface Session {
   readonly model: string;
-  /** @param must  the tool that it has to call now */
-  next(onText: (delta: string) => void, signal: AbortSignal, must?: string): Promise<Step>;
+  next(onText: (delta: string) => void, signal: AbortSignal): Promise<Step>;
   addToolResults(results: { call: ToolCall; content: string }[]): void;
   /** Forgets the last answer and asks the question again, with this after it. */
   insist(reminder: string): void;

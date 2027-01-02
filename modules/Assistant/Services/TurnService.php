@@ -144,8 +144,11 @@ class TurnService
     {
         $question = $this->question($turn);
 
-        $asks = array_map(fn (array $one) => $one['do'] === 'show' && ! $this->understanding->isQuestion($one['ask']) && $this->prompt->asksForChange($one['ask'])
-            ? [...$one, 'do' => $this->understanding->whatItChanges($one['ask'])] : $one, $this->understanding->read($understood, $question, $this->before($turn)));
+        $asks = $this->understanding->read($understood, $question, $this->before($turn));
+        if ($asks === [] && $this->understanding->isShort($question) && $this->prompt->isOrder($question)) {
+            $asks = [['do' => 'show', 'ask' => $question]];
+        }
+        $asks = array_map(fn (array $one) => [...$one, 'do' => $this->understanding->settle($one['do'], $one['ask'], $this->prompt->isOrder($one['ask']))], $asks);
 
         return array_map(fn (array $one) => [
             'asked' => $one,

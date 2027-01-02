@@ -41,6 +41,8 @@ class ChangeRecordTool implements WriteTool
 
     public const ADDS = '/\s[وف]?([انت]?(ضيف|سجل|زود|عين|عمل|كريت|ضم|فتح|نزل|دخل)|دخلنا|بقي عندنا|اضف|انشئ|اضافه|تسجيل|تعيين|add|create|new|hire|(ال)?جديده?)(ه|ها|ي|لي)?\s/u';
 
+    private const SWITCHES_OFF = '/^(?!.*\s(شغل|فعل|رجع|رجعي|enable|activate)\s).*\s[وف]?[انتي]?(وقف|عطل|سكر|نيم|جمد|علق|خبي|خفي|اخفي|stop|pause|disable|hide|freeze)(ه|ها|ي|لي)?\s/u';
+
     private const STOPS = '/\s[وف]?([انتي]?وقف|عطل|سكر|stop|pause|disable)(ه|ها|ي|لي)?\s/u';
 
     private const PEOPLE = ['employee', 'client', 'broker'];
@@ -189,6 +191,14 @@ class ChangeRecordTool implements WriteTool
             $arguments['action'] = 'delete';
         }
 
+        // "emsa7 brand samsung".
+        if (filled($arguments['name'] ?? null)) {
+            $arguments['name'] = preg_replace('/^(the )?'.str_replace('_', ' ', preg_quote($arguments['type'])).'\s+(?=\S{3})/iu', '', trim((string) $arguments['name']));
+        }
+        // "Put the coupon to sleep" is off, whatever the model makes of it.
+        if ($arguments['action'] === 'edit' && preg_match(self::SWITCHES_OFF, ' '.Words::plain($message).' ')) {
+            $arguments['values'] = array_map(fn (mixed $value) => $value === true ? false : $value, $arguments['values'] ?? []);
+        }
         $arguments = $this->addedOrEdited($arguments, $viewer, $message);
 
         // "Send Layla to Jeddah": she works here already, and nobody asked to add anyone.
@@ -222,6 +232,10 @@ class ChangeRecordTool implements WriteTool
         }
         $fields = array_column($this->catalog->find($others->first())->offered($arguments['action']), 'name');
         $values = Arr::only($arguments['values'] ?? [], $fields);
+        // "Change Layla's job title to engineer": not the title itself, but the one she has.
+        if ($arguments['action'] === 'edit' && in_array($arguments['type'], $fields, true) && filled($arguments['values']['name'] ?? null)) {
+            $values = [$arguments['type'] => $arguments['values']['name']];
+        }
         if ($values === [] && in_array('active', $fields, true) && preg_match(self::STOPS, ' '.Words::plain($message).' ')) {
             // What it meant to turn off has another name there.
             $values = ['active' => false];

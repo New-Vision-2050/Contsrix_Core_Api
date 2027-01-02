@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Assistant\Tools;
 
 use Carbon\CarbonImmutable;
+use Modules\Assistant\Contracts\Tidies;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
@@ -14,7 +15,7 @@ use Modules\Assistant\Support\Words;
 use Modules\Attendance\Models\Attendance;
 use Modules\RoleAndPermission\Enums\Permission;
 
-class GetAttendanceTool implements Tool
+class GetAttendanceTool implements Tidies, Tool
 {
     public function __construct(private readonly EmployeeScope $employees) {}
 
@@ -80,12 +81,19 @@ class GetAttendanceTool implements Tool
         ]);
     }
 
+    /** "On 16 December", said in January: nobody has come in on a day that is still to come. */
+    public function tidy(array $arguments, Viewer $viewer, string $question): array
+    {
+        $day = Day::resolve($arguments['day']);
+
+        return $day > Day::today()->toDateString() && ! in_array($arguments['day'], Day::COMING, true)
+            ? [...$arguments, 'day' => CarbonImmutable::parse($day)->subYearNoOverflow()->toDateString()] : $arguments;
+    }
+
     public function run(array $arguments, Viewer $viewer): ToolResult
     {
         $today = Day::today()->toDateString();
         $day = Day::resolve($arguments['day']);
-        // "On 16 December", said in January: nobody has come in on a day that is still to come.
-        $day = $day > $today && ! in_array($arguments['day'], Day::COMING, true) ? CarbonImmutable::parse($day)->subYearNoOverflow()->toDateString() : $day;
 
         $people = $this->employees->query($viewer, ['name' => $arguments['employee_name'] ?? null]);
 

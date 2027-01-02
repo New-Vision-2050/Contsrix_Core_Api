@@ -6,6 +6,7 @@ namespace Modules\Assistant\Services;
 
 use Closure;
 use Illuminate\Support\Facades\Validator;
+use Modules\Assistant\Contracts\Tidies;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\Contracts\WriteTool;
 use Modules\Assistant\DTO\Asked;
@@ -18,7 +19,6 @@ use Modules\Assistant\Models\Event;
 use Modules\Assistant\Models\Message;
 use Modules\Assistant\Models\Turn;
 use Modules\Assistant\Tools\ChangeRecordTool;
-use Modules\Assistant\Tools\FindRecordsTool;
 use Throwable;
 
 /**
@@ -99,8 +99,8 @@ class ToolRegistry
         }
 
         try {
-            if ($tool instanceof FindRecordsTool) {
-                $arguments = $tool->tidy($arguments, $viewer);
+            if ($tool instanceof Tidies) {
+                $arguments = $tool->tidy($arguments, $viewer, $asked?->ask ?? $this->question($turn));
             }
             if ($tool instanceof WriteTool) {
                 return $this->propose($tool, $arguments, $turn, $viewer, $record, $asked);

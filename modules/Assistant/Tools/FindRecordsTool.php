@@ -6,6 +6,7 @@ namespace Modules\Assistant\Tools;
 
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Modules\Assistant\Contracts\Tidies;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
@@ -21,7 +22,7 @@ use Modules\Assistant\Support\Sounds;
 use Modules\Assistant\Support\Words;
 
 /** Reads the kinds of record that change_record changes, and that have no tool of their own for reading. */
-class FindRecordsTool implements Tool
+class FindRecordsTool implements Tidies, Tool
 {
     private const HAVE_THEIR_OWN = ['employee', 'project', 'client_request'];
 
@@ -107,7 +108,7 @@ class FindRecordsTool implements Tool
      * @param  array<string, mixed>  $arguments
      * @return array<string, mixed>
      */
-    public function tidy(array $arguments, Viewer $viewer): array
+    public function tidy(array $arguments, Viewer $viewer, string $question): array
     {
         $record = $this->catalog->find($arguments['type']);
         $field = Arr::first($record->fields, fn (Field $field) => $field->name === 'project');

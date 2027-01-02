@@ -27,10 +27,23 @@ class Understanding
     private const JOINS = '/\s(وكمان|كمان|وبعدين|وبعد كده|وبعدها|وبالمره|بالمره|وبرضه|وبردو|وايضا|ايضا|وفي نفس الوقت|ثم|ثانيا|تانيا|بالاضافه|ولو سمحت كمان|and also|also|and then|then|plus|as well as|secondly)\s|\s[+&]\s|\n/u';
 
     /** A question says so, and then showing something is what it wants. */
-    private const IS_QUESTION = '/[؟?]|\s(مين|منو|منهو|كام|كم|ايه|ايش|وش|شو|شنو|فين|وين|امتي|متي|هل|ليه|هات|اعرض|وريني|ورني|طلعلي|دور|ابحث|كشف|عدد|قايمه|قائمه|who|what|how|when|where|which|show|list|find|is|are|did|does)\s/u';
+    private const IS_QUESTION = '/[؟?]|\s(مين|منو|منهو|كام|كم|ايه|ايش|وش|شو|شنو|فين|وين|امتي|متي|هل|ليه|هات|عطني|عطيني|اعطني|اعطيني|اعرض|وريني|ورني|طلعلي|دور|ابحث|كشف|عدد|قايمه|قائمه|who|what|how|when|where|which|show|list|find|is|are|did|does)\s/u';
 
     /** A greeting, thanks, or a word about the card that is showing. */
     private const IS_TALK = '/^\s(يا )?(هلا|هاي|اهلا|مرحبا|السلام|سلام|صباح|مساء|ازيك|عامل ايه|كيفك|كيف حالك|شلونك|شكرا|تسلم|مشكور|تمام|ماشي|حلو|ممتاز|اوك|اوكي|موافق|اكد|اكيد|نعم|اه|ايوه|لا|خلاص|باي|hi|hello|hey|thanks|thank you|ok|okay|yes|no|bye|good (morning|evening))\s([\p{L}]+\s){0,2}$/u';
+
+    private const DELETES = '/(?<! غير)(?<! ل)\s[وفب]?[اتن]?(مسح|امسح|حذف|احذف|delete|remove|erase)(ي|لي|ه|ها|هم|وه|وها)?\s/u';
+
+    /** On and off, or out of sight: the record stays. */
+    private const SWITCHES = '/\s[وفب]?[اتن]?((خبي|خفي|اخفي|نيم|جمد|علق|فعل|hide|pause|freeze|suspend|disable|enable|activate)(ي|لي|ه|ها|هم|وه|وها)?|(عطل|(?<!امر )شغل)(ي|لي)?)\s/u';
+
+    /** "Issue a work order", and not "take him out of the project". */
+    private const ISSUES = '/\s[وف]?(طلع|اصدر|issue)(ي|لي)?\s(?!.*\sمن\s)/u';
+
+    /** "The record of Layla's leaves", and not "record"; "did he come down to work". */
+    private const SHOWS = '/\s(سجل (ال)?(اجازات|اجازه|حضور|غياب|مهام)|نزل(ت|و|وا)? (ال)?(شغل|دوام))\s/u';
+
+    private const ABOUT_ATTENDANCE = '/\s(بصم|بصمت|حضر|حضرت|داوم|داومت|غايب|غايبه|غاب|متاخر|متاخره|تاخر|اتاخر|وصل|وصلت|جه|جت|اجا)\s/u';
 
     private const ASKS_HOW = '/^\s(\S+\s)?(ازاي|كيف|شلون|how (do|can|to))\s/u';
 
@@ -104,7 +117,7 @@ class Understanding
         }
 
         // Its summary of a short message may leave out a word that matters: "the leaves that were refused".
-        if ($asks->count() === 1 && preg_match_all('/[\p{L}\p{N}]+/u', $question) < self::LONG) {
+        if ($asks->count() === 1 && $this->isShort($question)) {
             return [[...$asks->first(), 'ask' => $question]];
         }
 
@@ -112,6 +125,11 @@ class Understanding
             // Arabic in Latin letters comes back in Arabic ones at times, and both are fine.
             ->filter(fn (array $one) => $this->isFrom($one['ask'], $written))
             ->values()->all();
+    }
+
+    public function isShort(string $question): bool
+    {
+        return preg_match_all('/[\p{L}\p{N}]+/u', $question) < self::LONG;
     }
 
     /** Half of the words, at least, are the user's own. In another script none can be compared. */
@@ -124,19 +142,31 @@ class Understanding
         return $words === [] || ! preg_match('/\p{Arabic}/u', $written) || count($own) * 2 >= count($words);
     }
 
-    /** The model takes too much for a question: "the phone of Layla 0550000000". The words say what it is. */
-    public function whatItChanges(string $ask): string
+    /**
+     * What the words themselves say, where the model mixes it up: "the phone of Layla 0550000000" is no
+     * question, and "hide the watch from the shop" deletes nothing.
+     */
+    public function settle(string $do, string $ask, bool $isOrder): string
     {
-        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($ask)).' ';
+        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', preg_replace('/\s(اسمه|اسمها|باسم|called|named)\s.*$/u', '', Words::plain(Franco::read($ask) ?? $ask))).' ';
+        $isChange = in_array($do, ['add', 'edit', 'delete'], true);
 
         return match (true) {
+            $isChange && ! $isOrder && preg_match(self::ABOUT_ATTENDANCE, $words) === 1 => 'show',
+            preg_match(self::SHOWS, $words) === 1 => 'show',
+            // "Delete it, no only stop it": the model knows what was settled on.
+            ! $isChange && ! $isOrder, $do === 'leave', $isChange && preg_match('/[،,.]\s*لا\s/u', $ask) === 1 => $do,
+            preg_match(self::DELETES, $words) === 1 => 'delete',
+            preg_match(self::SWITCHES, $words) === 1 => 'edit',
+            preg_match(self::ISSUES, $words) === 1 => 'add',
+            $isChange => $do,
             preg_match(ChangeRecordTool::TAKES_AWAY, $words) === 1 => 'delete',
             preg_match(ChangeRecordTool::ADDS, $words) === 1 => 'add',
             default => 'edit',
         };
     }
 
-    public function isQuestion(string $ask): bool
+    public static function isQuestion(string $ask): bool
     {
         return preg_match(self::IS_QUESTION, ' '.preg_replace('/[^\p{L}\p{N}؟?]+/u', ' ', Words::plain($ask)).' ') === 1;
     }
@@ -151,9 +181,9 @@ class Understanding
             $do === 'leave' => $may('request_leave') ? 'يطلب إجازة لنفسه: استدعِ request_leave بما كتبه ولا تسأله أنت' : null,
             $do === 'show' => 'يريد أن يرى بيانات: استدعِ أداة البحث أو العرض المناسبة، ولا تكتب معلومة من عندك',
             ! $may('change_record') => null,
-            $do === 'add' => 'يريد تسجيل واحد جديد: استدعِ change_record بـ add وبما كتبه، ولا تبحث ولا تسأله أنت',
-            $do === 'edit' => 'يريد تغيير سجل موجود: استدعِ change_record بـ edit، الاسم الحالي في name والقيمة الجديدة في values، ولا تبحث ولا تسأله أنت',
-            $do === 'delete' => 'يريد حذف سجل موجود أو إخراجه: استدعِ change_record بـ delete وباسمه، ولا تبحث ولا تسأله أنت',
+            $do === 'add' => 'يريد تسجيل واحد جديد: استدعِ change_record بـ add وبما كتبه، ولا تبحث ولا تسأله أنت. ولو ليس من الأنواع المكتوبة في type اكتب النوع none',
+            $do === 'edit' => 'يريد تغيير سجل موجود: استدعِ change_record بـ edit، الاسم الحالي في name والقيمة الجديدة في values، ولا تبحث ولا تسأله أنت. ولو ليس من الأنواع المكتوبة في type اكتب النوع none',
+            $do === 'delete' => 'يريد حذف سجل موجود أو إخراجه: استدعِ change_record بـ delete وباسمه، ولا تبحث ولا تسأله أنت. ولو ليس من الأنواع المكتوبة في type اكتب النوع none',
             default => null,
         };
     }

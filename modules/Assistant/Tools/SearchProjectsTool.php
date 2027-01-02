@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Tools;
 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
+use Modules\Assistant\Contracts\Tidies;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
@@ -12,7 +15,7 @@ use Modules\Assistant\Support\Words;
 use Modules\Project\ProjectManagement\Models\ProjectManagement;
 use Modules\RoleAndPermission\Enums\Permission;
 
-class SearchProjectsTool implements Tool
+class SearchProjectsTool implements Tidies, Tool
 {
     private const STATUSES = ['active' => 1, 'inactive' => 0, 'stopped' => -1];
 
@@ -72,23 +75,43 @@ class SearchProjectsTool implements Tool
         ]);
     }
 
-    public function run(array $arguments, Viewer $viewer): ToolResult
+    /** "Who is the manager of Palm Tower": the model gives the project for its manager, or asks for the user's own. */
+    public function tidy(array $arguments, Viewer $viewer, string $question): array
+    {
+        $manager = $arguments['manager_name'] ?? null;
+        if (filled($arguments['name'] ?? null) || blank($manager)) {
+            return $arguments;
+        }
+        if (! Words::meanTheUser($manager)) {
+            return $this->named($this->seenBy($viewer), $manager)->exists() ? [...Arr::except($arguments, 'manager_name'), 'name' => $manager] : $arguments;
+        }
+        $written = ' '.Words::plain($question).' ';
+        $name = $this->seenBy($viewer)->pluck('name')->first(fn (string $name) => str_contains($written, ' '.Words::plain($name)));
+
+        return $name === null ? $arguments : [...Arr::except($arguments, 'manager_name'), 'name' => $name];
+    }
+
+    /** Same as the projects screen: the projects one manages or works on. */
+    private function seenBy(Viewer $viewer): Builder
     {
         $user = $viewer->user;
         $query = ProjectManagement::query()->where('company_id', $user->company_id);
 
-        // Same as the projects screen: the projects one manages or works on.
-        if (! $user->hasRole('super-admin')) {
-            $query->where(fn ($mine) => $mine
-                ->where('manager_id', (string) $user->id)
-                ->orWhereHas('employees', fn ($employees) => $employees->where('user_id', (string) $user->id)));
-        }
+        return $user->hasRole('super-admin') ? $query : $query->where(fn ($mine) => $mine
+            ->where('manager_id', (string) $user->id)
+            ->orWhereHas('employees', fn ($employees) => $employees->where('user_id', (string) $user->id)));
+    }
 
-        $named = fn (string $name) => tap(clone $query, fn ($projects) => array_map(fn (string $word) => $projects->where('name', 'like', $word), Words::patterns($name)));
-        // "Who has Palm Tower": the model gives the project for its manager.
-        if (blank($arguments['name'] ?? null) && filled($arguments['manager_name'] ?? null) && ! Words::meanTheUser($arguments['manager_name']) && $named($arguments['manager_name'])->exists()) {
-            $arguments = [...$arguments, 'name' => $arguments['manager_name'], 'manager_name' => null];
-        }
+    private function named(Builder $projects, string $name): Builder
+    {
+        return tap(clone $projects, fn (Builder $query) => array_map(fn (string $word) => $query->where('name', 'like', $word), Words::patterns($name)));
+    }
+
+    public function run(array $arguments, Viewer $viewer): ToolResult
+    {
+        $user = $viewer->user;
+        $query = $this->seenBy($viewer);
+        $named = fn (string $name) => $this->named($query, $name);
         $wanted = $arguments['name'] ?? '';
         $query = $wanted === '' || $named($wanted)->exists() ? $named($wanted)
             : (clone $query)->whereKey(Sounds::like((clone $query)->pluck('name', 'id'), $wanted)->keys()->all());

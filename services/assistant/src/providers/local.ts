@@ -1,5 +1,6 @@
 import { config } from "../config.ts";
-import type { Ask, Prompt, Schema, Session, Step, ToolCall, TurnContext, Understand } from "./types.ts";
+import { OPEN, readCalls, startOfCall } from "./calls.ts";
+import type { Ask, Prompt, Request, Schema, Session, Step, ToolCall, TurnContext, Understand } from "./types.ts";
 
 type Message = {
   role: "system" | "user" | "assistant" | "tool";
@@ -29,7 +30,7 @@ export function localSession(context: TurnContext): Session {
   return {
     model: config.local.model,
 
-    async next(onText, signal, must): Promise<Step> {
+    async next(onText, signal): Promise<Step> {
       const response = await fetch(`${config.local.url}/v1/chat/completions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -37,7 +38,6 @@ export function localSession(context: TurnContext): Session {
         body: JSON.stringify({
           messages,
           ...(tools.length > 0 && { tools }),
-          ...(must && { tool_choice: { type: "function", function: { name: must } } }),
           stream: true,
           stream_options: { include_usage: true },
           temperature: 0,
@@ -112,14 +112,30 @@ export type Answer = { value: unknown; isCut: boolean; inputTokens: number; outp
  * Asks which requests are in the last message, as lines of text. The prompt is that of the answer itself up to
  * the message, so there is nothing to read but the message.
  */
-export async function understandLocally(context: TurnContext, { user, grammar, max_tokens }: Understand, signal: AbortSignal): Promise<Answer> {
+export function understandLocally(context: TurnContext, { user, grammar, max_tokens }: Understand, signal: AbortSignal): Promise<Answer> {
+  return complete(context, user, "", grammar, max_tokens, signal);
+}
+
+/**
+ * The calls that a request needs. What kind of request it is, is known: the start of the call is written for
+ * the model, and the grammar leaves it nothing but to finish it.
+ */
+export async function callLocally(context: TurnContext, { asked, message }: Request, signal: AbortSignal): Promise<Answer & { calls: ToolCall[] }> {
+  const { start, grammar } = startOfCall(context.tools, asked.do);
+  const answer = await complete(context, message, `${OPEN}${start}`, grammar, MOST_OF_CALL, signal);
+  return { ...answer, calls: answer.isCut ? [] : readCalls(`${OPEN}${start}${answer.value as string}`) };
+}
+
+const MOST_OF_CALL = 500;
+
+async function complete(context: TurnContext, user: string, start: string, grammar: string, max: number, signal: AbortSignal): Promise<Answer> {
   const messages = [{ role: "system", content: context.system }, ...context.messages.slice(0, -1).flatMap(asPlayed), { role: "user", content: user }];
   const tools = toolsOf(context);
   // The chat endpoint takes no grammar beside tools.
   const { prompt } = await post<{ prompt: string }>("/apply-template", { messages, ...(tools.length > 0 && { tools }), chat_template_kwargs: { enable_thinking: false } }, signal);
   const { content, stop_type, timings } = await post<{ content: string; stop_type: string; timings: Timings & { predicted_n: number } }>(
     "/completion",
-    { prompt, grammar, temperature: 0, n_predict: max_tokens, cache_prompt: true },
+    { prompt: prompt + start, grammar, temperature: 0, n_predict: max, cache_prompt: true },
     signal,
   );
   return { value: content, isCut: stop_type === "limit", inputTokens: timings.cache_n + timings.prompt_n, outputTokens: timings.predicted_n };
