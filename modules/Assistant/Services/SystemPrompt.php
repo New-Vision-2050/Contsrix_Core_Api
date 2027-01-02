@@ -72,6 +72,7 @@ class SystemPrompt
 
     /** Dialect words that the model doesn't know or takes for something else. */
     private const MEANINGS = [
+        '/\s(بصم|بصمت|بصمو|بصمه)\s/u' => '«$1» = حضور، من get_attendance',
         '/\sطلبات\s.*\s(ال)?(متعلقه|معلقه|متعلقين|معلقين)\s/u' => '«$2» = pending',
         '/\s(نيم|نيمي|نيمه)\s/u' => '«$1» = وقف، لا يعمل',
         '/\sباكر\s/u' => '«باكر» = tomorrow',

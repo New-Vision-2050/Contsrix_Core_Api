@@ -104,7 +104,7 @@ async function answerEach(turn: Turn, requests: Request[]): Promise<void> {
 }
 
 /** Does what one request needs in one go. False when that gave no answer, and nothing was written yet. */
-async function callFor(turn: Turn, request: Request): Promise<boolean> {
+async function callFor(turn: Turn, request: { message: string; asked: Request["asked"] | null }): Promise<boolean> {
   const { backend, context, signal, result, emit } = turn;
   const { calls, inputTokens, outputTokens } = await callLocally(context, request, signal);
   result.input_tokens += inputTokens;
@@ -112,7 +112,7 @@ async function callFor(turn: Turn, request: Request): Promise<boolean> {
   const answers = [];
   for (const call of calls) {
     emit({ type: "tool", name: call.name });
-    const { card, answer } = await backend.tool(call, signal, { ...request.asked, is_first: false });
+    const { card, answer } = await backend.tool(call, signal, request.asked ? { ...request.asked, is_first: false } : undefined);
     if (card) emit({ type: "card", card });
     if (answer !== undefined) answers.push(answer);
   }
@@ -168,14 +168,13 @@ async function answer(turn: Turn, request: Request | null, mayDoubt: boolean): P
         session.insist(guard.insist);
         continue;
       }
-      const isMadeUp = Boolean(guard.facts) && !isGrounded(reply.text, messages.map((message) => message.content));
-      if (step === 1 && isMadeUp) {
-        session.insist(guard.facts!.reminder);
-        continue;
-      }
+      const said = messages.map((message) => message.content);
+      const isMadeUp = Boolean(guard.facts) && !isGrounded(reply.text, said);
       // It writes the call out, or gives a number, and looked nothing up.
-      const isNonsense = Boolean(guard.not_found) && (WRITES_CALL.test(reply.text) || inventsNumbers(reply.text, messages.map((message) => message.content)));
-      if (step === 1 && isNonsense && guard.facts) {
+      const isNonsense = Boolean(guard.not_found) && (WRITES_CALL.test(reply.text) || inventsNumbers(reply.text, said));
+      if (step === 1 && guard.facts && (isMadeUp || isNonsense)) {
+        // What it is about is in the records, so a lookup is all it may do.
+        if (request === null && context.provider === "local" && (await callFor(turn, { message: said.at(-1)!, asked: null }))) return;
         session.insist(guard.facts.reminder);
         continue;
       }

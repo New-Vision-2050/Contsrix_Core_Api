@@ -120,8 +120,8 @@ export function understandLocally(context: TurnContext, { user, grammar, max_tok
  * The calls that a request needs. What kind of request it is, is known: the start of the call is written for
  * the model, and the grammar leaves it nothing but to finish it.
  */
-export async function callLocally(context: TurnContext, { asked, message }: Request, signal: AbortSignal): Promise<Answer & { calls: ToolCall[] }> {
-  const { start, grammar } = startOfCall(context.tools, asked.do);
+export async function callLocally(context: TurnContext, { asked, message }: { asked: Request["asked"] | null; message: string }, signal: AbortSignal): Promise<Answer & { calls: ToolCall[] }> {
+  const { start, grammar } = startOfCall(context.tools, asked?.do ?? "show");
   const answer = await complete(context, message, `${OPEN}${start}`, grammar, MOST_OF_CALL, signal);
   return { ...answer, calls: answer.isCut ? [] : readCalls(`${OPEN}${start}${answer.value as string}`) };
 }

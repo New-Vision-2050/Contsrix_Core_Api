@@ -125,7 +125,7 @@ async function ask(token = "t"): Promise<{ type: string; [key: string]: unknown 
   const text = await response.text();
   return [...text.matchAll(/^data: (.*)$/gm)].map((match) => JSON.parse(match[1]!));
 }
-const finished = () => requests.find((request) => request.url.endsWith("/finish"))?.body;
+const finished = () => requests.findLast((request) => request.url.endsWith("/finish"))?.body;
 
 test("runs a tool through the backend and streams the answer", async () => {
   modelSteps = [callTool("c1"), [say("ليلى "), say("غايبة"), usage]];
@@ -185,6 +185,11 @@ test("a fact that nobody wrote is looked up, and never shown", async () => {
 
   modelSteps = [madeUp, madeUp];
   assert.deepEqual((await ask())[0], { type: "text", delta: "لم أجد" });
+
+  // Then it may do nothing but look it up.
+  [modelSteps, readAs, toolResult] = [[madeUp], ["get_leaves>\n</function>"], { answer: "من السجل" }];
+  await ask();
+  assert.equal(finished().text, "من السجل");
 
   for (const honest of ["غايب اليوم.", "العنوان غير مسجل عندنا في السجل.", "تقصد عنوان محمود السيد؟"]) {
     modelSteps = [[say(honest), usage]];
