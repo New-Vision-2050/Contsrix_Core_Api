@@ -7,8 +7,8 @@ namespace Modules\RoleAndPermission\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Modules\RoleAndPermission\Access\AccessRefusals;
+use Modules\RoleAndPermission\Access\AccessSwitches;
 use Modules\RoleAndPermission\Access\ApiAccess;
-use Modules\RoleAndPermission\Access\ApiAccessRules;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -21,7 +21,6 @@ class BriefUnless
 
     public function __construct(
         private readonly ApiAccess $access,
-        private readonly ApiAccessRules $rules,
         private readonly AccessRefusals $refusals,
     ) {}
 
@@ -60,7 +59,7 @@ class BriefUnless
     {
         $holds = fn (Request $asked) => $this->access->allows($asked, explode('|', $rule));
 
-        if ($this->rules->now($request->route()) === null) {
+        if (! AccessSwitches::rules()) {
             $this->refusals->watch($request, AccessRefusals::SHORT, $holds);
         } elseif (! $holds($request)) {
             $request->attributes->set(self::ATTRIBUTE, true);

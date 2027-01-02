@@ -83,11 +83,10 @@ Inside a project, the person's **role in the project** decides, not their compan
 
 An address outside `api/` has no guard, so an API never goes there. `OpenRoutesTest` knows the few that exist.
 
-`API_ACCESS_ENFORCED=false` in the environment switches the `access.php` rules off for an emergency. `->permission()`
-keeps working. **When you move a route from `->permission()` to a rule, or add an address, add it to
-`always_enforced` or `until_enforced`** in `config/api_access.php`, or the switch opens what was closed before. `ApiAccessRulesTest` compares
-with `production-routes.php`. An API that changes something takes exactly the permission that it took in production while the
-rules are off, so it goes in `until_enforced`. The company check stays on: it has its own switch, `COMPANY_RECORDS_ENFORCED`.
+`API_ACCESS_ENFORCED=false` in the environment switches the rules off for an emergency. Every address then takes exactly
+the permissions that it took before the rules (`modules/RoleAndPermission/Access/before-the-rules.php`), and a sign-in is
+enough for the others. **When you add an address, add it to `always_enforced`** in `config/api_access.php`, or the switch opens
+it; when you rename one that is in `before-the-rules.php`, rename it there too. `ApiAccessRulesTest` checks both. The company check stays on: it has its own switch, `COMPANY_RECORDS_ENFORCED`.
 
 A check that is off still runs, stops nobody, and writes down who it would have refused (`AccessRefusals`, table
 `api_access_refusals`). `php artisan permissions:refusals` counts them, by address and by program: `Mozilla` is a browser,
