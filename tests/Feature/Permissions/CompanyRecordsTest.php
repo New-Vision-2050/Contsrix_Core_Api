@@ -72,6 +72,10 @@ class CompanyRecordsTest extends TestCase
         $owners = ['company_id', 'owner_company_id', 'global_company_user_id', 'project_id', 'user_id'];
         $missing = [];
         foreach (Schema::getTables() as $table) {
+            // The copies that a migration keeps of who held what
+            if (str_starts_with($table['name'], 'before_')) {
+                continue;
+            }
             $columns = Schema::getColumnListing($table['name']);
             if (in_array('id', $columns, true) && array_intersect($owners, $columns) !== [] && ! in_array($table['name'], $known, true)) {
                 $missing[] = $table['name'];

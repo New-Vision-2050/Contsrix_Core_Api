@@ -6,6 +6,7 @@ namespace Modules\RoleAndPermission\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Modules\RoleAndPermission\Access\AccessRefusals;
 
 /**
  * Who was refused, or would have been while the checks are off: see AccessRefusals.
@@ -23,7 +24,7 @@ class PermissionsRefusalsCommand extends Command
         $lines = DB::table('api_access_refusals')->where('day', '>=', now()->subDays((int) $this->option('days'))->toDateString());
 
         foreach ([0 => 'would be refused', 1 => 'were refused'] as $blocked => $words) {
-            $these = (clone $lines)->where('blocked', $blocked);
+            $these = (clone $lines)->where('blocked', $blocked)->where('kind', '!=', AccessRefusals::SHORT);
             $this->line(sprintf(
                 '%d people in %d companies %s, on %d addresses',
                 (clone $these)->where('user_id', '!=', '')->distinct()->count('user_id'),
@@ -32,6 +33,10 @@ class PermissionsRefusalsCommand extends Command
                 (clone $these)->distinct()->count('route'),
             ));
         }
+
+        $shorter = (clone $lines)->where('kind', AccessRefusals::SHORT);
+        $this->line(sprintf('%d people would get a shorter answer, on %d addresses',
+            (clone $shorter)->distinct()->count('user_id'), (clone $shorter)->distinct()->count('route')));
 
         $rows = $lines->groupBy('route', 'kind', 'blocked', 'program')->orderBy('route')
             ->get(['route', 'kind', 'blocked', 'program', DB::raw('count(distinct user_id) as people'), DB::raw('sum(hits) as requests')])

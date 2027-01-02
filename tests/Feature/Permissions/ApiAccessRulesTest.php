@@ -147,7 +147,7 @@ class ApiAccessRulesTest extends TestCase
         $this->assertRefused($this->send($user, 'POST', 'company-users/identity-data/'.$other->id));
 
         $labels = array_map(app(ApiAccessRules::class)->label(...), $this->audit()->apiRoutes());
-        $this->assertSame([], array_diff(config('api_access.always_enforced'), $labels));
+        $this->assertSame([], array_diff([...config('api_access.always_enforced'), ...array_keys(config('api_access.until_enforced'))], $labels));
     }
 
     public function test_the_switch_opens_nothing_that_production_keeps_closed(): void
@@ -163,12 +163,12 @@ class ApiAccessRulesTest extends TestCase
             $label = $rules->label($route);
             // A new address, or a repaired one, was never there for anybody
             $isNew = ! isset($asked[$label]) && ! isset($open[$label]) && array_intersect(ApiAccess::OPEN, $rules->for($route) ?? []) === [];
-            if ((isset($asked[$label]) || $isNew) && ! $rules->hasOwnPermission($route) && ! $rules->enforced($route)) {
+            if ((isset($asked[$label]) || $isNew) && ! $rules->hasOwnPermission($route) && $rules->now($route) === null) {
                 $opened[] = $label;
             }
         }
 
-        $this->assertSame([], $opened, 'Add them to always_enforced in config/api_access.php.');
+        $this->assertSame([], $opened, 'Add them to always_enforced or until_enforced in config/api_access.php.');
     }
 
     public function test_nobody_gets_through_without_signing_in(): void

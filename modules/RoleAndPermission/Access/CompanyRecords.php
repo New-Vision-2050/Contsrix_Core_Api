@@ -60,7 +60,7 @@ class CompanyRecords
     {
         $query->withoutTenancy();
         $user = auth('api')->user();
-        if (! $user instanceof User || self::isOfCentralCompany($user)) {
+        if (! AccessSwitches::companies() || ! $user instanceof User || self::isOfCentralCompany($user)) {
             return $query;
         }
 
@@ -76,7 +76,7 @@ class CompanyRecords
     public static function commonOrOwn(Builder $query, string $column, Builder|string|null $own = null): Builder
     {
         $user = auth('api')->user();
-        if (! $user instanceof User || self::isOfCentralCompany($user)) {
+        if (! AccessSwitches::companies() || ! $user instanceof User || self::isOfCentralCompany($user)) {
             return $query;
         }
 

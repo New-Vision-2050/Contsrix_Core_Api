@@ -7,6 +7,7 @@ namespace Modules\RoleAndPermission\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Modules\RoleAndPermission\Access\AccessRefusals;
+use Modules\RoleAndPermission\Access\AccessSwitches;
 use Modules\RoleAndPermission\Access\ApiAccess;
 use Modules\RoleAndPermission\Access\ApiAccessRules;
 use Modules\RoleAndPermission\Access\CompanyRecords;
@@ -42,17 +43,24 @@ class EnforceApiAccess
 
         $user = auth('api')->user();
         if ($user instanceof User && ! in_array('public', $rule ?? [], true)) {
-            $this->check(
-                $request, AccessRefusals::COMPANY, (bool) config('company_records.enforced', true),
-                fn (Request $asked) => $this->records->allOfCaller($asked, $user), $rule ?? ['company'],
-            );
+            $ofCaller = fn (Request $asked) => $this->records->allOfCaller($asked, $user);
+
+            if (! AccessSwitches::companies()) {
+                $this->refusals->watch($request, AccessRefusals::COMPANY, $ofCaller);
+            } elseif (! $ofCaller($request)) {
+                $this->refuse($request, AccessRefusals::COMPANY, $rule ?? ['company']);
+            }
         }
 
         if ($rule !== null) {
-            $this->check(
-                $request, AccessRefusals::RULE, $this->rules->enforced($route),
-                fn (Request $asked) => $this->access->allows($asked, $rule), $rule,
-            );
+            $now = $this->rules->now($route);
+
+            if ($now !== null && ! $this->access->allows($request, $now)) {
+                $this->refuse($request, AccessRefusals::RULE, $now);
+            }
+            if (! AccessSwitches::rules()) {
+                $this->refusals->watch($request, AccessRefusals::RULE, fn (Request $asked) => $this->access->allows($asked, $rule));
+            }
         }
 
         return $next($request);
@@ -63,21 +71,11 @@ class EnforceApiAccess
         $this->refusals->write($request);
     }
 
-    /**
-     * @param  Closure(Request): bool  $allows
-     * @param  list<string>  $rule
-     */
-    private function check(Request $request, string $kind, bool $enforced, Closure $allows, array $rule): void
+    /** @param  list<string>  $rule */
+    private function refuse(Request $request, string $kind, array $rule): never
     {
-        if (! $enforced) {
-            $this->refusals->watch($request, $kind, $allows);
+        $this->refusals->add($request, $kind, blocked: true);
 
-            return;
-        }
-
-        if (! $allows($request)) {
-            $this->refusals->add($request, $kind, blocked: true);
-            throw UnauthorizedException::forPermissions($rule);
-        }
+        throw UnauthorizedException::forPermissions($rule);
     }
 }

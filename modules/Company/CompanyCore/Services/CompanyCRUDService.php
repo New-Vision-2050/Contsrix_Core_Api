@@ -14,6 +14,7 @@ use Modules\Company\CompanyCore\Models\Company;
 use Modules\Company\CompanyCore\Repositories\CompanyRepository;
 use Modules\Company\CompanyCore\Traits\PreDeclareComapnyAndBranchDependOnReqeuest;
 use Modules\Company\ManagementHierarchy\Events\CompanyCreatedEvent;
+use Modules\RoleAndPermission\Access\AccessSwitches;
 use Modules\RoleAndPermission\Access\CompanyRecords;
 use Modules\User\Models\User;
 use Ramsey\Uuid\Uuid;
@@ -53,7 +54,7 @@ class CompanyCRUDService
     {
         // The other companies are the central company's business
         $user = auth('api')->user();
-        $own = $user instanceof User && ! CompanyRecords::isOfCentralCompany($user) ? ['id' => (string) $user->company_id] : [];
+        $own = AccessSwitches::companies() && $user instanceof User && ! CompanyRecords::isOfCentralCompany($user) ? ['id' => (string) $user->company_id] : [];
 
         return tap(
             $this->repository->paginated(

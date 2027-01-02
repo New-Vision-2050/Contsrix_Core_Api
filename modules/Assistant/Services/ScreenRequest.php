@@ -67,7 +67,7 @@ class ScreenRequest
         $route = $this->router->getRoutes()->match($request);
         $request->setRouteResolver(fn () => $route);
 
-        return ! $this->rules->enforced($route) || $this->rules->hasOwnPermission($route)
+        return $this->rules->now($route) === null || $this->rules->hasOwnPermission($route)
             || $this->during($request, fn () => $this->access->allows($request, $this->rules->for($route) ?? ['closed']));
     }
 

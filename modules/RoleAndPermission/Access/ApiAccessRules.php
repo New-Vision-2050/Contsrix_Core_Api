@@ -74,9 +74,20 @@ class ApiAccessRules
         return $rules;
     }
 
-    /** False while the rules are switched off, see `enforced` in config/api_access.php. */
-    public function enforced(Route $route): bool
+    /**
+     * What counts at this moment: the rule, or while the rules are switched off, what config/api_access.php keeps.
+     *
+     * @return list<string>|null null: nothing, whoever is signed in gets through
+     */
+    public function now(Route $route): ?array
     {
-        return config('api_access.enforced', true) || in_array($this->label($route), config('api_access.always_enforced', []), true);
+        $label = $this->label($route);
+        if (AccessSwitches::rules() || in_array($label, config('api_access.always_enforced', []), true)) {
+            return $this->for($route) ?? ['closed'];
+        }
+
+        $before = config('api_access.until_enforced')[$label] ?? null;
+
+        return $before === null ? null : [$before];
     }
 }

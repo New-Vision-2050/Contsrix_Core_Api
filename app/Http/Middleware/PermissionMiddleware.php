@@ -4,11 +4,15 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Http\Request;
 use Spatie\Permission\Exceptions\UnauthorizedException;
 use Spatie\Permission\PermissionRegistrar;
 use Spatie\Permission\Middleware\PermissionMiddleware as SpatiePermissionMiddleware;
+use Modules\RoleAndPermission\Access\AccessRefusals;
+use Modules\RoleAndPermission\Access\AccessSwitches;
+use Modules\RoleAndPermission\Access\ApiAccessRules;
 use Modules\RoleAndPermission\Access\HeldPermissions;
-use Modules\RoleAndPermission\Access\SeesWhatItChanges;
+use Modules\RoleAndPermission\Enums\Permission as PermissionName;
 use Modules\RoleAndPermission\Models\Permission;
 use Modules\Subscription\Package\Models\CompanyPermissionLimit;
 use Modules\RoleAndPermission\Repositories\PermissionRepository;
@@ -66,23 +70,11 @@ class PermissionMiddleware extends SpatiePermissionMiddleware
         // Check if user has any of the permissions (OR logic)
 
         if (!$isSuperAdmin) {
-            $outside = HeldPermissions::namesOutsideCentral($user);
-            $wanted = array_flip(array_filter(
-                SeesWhatItChanges::names($permissions),
-                fn (string $name) => ! $outside($name),
-            ));
-            $activePermissions = app(PermissionRegistrar::class)->getPermissions()
-                ->filter(fn (Permission $one) => $one->status && isset($wanted[$one->name]))
-                ->pluck('name')
-                ->all();
-
-// Check if user has any of the ACTIVE permissions (OR logic)
-            if (empty($activePermissions) || !$user->canAny($activePermissions)) {
+            if (! $this->holdsActive($user, $permissions) && ! $this->heldBefore($request, $user)) {
                 throw UnauthorizedException::forPermissions($permissions);
             }
-
-            if (!$user->canAny($activePermissions)) {
-                throw UnauthorizedException::forPermissions($permissions);
+            if ($request->route() !== null && ! (AccessSwitches::rules() && AccessSwitches::companies())) {
+                app(AccessRefusals::class)->watch($request, AccessRefusals::RULE, fn () => $this->holdsActive($user, $permissions));
             }
         }
 
@@ -156,6 +148,30 @@ class PermissionMiddleware extends SpatiePermissionMiddleware
         }
 
         return $next($request);
+    }
+
+    /** @param  list<string>  $names  one of them is enough, if it is active */
+    private function holdsActive(Authenticatable $user, array $names): bool
+    {
+        $wanted = array_flip(HeldPermissions::enough($user, $names));
+        $active = app(PermissionRegistrar::class)->getPermissions()
+            ->filter(fn (Permission $one) => $one->status && isset($wanted[$one->name]))
+            ->pluck('name')
+            ->all();
+
+        return $active !== [] && $user->canAny($active);
+    }
+
+    /** While the rules are off: the permission that this address asked for before, see config/api_access.php. */
+    private function heldBefore(Request $request, Authenticatable $user): bool
+    {
+        $route = $request->route();
+        if ($route === null || AccessSwitches::rules()) {
+            return false;
+        }
+        $before = config('api_access.until_enforced')[app(ApiAccessRules::class)->label($route)] ?? null;
+
+        return $before !== null && $this->holdsActive($user, [PermissionName::{$before}()]);
     }
 
     /** Needs no permission: the system's own account, and a super admin inside the central company. */

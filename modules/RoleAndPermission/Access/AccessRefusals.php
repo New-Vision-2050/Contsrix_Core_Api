@@ -24,6 +24,9 @@ class AccessRefusals
 
     public const COMPANY = 'company';
 
+    /** Let in, with a shorter answer */
+    public const SHORT = 'short';
+
     private const TABLE = 'api_access_refusals';
 
     private const WAITING = 'api_access.refusals';
@@ -50,7 +53,7 @@ class AccessRefusals
             if ($request->isJson()) {
                 $copy->setJson(clone $request->json());
             }
-            if (! $allows($copy)) {
+            if (! AccessSwitches::asIfOn(fn () => $allows($copy))) {
                 $this->add($request, $kind, blocked: false);
             }
         } catch (Throwable $error) {
