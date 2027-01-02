@@ -6,6 +6,7 @@ namespace Tests\Feature\Permissions;
 
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Routing\Contracts\ControllerDispatcher;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -147,6 +148,18 @@ class ApiAccessRulesTest extends TestCase
 
         $labels = array_map(app(ApiAccessRules::class)->label(...), $this->audit()->apiRoutes());
         $this->assertSame([], array_diff(config('api_access.always_enforced'), $labels));
+    }
+
+    public function test_the_switch_opens_nothing_that_production_guards(): void
+    {
+        $rules = app(ApiAccessRules::class);
+        config(['api_access.enforced' => false]);
+        $guarded = array_flip(require __DIR__.'/guarded-routes.php');
+
+        $open = array_filter($this->audit()->apiRoutes(), fn (Route $route) => isset($guarded[$rules->label($route)])
+            && ! $rules->hasOwnPermission($route) && ! $rules->enforced($route));
+
+        $this->assertSame([], array_values(array_map($rules->label(...), $open)), 'Add them to always_enforced in config/api_access.php.');
     }
 
     public function test_nobody_gets_through_without_signing_in(): void

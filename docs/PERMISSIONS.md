@@ -36,6 +36,7 @@ when the record belongs to another company. You write nothing for it in a route,
   common rows and rows of one company needs `CompanyRecords::commonOrOwn($query, 'company_id')`, and a list of things
   that are in projects needs `whereIn('project_id', $projectRoleAccess->readable($user, $sections, $keys))`.
   `ListsStayInCompanyTest` asks every list with two companies, and fails when a row of the other one comes back.
+  `unseen-lists.php` beside it names the lists that it can't read. A new one there needs a look by hand.
 - A record with no owner at all counts as shared by every company.
 - The central company works with all of them. Programs that are about all the companies (the companies list, packages)
   are in `central_only` of `config/api_access.php`: their permissions do nothing in any other company.
@@ -84,8 +85,8 @@ An address outside `api/` has no guard, so an API never goes there. `OpenRoutesT
 
 `API_ACCESS_ENFORCED=false` in the environment switches the `access.php` rules off for an emergency. `->permission()`
 keeps working. **When you move a route from `->permission()` to a rule, add it to `always_enforced`** in
-`config/api_access.php`, or the switch opens what was closed before. The company check stays on: it has its own switch,
-`COMPANY_RECORDS_ENFORCED`.
+`config/api_access.php`, or the switch opens what was closed before. `guarded-routes.php` in the tests has the routes that production
+guards. The company check stays on: it has its own switch, `COMPANY_RECORDS_ENFORCED`.
 
 ## Which way to use
 
