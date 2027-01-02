@@ -183,6 +183,7 @@ class AccessRefusalsTest extends TestCase
         $this->user = $this->createEmployee($this->company);
         $this->hold('COMPANY_VIEW');
         $this->hold('CLIENT_REQUEST_VIEW');
+        $this->hold('USER_UPDATE');
         $this->send('companies')->assertNotFound();
         $this->send('companies/brokers')->assertNotFound();
     }

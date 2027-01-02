@@ -68,6 +68,7 @@ return [
 
     // Asked for this permission before, and for others now. While the switch is off, the old one is what counts
     'until_enforced' => [
+        'GET companies' => 'COMPANY_LIST',
         'GET companies/brokers' => 'COMPANY_LIST',
         'GET companies/clients' => 'COMPANY_LIST',
         'GET job_types/export' => 'ORGANIZATION_JOB_TYPE_VIEW',

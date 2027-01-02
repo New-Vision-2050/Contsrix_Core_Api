@@ -86,8 +86,14 @@ class ApiAccessRules
             return $this->for($route) ?? ['closed'];
         }
 
-        $before = config('api_access.until_enforced')[$label] ?? null;
+        $before = $this->before($route);
 
         return $before === null ? null : [$before];
+    }
+
+    /** The permission that counts while the rules are switched off, where the route asks for others now. */
+    public function before(Route $route): ?string
+    {
+        return config('api_access.until_enforced')[$this->label($route)] ?? null;
     }
 }
