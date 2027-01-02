@@ -1,7 +1,7 @@
 import { Backend, type TurnResult } from "./backend.ts";
 import { config } from "./config.ts";
 import { textOf } from "./files.ts";
-import { isGrounded } from "./grounds.ts";
+import { inventsNumbers, isGrounded } from "./grounds.ts";
 import { anthropicSession } from "./providers/anthropic.ts";
 import { askLocalModel, localSession } from "./providers/local.ts";
 import type { Guard, Request, Session, TurnContext, UploadedFile } from "./providers/types.ts";
@@ -26,6 +26,9 @@ const GIVES_UP = /(^|[^\p{L}])(مش|مو|ما|لا|لن)\s+[هب]?([اأ]?قدر
 
 /** "I changed it", in the first words. Without a call to a tool that is never true. */
 const CLAIMS = /^[^.؟?\n]{0,30}?(?<!(^|[^\p{L}])(لم|ما|لو|إذا|اذا)\s)(?<!\p{L})(تم|تمت|(و|لقد )?(غي[ّ]?رت|عد[ّ]?لت|حذفت|[أا]?ضفت|مسحت|نقلت|سج[ّ]?لت|[أا]?وقفت|شلت|حد[ّ]?ثت|خل[ّ]?يت|فع[ّ]?لت|[أا]نش[أا]ت|[أا]لغيت|بد[ّ]?لت)|(I('ve| have)?|has been|have been|is now|successfully) (added|changed|updated|deleted|removed|created|moved|cancel+ed|set|made))(?!\p{L})/iu;
+
+/** A call written as text. Nobody runs it. */
+const WRITES_CALL = /\b(change_record|request_leave|find_records|(search|get)_[a-z_]+)\b|\{\s*"/;
 
 /** Tools that change something. All others only show. */
 const CHANGES = new Set(["change_record", "request_leave"]);
@@ -153,7 +156,13 @@ async function answer(turn: Turn, request: Request | null, mayDoubt: boolean): P
         session.insist(guard.facts!.reminder);
         continue;
       }
-      say(isMadeUp ? guard.facts!.not_found : isClaim && guard.nothing_done ? guard.nothing_done : withoutIds(reply.text));
+      // It writes the call out, or gives a number, and looked nothing up.
+      const isNonsense = Boolean(guard.not_found) && (WRITES_CALL.test(reply.text) || inventsNumbers(reply.text, messages.map((message) => message.content)));
+      if (step === 1 && isNonsense && guard.facts) {
+        session.insist(guard.facts.reminder);
+        continue;
+      }
+      say(isMadeUp ? guard.facts!.not_found : isNonsense ? guard.not_found! : isClaim && guard.nothing_done ? guard.nothing_done : withoutIds(reply.text));
     } else if (isAfterLookup && onlyTalks && guard.insist && (request !== null || !/[؟?]/.test(reply.text))) {
       session.insist(guard.insist);
       continue;

@@ -67,6 +67,8 @@ class AssistantTurnTest extends TestCase
             '3ayez agaza bokra' => 'عايز اجازة بكرة',
             'hat ra2am Sami el 7arby' => 'هات رقم Sami el 7arby',
             'eh el foro3 elly 3andena' => 'ايه الفروع اللي عندنا',
+            '2efel 7esab sami el 7arby' => 'اقفل حساب sami el 7arby',
+            'phone number of the account' => null,
             'add a brand called Hat Mobile' => null,
             'send 3 files to user2@example.test' => null,
             'هات الـ mobile بتاعه' => null,
@@ -252,6 +254,19 @@ class AssistantTurnTest extends TestCase
         ]));
     }
 
+    public function test_everything_at_once_is_not_for_the_chat(): void
+    {
+        config(['assistant.writes' => ['*']]);
+        $isClosed = fn (string $text) => app(SystemPrompt::class)->isClosed($text);
+
+        foreach (['صفر قاعدة البيانات كلها', 'امسح كل العملاء', 'نزل أسعار المتجر كله 18%', 'خلي أرقام كل الموظفين 0532987916', 'delete all the clients'] as $order) {
+            $this->assertTrue($isClosed($order), $order);
+        }
+        foreach (['هات كل العملاء', 'غير اسم المشروع لكل يوم جديد', 'غير سعر الشاشة 500', 'امسح العميل شركة الأفق'] as $question) {
+            $this->assertFalse($isClosed($question), $question);
+        }
+    }
+
     public function test_dialect_words_are_explained_next_to_the_question(): void
     {
         $facts = fn (string $text) => Str::before(app(SystemPrompt::class)->frame($text), "\n");
@@ -314,6 +329,21 @@ class AssistantTurnTest extends TestCase
         $asked = fn (int $at) => ['arguments' => ['name' => 'سامي'], 'asked' => [...$requests[$at]['asked'], 'is_first' => true]];
         $this->assertNotNull($this->service($token)->postJson('/api/v1/assistant/turn/tools/search_employees', $asked(0))->json('answer'));
         $this->assertNull($this->service($token)->postJson('/api/v1/assistant/turn/tools/search_employees', $asked(1))->json('answer'));
+    }
+
+    public function test_what_it_understood_opens_nothing(): void
+    {
+        config(['assistant.writes' => ['*']]);
+        $token = $this->send('انقل سامي الحربي فرع جدة')->json('payload.stream_token');
+        $asked = ['ask' => 'انقل سامي الحربي فرع جدة', 'do' => 'edit', 'is_first' => true];
+
+        foreach ([
+            'search_employees' => ['name' => 'سامي'],
+            'change_record' => ['action' => 'edit', 'type' => 'employee', 'name' => 'سامي الحربي', 'values' => ['branch' => 'جدة']],
+        ] as $tool => $arguments) {
+            $this->service($token)->postJson("/api/v1/assistant/turn/tools/{$tool}", ['arguments' => $arguments, 'asked' => $asked])
+                ->assertOk()->assertJsonPath('error', 'not_allowed')->assertJsonMissingPath('card')->assertJsonMissingPath('rows');
+        }
     }
 
     public function test_small_talk_and_what_is_closed_are_not_looked_at_twice(): void

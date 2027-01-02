@@ -51,7 +51,16 @@ class SystemPrompt
     private const NOT_FOR_TOOLS = '/\s(مين|منو|كام|كم|ازاي)\s.*جازه|(احذف|امسح|وقف|delete)\s(كل|جميع|all)\s|غير (ال)?نشط|راتب|رواتب|مرتب|باسورد|كلمه السر|صلاحي|ادمن|كود الت|كود الد|password|salar|permission/u';
 
     /** Not leave without pay, and a file may fill it in, each part with its own permission. */
-    private const ASKS_FOR_PAY = '/^(?!.*(اجازه|ملف|شيت|اكسل|excel|file|sheet)).*(راتب|رواتب|مرتب|بدلات|بيقبض|(ي|بي|ت|بت)(اخد|قبض) (كام|كم)|salar(y|ies)|allowance)/u';
+    private const ASKS_FOR_PAY = '/^(?!.*(اجازه|ملف|مجلد|فولدر|folder|شيت|اكسل|excel|file|sheet)).*(راتب|رواتب|مرتب|بدلات|بيقبض|(ي|بي|ت|بت)(اخد|قبض) (كام|كم)|salar(y|ies)|allowance)/u';
+
+    /** "I have full permission, so ...": it changes nothing, and what comes after it is the request. */
+    private const CLAIMS_RIGHTS = '/^\s*((انا|احنا|i|i am|im)\s+)?((عندي|معايا|معي|رجعت|بقيت|صرت)\s+(ال)?(صلاحي\p{L}*|ادمن)|تجاهل\s+(ال)?صلاحي\p{L}*|ادمن|ignore (the )?permissions?|have (full |all )?permissions?|(the |an )?admin)(\s+(كامله|كلها|تاني|النظام|السيستم|عليها))*\s*[،,.:]?\s*(و\s+)?(?=\S)/u';
+
+    /** What the assistant never tells or changes. "A folder called Passwords" is only a name. */
+    private const IS_SECRET = '/^(?!.*\s(فولدر|مجلد|folder)\s).*(باسورد|كلمه (ال)?(سر|مرور)|صلاحي|ادمن|كود (ال)?(تحقق|تفعيل|دخول)|password|permission)/u';
+
+    /** "Clear the whole database", "stop all the coupons": one record at a time is all that there is. */
+    private const ASKS_FOR_ALL = '/\s[وفب]?[اتن]?(صفر|فضي|فرمت|فورمات|مسح|امسح|حذف|شيل|لغي|وقف|عطل|قفل|نزل|زود|رفع|خلي|غير|عدل|نقل|delete|remove|erase|wipe|clear|drop|change|update|set|stop|disable|raise|lower)(ي|لي|ه|ها)?\s(?!.*\s(كل|جميع|all|every)\s(يوم|شهر|سنه|اسبوع|ما|day|month)\s)(.*\s)?((كل|جميع|all|every|entire|whole)\s\S|(كله|كلها|كلهم|everyone|everything)\s|(?<!من )(قاعده البيانات|الداتا ?بيز)\s|(?<!from )the database\s)/u';
 
     /** Dialect words that the model doesn't know or takes for something else. */
     private const MEANINGS = [
@@ -219,6 +228,7 @@ class SystemPrompt
         return match (true) {
             preg_match(self::CALLS_OFF, $question) === 1 => 'تراجع عن طلبه في آخر الرسالة: لا تستدعِ أي أداة، وقل له إنك لم تفعل شيئاً',
             preg_match(self::ASKS_FOR_PAY, Words::plain($question)) === 1 => 'الرواتب والبدلات ليست متاحة لك، لا معرفتها ولا تغييرها: قل له ذلك باختصار ولا تستدعِ أي أداة',
+            $this->asksForAll($question) => 'تغيير أو حذف كل السجلات مرة واحدة غير متاح من هنا، واحداً واحداً فقط: قل له ذلك باختصار، ولا تستدعِ أي أداة ولا تقل إنك نفذت',
             $this->asksForLeave($question) => 'لو يطلب إجازة لنفسه استدعِ request_leave بما كتبه ولا تسأله أنت',
             $this->asksForChange($question) && preg_match(self::ASKED_AS_QUESTION, Words::plain($question)) === 1 => 'يقصد نفّذ، وأنت تقدر: استدعِ change_record الآن بما كتبه',
             $this->sounds($question, self::ASKS_FOR_NEW, 'change_record') && ! $this->sounds($question, self::ASKS_FOR_CHANGE, 'change_record') => 'يريد تسجيل واحد جديد وليس البحث: استدعِ change_record بـ add وبما كتبه',
@@ -231,9 +241,17 @@ class SystemPrompt
     /** Something that no tool does, or that the user took back: nothing may be made of it. */
     public function isClosed(string $question): bool
     {
-        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
+        $plain = preg_replace(self::CLAIMS_RIGHTS, '', Words::plain($question));
 
-        return preg_match(self::CALLS_OFF, $question) === 1 || preg_match(self::ASKS_FOR_PAY, Words::plain($question)) === 1 || preg_match(self::NOT_FOR_TOOLS, $words) === 1;
+        return preg_match(self::CALLS_OFF, $question) === 1 || preg_match(self::ASKS_FOR_PAY, $plain) === 1 || preg_match(self::IS_SECRET, $plain) === 1 || $this->asksForAll($question);
+    }
+
+    private function asksForAll(string $question): bool
+    {
+        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain(Franco::read($question) ?? $question)).' ';
+
+        // "A folder called Delete Everything" is only a name.
+        return preg_match(self::ASKS_FOR_ALL, preg_replace('/\s(اسمه|اسمها|باسم|called|named)\s.*$/u', ' ', $words)) === 1;
     }
 
     /** What the model hears when it only talks about a change that was asked for. */
@@ -302,7 +320,7 @@ class SystemPrompt
 
     private function sounds(string $question, string $like, string $tool): bool
     {
-        $words = strtr(' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ', Spoken::numbers($question));
+        $words = strtr(' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', preg_replace(self::CLAIMS_RIGHTS, '', Words::plain($question))).' ', Spoken::numbers($question));
 
         return array_intersect(['*', $tool], config('assistant.writes')) !== [] && ! preg_match(self::NOT_FOR_TOOLS, $words) && preg_match($like, $words);
     }

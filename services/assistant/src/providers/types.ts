@@ -39,6 +39,8 @@ export type Guard = {
   saves?: boolean;
   /** What the user reads when the model says that it changed something, and it changed nothing. */
   nothing_done?: string | null;
+  /** What the user reads instead of numbers that come from nowhere. */
+  not_found?: string;
   /** The message asks for a fact about a record: what the model hears, and what the user reads, when it makes one up. */
   facts?: { reminder: string; not_found: string } | null;
 };

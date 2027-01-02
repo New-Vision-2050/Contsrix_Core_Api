@@ -12,6 +12,7 @@ let insist: string | null = null;
 let saves = false;
 let nothing_done: string | null = null;
 let facts: object | null = null;
+let not_found: string | undefined;
 let understand: object | null = null;
 let understood: object[] = [];
 let files: { id: string; name: string; kind: string; content: string | Buffer }[] | null = null;
@@ -58,6 +59,7 @@ const fake = createServer(async (request: IncomingMessage, response: ServerRespo
         saves,
         nothing_done,
         facts,
+        not_found,
         understand,
         files: files?.map(({ content: _, ...file }) => file) ?? null,
       }),
@@ -99,6 +101,7 @@ beforeEach(() => {
   saves = false;
   nothing_done = null;
   facts = null;
+  not_found = undefined;
   understand = null;
   toolResult = { total: 1, rows: [{ name: "ليلى" }] };
 });
@@ -181,6 +184,16 @@ test("a fact that nobody wrote is looked up, and never shown", async () => {
   for (const honest of ["غايب اليوم.", "العنوان غير مسجل عندنا في السجل.", "تقصد عنوان محمود السيد؟"]) {
     modelSteps = [[say(honest), usage]];
     assert.deepEqual((await ask())[0], { type: "text", delta: honest });
+  }
+});
+
+test("a number from nowhere or a call written as text is not shown", async () => {
+  not_found = "لم أجد";
+  for (const text of ["نسبة الالتزام: 100% ومفيش متأخرين", 'change_record {"action":"add"}']) {
+    requests = [];
+    modelSteps = [[say(text), usage]];
+    await ask();
+    assert.equal(finished().text, "لم أجد");
   }
 });
 
