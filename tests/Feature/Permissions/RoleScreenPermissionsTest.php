@@ -41,4 +41,19 @@ class RoleScreenPermissionsTest extends TestCase
         $this->assertTrue($tasks['approve']['is_active']);
         $this->assertFalse($tasks['reject']['is_active']);
     }
+
+    /** The central company picks from all the permissions, the others from those of their package. */
+    public function test_the_central_company_gets_all_the_permissions_to_choose_from(): void
+    {
+        $user = $this->createEmployee($this->createCentralCompany());
+        $this->grant($user, Permission::ROLE_CREATE(), 'ROLE_CREATE');
+
+        $response = $this->actingAs($user->fresh(), 'api')
+            ->withHeaders(['X-Tenant' => (string) $user->company_id, 'Accept' => 'application/json', 'Lang' => 'ar', 'Accept-Language' => 'ar'])
+            ->getJson('/api/v1/role_and_permissions/permissions/lookup');
+
+        $response->assertOk();
+        $tasks = collect($response->json('payload')['مهام الموظفين']['المهام']['المهام'])->pluck('name', 'type');
+        $this->assertSame('اعتماد المهام', $tasks['approve']);
+    }
 }
