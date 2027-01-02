@@ -88,6 +88,10 @@ keeps working. **When you move a route from `->permission()` to a rule, add it t
 `config/api_access.php`, or the switch opens what was closed before. `guarded-routes.php` in the tests has the routes that production
 guards. The company check stays on: it has its own switch, `COMPANY_RECORDS_ENFORCED`.
 
+A check that is off still runs, stops nobody, and writes down who it would have refused (`AccessRefusals`, table
+`api_access_refusals`). `php artisan permissions:refusals` counts them, by address and by program: `Mozilla` is a browser,
+anything else an app. Read it before switching a check on. Once it is on, the same table says who was really refused.
+
 ## Which way to use
 
 **`->permission()`** when company permissions are the whole answer. With several, any one of them is enough:

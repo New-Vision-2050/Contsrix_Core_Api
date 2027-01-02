@@ -5,6 +5,7 @@ use App\Console\Commands\SendSiteStatusUpdateRemindersCommand;
 use App\Console\Commands\UpdateAttendanceStatusCommand;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
@@ -94,6 +95,10 @@ Schedule::command('forum:dispatch-due')
     ->everyMinute()
     ->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/forum-dispatch-due.log'));
+
+Schedule::call(fn () => DB::table('api_access_refusals')->where('day', '<', now()->subDays(30)->toDateString())->delete())
+    ->name('api-access-refusals:prune')
+    ->daily();
 
 Schedule::command('api-request-logs:truncate')
     ->cron('0 0 */3 * *')
