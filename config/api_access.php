@@ -48,6 +48,8 @@ return [
     // These asked for a permission of their own before they got a rule, so the switch does not open them
     'always_enforced' => [
         'GET advance-requests/{id}',
+        'GET companies/brokers',
+        'GET companies/clients',
         'GET companies/company-profile/company-branches',
         'GET company-users/show-identity-data/{id?}',
         'GET leave-requests/{id}',

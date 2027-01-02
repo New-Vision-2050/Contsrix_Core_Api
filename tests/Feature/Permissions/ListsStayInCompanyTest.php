@@ -15,10 +15,13 @@ use Modules\RoleAndPermission\Access\ApiAccessRules;
 use Modules\RoleAndPermission\Models\Permission;
 use Modules\User\Models\User;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Tests\Support\CreatesCompanies;
 use Tests\Support\CreatesRecords;
 use Tests\TestCase;
 use Throwable;
+use ZipArchive;
 
 /**
  * A list names no record, so CompanyRecords has nothing to check and the query has to stay in the company by itself. Here
@@ -59,32 +62,57 @@ class ListsStayInCompanyTest extends TestCase
     {
         setPermissionsTeamId($this->company->id);
         $this->user->givePermissionTo(Permission::query()->where('guard_name', 'api')->get());
-        $this->member($this->project(), array_keys(config('projectmanagement.permissions')));
         $marks = $this->fillEveryTable();
+        DB::table('management_hierarchies')->whereIn('id', [$this->user->management_hierarchy_id, $this->stranger->management_hierarchy_id])->update(['is_first_branch' => 1, 'path' => DB::raw('id')]);
+        DB::table('programs')->update(['name' => '{"ar":"x","en":"x"}']);
+        $project = $this->project();
+        $this->member($project, array_keys(config('projectmanagement.permissions')));
 
-        $asked = 0;
+        // What a list needs without saying so
+        $needs = [
+            'POST sub_entities/records/list/export' => [
+                'sub_entity_id' => DB::table('sub_entities')->where('slug', 'employees')->value('id'), 'registration_form_id' => DB::table('registration_forms')->value('id'),
+            ],
+            'GET company-users/show-by-email' => ['email' => $this->user->email],
+            'GET projects/inquiry/search' => ['q' => self::MARK],
+            'GET ecommerce/dashboard/store-branches/search' => ['name' => self::MARK, 'search' => self::MARK],
+            'GET ecommerce/dashboard/store-branches/by-type' => ['type' => 'main'],
+            'GET ecommerce/dashboard/setting-pages/by-type' => ['type' => 'main'],
+            'GET ecommerce/dashboard/store-branches/by-country' => ['country_id' => (string) Str::uuid()],
+        ];
+
         $found = [];
-        foreach ($this->lists() as $uri) {
+        $unseen = [];
+        foreach ($this->lists() as $list) {
+            [$method, $uri] = explode(' ', $list);
+            $names = $needs[$list] ?? (str_starts_with($uri, 'projects/attachment-requests') ? ['project_id' => $project] : []);
             try {
-                $response = $this->send('GET', $uri);
-                if ($response->status() === 422) {
-                    $response = $this->send('GET', $uri.'?'.http_build_query($this->missing($response)));
+                $response = $this->send($method, $uri.'?'.http_build_query($names));
+                if ($response->getStatusCode() === 422) {
+                    $response = $this->send($method, $uri.'?'.http_build_query(['project_id' => $project] + $this->missing($response)));
                 }
+                $answer = $response->getStatusCode() === 200 ? $this->text($response) : null;
             } catch (Throwable) {
-                // Broken for everybody: it answers nothing
+                $answer = null;
+            }
+            if ($answer === null) {
+                $unseen[] = $list;
+
                 continue;
             }
-            $answer = (string) $response->getContent();
-            $asked += $response->status() === 200 ? 1 : 0;
             foreach ($marks as $mark => $table) {
-                if ($response->status() < 500 && str_contains($answer, (string) $mark)) {
-                    $found[] = "{$uri}: {$table}";
+                if (str_contains($answer, (string) $mark)) {
+                    $found[] = "{$list}: {$table}";
                 }
             }
         }
 
         $this->assertSame([], array_values(array_unique($found)));
-        $this->assertGreaterThan(200, $asked);
+        $this->assertSame(
+            [],
+            array_values(array_diff($unseen, require __DIR__.'/unseen-lists.php')),
+            'These gave no answer to read. Make them answer here, or look at them by hand and add them to unseen-lists.php.',
+        );
     }
 
     public function test_a_person_gets_their_own_companies(): void
@@ -273,20 +301,47 @@ class ListsStayInCompanyTest extends TestCase
         return $this->row($table, ['company_id' => $company->id, 'name' => 'x', 'path' => null, 'parent_id' => null]);
     }
 
-    /** @return list<string> every GET that names nothing, apart from the public ones and what only a super admin opens */
+    /** @return list<string> every GET and every export that names nothing, apart from the public ones and what only a super admin opens */
     private function lists(): array
     {
         $rules = app(ApiAccessRules::class);
         $lists = [];
         foreach (Route::getRoutes() as $route) {
-            $rule = $rules->for($route) ?? [];
-            if (in_array('GET', $route->methods(), true) && Str::startsWith($route->uri(), 'api/v1/') && ! str_contains($route->uri(), '{')
-                && array_intersect(['public', 'closed'], $rule) === []) {
-                $lists[] = Str::after($route->uri(), 'api/v1/');
+            $method = $route->methods()[0];
+            $asks = $method === 'GET' || ($method === 'POST' && str_ends_with($route->uri(), '/export'));
+            if ($asks && Str::startsWith($route->uri(), 'api/v1/') && ! str_contains($route->uri(), '{')
+                && array_intersect(['public', 'closed'], $rules->for($route) ?? []) === []) {
+                $lists[] = $rules->label($route);
             }
         }
 
         return array_values(array_unique($lists));
+    }
+
+    /** What an answer says, also when it is an Excel file. Null for a file that can't be read here. */
+    private function text(TestResponse $response): ?string
+    {
+        $answer = match (true) {
+            $response->baseResponse instanceof BinaryFileResponse => (string) file_get_contents($response->baseResponse->getFile()->getPathname()),
+            $response->baseResponse instanceof StreamedResponse => $response->streamedContent(),
+            default => (string) $response->getContent(),
+        };
+        if (str_starts_with($answer, '%PDF')) {
+            return null;
+        }
+        if (! str_starts_with($answer, 'PK')) {
+            return $answer;
+        }
+
+        $path = (string) tempnam(sys_get_temp_dir(), 'list');
+        file_put_contents($path, $answer);
+        $zip = new ZipArchive;
+        $zip->open($path);
+        $parts = array_map(fn (int $index) => (string) $zip->getFromIndex($index), range(0, $zip->numFiles - 1));
+        $zip->close();
+        unlink($path);
+
+        return implode("\n", $parts);
     }
 
     /**
@@ -298,7 +353,9 @@ class ListsStayInCompanyTest extends TestCase
     {
         $known = [
             'type' => 'branch', 'year' => '2027', 'month' => '1', 'date' => '2027-01-01', 'email' => 'x@example.test',
-            'user_id' => (string) $this->user->id,
+            'user_id' => (string) $this->user->id, 'global_id' => (string) $this->user->global_company_user_id, 'entity_type' => 'leave_request',
+            'super_entity_id' => 'users', 'sub_entity_id' => (string) DB::table('sub_entities')->where('slug', 'employees')->value('id'),
+            'registration_form_id' => (string) DB::table('registration_forms')->value('id'),
         ];
 
         return collect((array) $response->json('errors'))->map(fn ($error, $field) => $known[$field]
