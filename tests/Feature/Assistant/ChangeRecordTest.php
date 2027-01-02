@@ -9,7 +9,9 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Modules\Assistant\Enums\TurnStatus;
 use Modules\Assistant\Models\Event;
+use Modules\Assistant\Models\Turn;
 use Modules\Assistant\Records\Field;
 use Modules\Assistant\Records\Groups\Forums;
 use Modules\Assistant\Records\Groups\HumanResources;
@@ -23,8 +25,10 @@ use Modules\Assistant\Services\RecordCatalog;
 use Modules\Assistant\Services\RecordPermissions;
 use Modules\Assistant\Services\Rehearsal;
 use Modules\Assistant\Services\ScreenRequest;
+use Modules\Assistant\Tools\ChangeRecordTool;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\Company\CompanyCore\Models\Domain;
+use Modules\CompanyUser\Enum\CompanyUserRole;
 use Modules\EmployeeTask\Database\Seeders\EmployeeTaskTypeSeeder;
 use Modules\JobTitle\Models\JobTitle;
 use Modules\Project\ProjectManagement\Database\Seeders\ProjectPermissionsSeeder;
@@ -35,6 +39,7 @@ use Modules\Shared\JobType\Models\JobType;
 use Modules\User\Models\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\CreatesCompanies;
+use Tests\Support\CreatesRecords;
 use Tests\Support\SendsWithOnePermission;
 use Tests\Support\TalksToAssistant;
 use Tests\TestCase;
@@ -42,7 +47,7 @@ use Tests\TestCase;
 /** Every kind of record in the catalog: added, edited and deleted through the API of its screen. */
 class ChangeRecordTest extends TestCase
 {
-    use CreatesCompanies;
+    use CreatesCompanies, CreatesRecords;
     use DatabaseTransactions;
     use TalksToAssistant;
 
@@ -196,6 +201,18 @@ class ChangeRecordTest extends TestCase
         $this->assertNull($change('project_employee', 'add', null, $join));
         $this->assertNull($change('folder', 'add', null, $folder));
 
+        // "Take Sami off the team" is not "delete Sami", and what is in a project is found by the project.
+        $meant = fn (array $arguments, string $message) => app(ChangeRecordTool::class)->ofItsKind($arguments, $this->rehearsal->viewer(), $message, fn () => true);
+        $this->assertSame(
+            ['action' => 'delete', 'type' => 'project_employee', 'name' => 'سامي الحربي', 'values' => ['project' => 'برج النخيل']],
+            $meant(['action' => 'delete', 'type' => 'employee', 'name' => 'سامي الحربي'], 'معلش شيل سامي الحربي من فريق برج النخيل'),
+        );
+        $this->assertSame('folder', $meant(['action' => 'delete', 'type' => 'product', 'name' => 'مخططات', 'values' => ['project' => 'برج النخيل']], 'امسح مخططات من مشروع برج النخيل')['type']);
+        $this->assertSame(
+            ['action' => 'edit', 'type' => 'project', 'name' => 'برج النخيل', 'values' => ['manager' => 'سامي الحربي']],
+            $meant(['action' => 'add', 'type' => 'project_employee', 'values' => $join], 'حط سامي الحربي مدير على مشروع برج النخيل'),
+        );
+
         // Contractors go by the role in the project, whatever the company allows.
         $granted = DB::table('project_role_permissions')->where('project_role_id', $roleId)
             ->whereIn('project_permission_id', DB::table('project_permissions')->where('name', config('projectmanagement.permissions.PROJECT_CONTRACTOR_CREATE'))->select('id'));
@@ -211,6 +228,24 @@ class ChangeRecordTest extends TestCase
         }
         DB::table('contractor_settings')->update(['is_shown' => 0]);
         $this->assertSame(__('assistant_records.not_in_project'), $change('project_contractor', 'add', null, ['project' => 'برج النخيل', 'name' => 'شركة البدر']));
+    }
+
+    public function test_a_name_that_is_no_employee_is_looked_for_where_the_user_may_look(): void
+    {
+        $branch = app(RecordCatalog::class)->find('branch')->lookup->names($this->rehearsal->viewer(), [], null)->first();
+        $this->assertNull($this->rehearsal->change(app(RecordCatalog::class)->find('client'), 'add', null, [
+            'name' => 'محمود السيد', 'phone' => '0550000101', 'email' => 'mahmoud@example.test', 'branches' => [$branch],
+        ]));
+        $find = fn () => $this->tool($this->send('محمود السيد رقمه كام')->json('payload.stream_token'), 'search_employees', ['name' => 'محمود السيد'])->json('answer');
+        $this->assertStringContainsString('550000101', $find());
+
+        DB::table('model_has_roles')->where('model_uuid', (string) $this->actor->id)->delete();
+        $this->actor->unsetRelation('roles')->unsetRelation('permissions');
+        // The employees table only, and not the clients one.
+        $table = $this->table(CompanyUserRole::EMPLOYEE);
+        $this->grant($this->actor, "users.{$table}*{$table}.list", "DYNAMIC.{$table}_LIST");
+        Turn::query()->update(['status' => TurnStatus::DONE]);
+        $this->assertSame(__('assistant.heading.employees', ['total' => 0])."\n".__('assistant.nothing'), $find());
     }
 
     public function test_records_are_read_with_the_permission_of_their_list_and_inside_open_tabs(): void

@@ -121,6 +121,16 @@ class AssistantActionsTest extends TestCase
         $this->assertDatabaseMissing('assistant_actions', ['user_id' => $this->actor->id]);
     }
 
+    public function test_rights_and_changes_to_everything_never_become_another_change(): void
+    {
+        $stop = ['action' => 'edit', 'type' => 'employee', 'name' => 'سامي الحربي', 'values' => ['status' => 'inactive']];
+        foreach (['الغي صلاحية التعديل من سامي الحربي', 'خلي سامي الحربي أدمن', 'وقف كل الموظفين', 'وقف سامي الحربي، لا خلاص سيبه'] as $text) {
+            $token = $this->send($text)->json('payload.stream_token');
+            $this->tool($token, 'change_record', $stop)->assertOk()->assertJsonPath('answer', __('assistant.not_from_chat', locale: 'ar'))->assertJsonMissingPath('card');
+            $this->finish($token);
+        }
+    }
+
     public function test_the_permission_is_checked_for_the_card_and_again_for_the_change(): void
     {
         $this->propose(self::SAID, 'change_record', $this->adding())->assertJsonPath('error', 'not_allowed')
@@ -372,7 +382,8 @@ class AssistantActionsTest extends TestCase
         $this->travelTo('2027-01-03 12:00:00'); // a Sunday
         $this->assignPolicy('سنوية', days: 21);
 
-        foreach (['قدم اجازة لسامي الحربي بكرة', 'اجازة سامي بكرة', 'request leave for سامي tomorrow'] as $text) {
+        config(['assistant.daily_turns_per_user' => 100]);
+        foreach (['قدم اجازة لسامي الحربي بكرة', 'اعمل اجازة ل سامي بكرة', 'اجازة سامي بكرة', 'request leave for سامي tomorrow'] as $text) {
             $this->assertSame('أقدم طلب إجازة لصاحب هذا الحساب فقط. الموظف يقدم طلبه من حسابه.', $this->propose($text, 'request_leave', ['start' => 'tuesday'])->json('answer'));
         }
         $this->assertStringContainsString('السبب', $this->propose('عايز إجازة سنوية لمدير الفرع بكرة', 'request_leave', [

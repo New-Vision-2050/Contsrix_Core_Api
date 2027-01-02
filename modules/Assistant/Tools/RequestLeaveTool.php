@@ -7,6 +7,7 @@ namespace Modules\Assistant\Tools;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Modules\Assistant\Contracts\Tidies;
 use Modules\Assistant\Contracts\WriteTool;
 use Modules\Assistant\DTO\Proposal;
 use Modules\Assistant\DTO\Viewer;
@@ -22,7 +23,7 @@ use Modules\Leave\LeaveRequest\Services\LeaveRequestService;
 use Modules\Leave\LeaveRequest\Services\UserLeavePolicyService;
 use Modules\User\Models\User;
 
-class RequestLeaveTool implements WriteTool
+class RequestLeaveTool implements Tidies, WriteTool
 {
     public function __construct(
         private readonly LeaveRequestService $leaves,
@@ -70,6 +71,20 @@ class RequestLeaveTool implements WriteTool
             'days' => ['nullable', 'integer', 'between:1,365'],
             'reason' => ['nullable', 'string', 'max:1000'],
         ];
+    }
+
+    /** "Nine days off from 14 January, quickly": the model leaves the day out now and then. */
+    public function tidy(array $arguments, Viewer $viewer, string $question): array
+    {
+        // "باجر" is tomorrow, and no type of leave.
+        if (preg_match('/(?<!بعد )(?<!عقب )(?<!\p{L})(بكره|بكرا|باكر|باجر|غدا|غدوه|tomorrow)(?!\p{L})/u', Words::plain($question), $found) && in_array($arguments['start'] ?? 'today', ['today', Day::today()->toDateString()], true)) {
+            $arguments = [...$arguments, 'start' => 'tomorrow'];
+        }
+        if (isset($found[1]) && Words::plain($arguments['leave_type'] ?? null) === $found[1]) {
+            unset($arguments['leave_type']);
+        }
+
+        return blank($arguments['start'] ?? null) && ($start = Day::in($question)) !== null ? [...$arguments, 'start' => $start] : $arguments;
     }
 
     public function permissions(array $arguments): ?array
@@ -159,9 +174,10 @@ class RequestLeaveTool implements WriteTool
     private function isForSomeoneElse(Viewer $viewer, string $said): bool
     {
         $request = preg_split('/\s(عشان|علشان|بسبب|لان|لاني|because)\s/u', Words::plain(Str::afterLast($said, "\n")))[0];
-        preg_match_all('/(?<=^|\s)ل(\p{L}{3,})/u', $request, $for);
-        preg_match_all('/(?:اجازه|for) (\p{L}{3,})/u', $request, $next);
-        $words = [...$for[1], ...$next[1]];
+        preg_match_all('/(?<=^|\s)ل\s?(?:ال)?(?:موظفه? |زميلي |زميلتي )?(\p{L}{3,})/u', $request, $for);
+        preg_match_all('/(?:اجازه|for) (?:for )?(\p{L}{3,})/u', $request, $next);
+        // "Fatma is taking today off": hers, and not the user's.
+        $words = [...$for[1], ...$next[1], Str::before(trim($request), ' ')];
         $isNamed = fn (string $name) => in_array(Str::before(Words::plain($name), ' '), $words, true);
 
         return $words !== [] && ! $isNamed($viewer->user->name)

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Tools;
 
+use Illuminate\Support\Arr;
+use Modules\Assistant\Contracts\Tidies;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
@@ -12,7 +14,7 @@ use Modules\Assistant\Support\Words;
 use Modules\RoleAndPermission\Enums\Permission;
 use Modules\User\Models\User;
 
-class SearchEmployeesTool implements Tool
+class SearchEmployeesTool implements Tidies, Tool
 {
     /** Up to here it shows how to reach them too. */
     private const DESCRIBED = 3;
@@ -75,6 +77,40 @@ class SearchEmployeesTool implements Tool
             $row['status'] === 'inactive' ? __('assistant.status.inactive') : null,
             $row['phone'] ?? null, $row['email'] ?? null,
         ]);
+    }
+
+    /** "Number Badr Alenezi" as a name: the words before it are not his. */
+    public function tidy(array $arguments, Viewer $viewer, string $question): array
+    {
+        // "What does Yusuf Haddad work as": his name for a job title.
+        $title = $arguments['job_title'] ?? null;
+        if (filled($title) && blank($arguments['name'] ?? null) && str_contains(trim($title), ' ') && $this->employees->query($viewer, ['name' => $title])->exists()) {
+            $arguments = [...Arr::except($arguments, 'job_title'), 'name' => $title];
+        }
+        // "The accountants in the branch of Dammam": one of the two gets lost.
+        if (filled($arguments['job_title'] ?? null) && blank($arguments['branch'] ?? null) && preg_match('/\sفرع\s(?!ايه|مين|كام|ايش)(\p{L}{3,})/u', ' '.Words::plain($question), $found)) {
+            $arguments['branch'] = Words::asWritten($found[1], $question);
+        }
+        $words = preg_split('/\s+/u', trim((string) ($arguments['name'] ?? '')), -1, PREG_SPLIT_NO_EMPTY);
+        for ($at = 0; $at < min(3, count($words) - 1); $at++) {
+            $name = implode(' ', array_slice($words, $at));
+            if ($this->employees->query($viewer, ['name' => $name])->exists()) {
+                return [...$arguments, 'name' => $name];
+            }
+        }
+
+        // "telephone ra2ed el salem", read with other letters by the model: by the sound of what was written.
+        $written = preg_match('/\p{Arabic}/u', $question) ? [] : preg_split('/\s+/u', trim($question), -1, PREG_SPLIT_NO_EMPTY);
+        foreach ($words === [] ? [] : [4, 3, 2] as $length) {
+            for ($at = 0; $at + $length <= count($written); $at++) {
+                $name = implode(' ', array_slice($written, $at, $length));
+                if ($this->employees->query($viewer, ['name' => $name])->count() === 1) {
+                    return [...$arguments, 'name' => $name];
+                }
+            }
+        }
+
+        return $arguments;
     }
 
     public function run(array $arguments, Viewer $viewer): ToolResult

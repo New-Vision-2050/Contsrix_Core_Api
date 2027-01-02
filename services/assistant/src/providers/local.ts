@@ -1,5 +1,6 @@
 import { config } from "../config.ts";
-import type { Ask, Prompt, Schema, Session, Step, ToolCall, TurnContext } from "./types.ts";
+import { OPEN, readCalls, startOfCall } from "./calls.ts";
+import type { Ask, Prompt, Request, Schema, Session, Step, ToolCall, TurnContext, Understand } from "./types.ts";
 
 type Message = {
   role: "system" | "user" | "assistant" | "tool";
@@ -106,6 +107,50 @@ export function localSession(context: TurnContext): Session {
 }
 
 export type Answer = { value: unknown; isCut: boolean; inputTokens: number; outputTokens: number };
+
+/**
+ * Asks which requests are in the last message, as lines of text. The prompt is that of the answer itself up to
+ * the message, so there is nothing to read but the message.
+ */
+export function understandLocally(context: TurnContext, { user, grammar, max_tokens }: Understand, signal: AbortSignal): Promise<Answer> {
+  return complete(context, user, "", grammar, max_tokens, signal);
+}
+
+/**
+ * The calls that a request needs. What kind of request it is, is known: the start of the call is written for
+ * the model, and the grammar leaves it nothing but to finish it.
+ */
+export async function callLocally(context: TurnContext, { asked, message }: { asked: Request["asked"] | null; message: string }, signal: AbortSignal): Promise<Answer & { calls: ToolCall[] }> {
+  const { start, grammar } = startOfCall(context.tools, asked?.do ?? "show");
+  const answer = await complete(context, message, `${OPEN}${start}`, grammar, MOST_OF_CALL, signal);
+  return { ...answer, calls: answer.isCut ? [] : readCalls(`${OPEN}${start}${answer.value as string}`) };
+}
+
+const MOST_OF_CALL = 500;
+
+async function complete(context: TurnContext, user: string, start: string, grammar: string, max: number, signal: AbortSignal): Promise<Answer> {
+  const messages = [{ role: "system", content: context.system }, ...context.messages.slice(0, -1).flatMap(asPlayed), { role: "user", content: user }];
+  const tools = toolsOf(context);
+  // The chat endpoint takes no grammar beside tools.
+  const { prompt } = await post<{ prompt: string }>("/apply-template", { messages, ...(tools.length > 0 && { tools }), chat_template_kwargs: { enable_thinking: false } }, signal);
+  const { content, stop_type, timings } = await post<{ content: string; stop_type: string; timings: Timings & { predicted_n: number } }>(
+    "/completion",
+    { prompt: prompt + start, grammar, temperature: 0, n_predict: max, cache_prompt: true },
+    signal,
+  );
+  return { value: content, isCut: stop_type === "limit", inputTokens: timings.cache_n + timings.prompt_n, outputTokens: timings.predicted_n };
+}
+
+async function post<T>(path: string, body: unknown, signal: AbortSignal): Promise<T> {
+  const send = () => fetch(config.local.url + path, { method: "POST", headers: { "Content-Type": "application/json" }, signal, body: JSON.stringify(body) });
+  // A connection that the model server closed while it was kept open: asking again changes nothing.
+  const response = await send().catch((error: unknown) => {
+    if (signal.aborted) throw error;
+    return send();
+  });
+  if (!response.ok) throw new Error(`local model answered ${response.status}`);
+  return (await response.json()) as T;
+}
 
 /** One question that stands on its own, answered with JSON in the shape that was asked for. */
 export async function askLocalModel(ask: Ask, signal: AbortSignal): Promise<Answer> {

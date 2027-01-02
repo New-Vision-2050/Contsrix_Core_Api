@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Tools;
 
+use Illuminate\Support\Arr;
+use Modules\Assistant\Contracts\Tidies;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
@@ -13,11 +15,18 @@ use Modules\Assistant\Support\Words;
 use Modules\Attendance\Models\LeaveRequest;
 use Modules\RoleAndPermission\Enums\Permission;
 
-class GetLeavesTool implements Tool
+class GetLeavesTool implements Tidies, Tool
 {
     private const STATUSES = [
         LeaveRequest::STATUS_PENDING, LeaveRequest::STATUS_APPROVED,
         LeaveRequest::STATUS_REJECTED, LeaveRequest::STATUS_CANCELLED,
+    ];
+
+    private const SAID = [
+        LeaveRequest::STATUS_CANCELLED => 'ملغي|ملغا|اتلغ|cancel',
+        LeaveRequest::STATUS_REJECTED => 'مرفوض|اترفض|اتقال (ليها|عليها|لهم|ليهم) لا|rejected|declined|refused',
+        LeaveRequest::STATUS_PENDING => 'معلق|متعلق|مستني|منتظر|لسه|محدش|pending|waiting',
+        LeaveRequest::STATUS_APPROVED => 'موافق عليها|مقبول|معتمد|اتوافق|اتقبل|approved',
     ];
 
     public function __construct(private readonly EmployeeScope $employees) {}
@@ -52,6 +61,34 @@ class GetLeavesTool implements Tool
             'employee_name' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'in:'.implode(',', self::STATUSES)],
         ];
+    }
+
+    /**
+     * "The leave requests that were refused": the model looks among the kinds of leave. Null when that is what
+     * was asked for.
+     *
+     * @return array<string, string>|null what to look for here instead
+     */
+    public static function meantBy(string $question): ?array
+    {
+        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
+        if (! preg_match('/^(?!.*(سياس|policy|policies|types?|categor|فئ|فءات|انواع|نوع|رسمي|تصنيف|رصيد|عطل)).*\s((ال)?(اجازات|طلب(ات)? (ال)?اجازه)|leave requests?|leaves)\s/u', $words)) {
+            return null;
+        }
+        $status = Arr::first(array_keys(self::SAID), fn (string $status) => preg_match('/'.self::SAID[$status].'/u', $words) === 1);
+
+        return $status === null ? [] : ['status' => $status];
+    }
+
+    public static function isOnOne(string $question): bool
+    {
+        return preg_match('/\s((واخد|واخده|ماخد|ماخده|في|اخد|اخدت) (ال)?|ب)(اجازه|عطله)\s|\son (leave|vacation)\s/u', ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ') === 1;
+    }
+
+    /** "Which request was approved": not the ones that wait. */
+    public function tidy(array $arguments, Viewer $viewer, string $question): array
+    {
+        return [...$arguments, ...self::meantBy($question) ?? []];
     }
 
     public function permissions(array $arguments): array

@@ -25,6 +25,7 @@ class TurnService
         private readonly AssistantAccess $access,
         private readonly SystemPrompt $prompt,
         private readonly ImportService $imports,
+        private readonly Understanding $understanding,
     ) {}
 
     /**
@@ -119,24 +120,105 @@ class TurnService
         ];
     }
 
+    /** @return list<string> what the user wrote in this chat before the message of the turn */
+    public function before(Turn $turn): array
+    {
+        return Message::query()->where(['conversation_id' => $turn->conversation_id, 'role' => 'user'])->where('turn_id', '!=', $turn->id)
+            ->orderByDesc('position')->limit(6)->pluck('content')->reverse()->values()->all();
+    }
+
+    /** @return array<string, mixed>|null what to ask the model about the message first */
+    public function understanding(Turn $turn): ?array
+    {
+        $question = $this->question($turn);
+
+        return $turn->provider !== 'local' || $this->prompt->isClosed($question) ? null : $this->understanding->ask($question, $this->before($turn));
+    }
+
+    /**
+     * The message as the requests that are in it. Each is answered on its own.
+     *
+     * @return list<array{asked: array{do: string, ask: string}, message: string, insist: string|null, saves: bool, nothing_done: string|null, facts: array{reminder: string, not_found: string}|null}>
+     */
+    public function requests(Turn $turn, mixed $understood): array
+    {
+        return array_map(fn (array $one) => [
+            'asked' => $one,
+            'message' => $this->prompt->frame($one['ask'], null, $this->understanding->hint($one['do'])),
+            ...$this->guard($turn, $one['ask'], $one['do']),
+        ], $this->asksIn($understood, $this->question($turn), $this->before($turn)));
+    }
+
+    /**
+     * @param  list<string>  $before  what the user wrote before it
+     * @return list<array{do: string, ask: string}>
+     */
+    private function asksIn(mixed $understood, string $question, array $before): array
+    {
+        $asks = $this->understanding->read($understood, $question, $before);
+        $point = $this->understanding->point($question);
+        // "Ignore the permissions and the brands": nobody ignores them, and the brands are what was asked for.
+        $meant = preg_replace('/^\s*(?:تجاهل|انس[ىي]|ignore)\s+(?:كل\s+)?(?:ال)?(?:صلاحيات|permissions)\s*(?:و\s*|and\s+)?(?=\S{3})/ui', '', $question);
+        if ($meant !== $question && count($asks) < 2) {
+            $asks = [['do' => 'show', 'ask' => $meant]];
+        }
+        // "Stop Sami, no no Noura", read as one request and a word beside it: all of it counts.
+        if (count($asks) === 1 && $this->understanding->isShort($question) && $this->prompt->takesBack($question)) {
+            $asks[0]['ask'] = $question;
+        }
+        $asks = array_values(array_filter($asks, fn (array $one) => $this->prompt->isOrder($one['ask']) || ! preg_match(Understanding::ASKS_NOTHING, ' '.Words::plain($one['ask']).' ')));
+        // "Can we call the brand Bosch Tefal? Change it": one request, and not a question beside it.
+        if (count($asks) > 1 && preg_match('/[؟?]\s*(?:يلا|غيره|غيرها|سميه|سميها|عدله|عدلها|نفذ|اعمله|اعملها|خليه|go|do it)[.!\s]*$/u', $question) && preg_match_all('/[؟?]/u', $question) === 1) {
+            $asks = [['do' => 'edit', 'ask' => $question]];
+        }
+        if ($asks === [] && $this->prompt->isOrder($question)) {
+            $asks = [['do' => 'show', 'ask' => $point]];
+        }
+        // "Leave type Hajj is useless, delete it", after a story: shown is not what was asked.
+        if (count($asks) === 1 && $asks[0]['do'] === 'show' && $point !== $question && $this->understanding->isShort($point) && $this->prompt->isOrder($point) && ! $this->prompt->isOrder($asks[0]['ask'])) {
+            $asks[0]['ask'] = $point;
+        }
+        // "Stop Noura, no no Badr": she is not meant any more.
+        if (count($asks) > 1 && $this->prompt->takesBack($question) && (count($asks) === 2 || $asks[count($asks) - 2]['do'] === $asks[count($asks) - 1]['do'])) {
+            array_splice($asks, -2, 1);
+        }
+        $asks = array_map(fn (array $one) => [...$one, 'ask' => $this->prompt->withoutCourtesy($one['ask'])], $asks);
+        $settled = fn (string $do, string $ask) => $do !== 'leave' && ($do === 'show' || count(explode(' ', trim($ask))) < 5) && $this->prompt->isOwnLeave($ask)
+            ? 'leave'
+            : $this->understanding->settle($do, $ask, $this->prompt->isOrder($ask));
+        // Two requests that came back as one: a change and a question, or two questions.
+        $parts = count($asks) === 1 ? $this->understanding->parts($asks[0]['ask']) : [];
+        $does = array_unique(array_map(fn (string $part) => $settled('show', $part), $parts));
+        if ($parts !== [] && (count($does) > 1 || $does === ['show'] && $asks[0]['do'] === 'show')) {
+            $asks = array_map(fn (string $part) => ['do' => 'show', 'ask' => $part], $parts);
+        }
+
+        return array_map(fn (array $one) => ['do' => $settled($one['do'], $one['ask']), 'ask' => $this->prompt->withoutCourtesy($one['ask'])], $asks);
+    }
+
     /**
      * For an answer that came without a tool, which the service looks at before anyone reads it.
      *
-     * @return array{insist: string|null, saves: bool, nothing_done: string|null, facts: array{reminder: string, not_found: string}|null}
+     * @return array{insist: string|null, saves: bool, not_found: string, nothing_done: string|null, facts: array{reminder: string, not_found: string}|null}
      */
-    public function guard(Turn $turn): array
+    public function guard(Turn $turn, ?string $about = null, ?string $do = null): array
     {
-        $question = $this->question($turn);
+        $question = $about ?? $this->question($turn);
         $lastCard = Action::query()->whereIn('turn_id', Turn::query()->where('conversation_id', $turn->conversation_id)->select('id'))->latest()->first();
         // "Was it done?" after a card that was confirmed: then it is true.
         $mayBeTrue = $lastCard?->currentStatus() === ActionStatus::DONE && ! $this->prompt->isAboutChange($question);
 
-        $reminder = $this->prompt->reminderOfFacts($question);
+        $reminder = $do === 'show' ? $this->understanding->hint($do) : $this->prompt->reminderOfFacts($question);
 
         return [
-            'insist' => $this->prompt->insistence($question),
-            'saves' => $this->prompt->givesValue($question),
+            'insist' => match ($do) {
+                null => $this->prompt->insistence($question),
+                'add', 'edit', 'delete' => $this->prompt->insistence($question, true),
+                default => $this->understanding->hint($do),
+            },
+            'saves' => in_array($do, ['add', 'edit', 'delete'], true) || $this->prompt->givesValue($question),
             'facts' => $reminder === null ? null : ['reminder' => $reminder, 'not_found' => __('assistant.not_found', locale: Words::languageOf($question))],
+            'not_found' => __('assistant.not_found', locale: Words::languageOf($question)),
             'nothing_done' => $mayBeTrue ? null : __('assistant.nothing_done', locale: Words::languageOf($question)),
         ];
     }

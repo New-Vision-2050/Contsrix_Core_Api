@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Tools;
 
+use Carbon\CarbonImmutable;
+use Modules\Assistant\Contracts\Tidies;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Services\EmployeeScope;
 use Modules\Assistant\Support\Day;
+use Modules\Assistant\Support\Franco;
 use Modules\Assistant\Support\Words;
 use Modules\Attendance\Models\Attendance;
 use Modules\RoleAndPermission\Enums\Permission;
 
-class GetAttendanceTool implements Tool
+class GetAttendanceTool implements Tidies, Tool
 {
     public function __construct(private readonly EmployeeScope $employees) {}
 
@@ -77,6 +80,51 @@ class GetAttendanceTool implements Tool
             $row['name'], $row['branch'],
             __("assistant.attendance.{$row['attendance']}"),
         ]);
+    }
+
+    /** "On 16 December", said in January: nobody has come in on a day that is still to come. */
+    /**
+     * "Badr, did he come to work today?": the model looks up who he is. Null when it is not about a day at work.
+     *
+     * @return array<string, string>|null what to look for here instead
+     */
+    public static function meantBy(string $question): ?array
+    {
+        $words = ' '.preg_replace('/[^\p{L}\p{N}\/-]+/u', ' ', Words::plain(Franco::read($question) ?? $question)).' ';
+        if (! preg_match('/\s(داوم|داومت|بصم|بصمت|حضر|حضرت|غايب|غايبه|غاب|غابت|باين|باينه|متاخر|متاخره|اتاخر|اتاخرت|اجا|اجت|(كان|كانت) (موجود|موجوده)|نزلت? (ال)?(شغل|دوام)|جه|جت|جا|مبانش|مظهرش|مجاش|مجتش|مجوش|ما (جاش|حضر|حضرش|جه|اجا)|محضرش|معطل|سجلت? (ال)?حضور|وصل بعد|(دخل|دخلت|وصل|وصلت) (ال)?(شركه|شغل|مكتب|دوام))\s/u', $words)) {
+            return null;
+        }
+        $day = match (true) {
+            preg_match('/\s(امبارح|انبارح|مبارح|امس|البارحه|البارح|yesterday)\s/u', $words) === 1 => 'yesterday',
+            preg_match('/\s(النهارده|انهارده|اليوم|هلق|هسه|الحين|دلوقتي|today)\s/u', $words) === 1 => 'today',
+            default => null,
+        };
+
+        return $day === null ? null : ['day' => $day];
+    }
+
+    public function tidy(array $arguments, Viewer $viewer, string $question): array
+    {
+        // "How was attendance today, who was late": the last of the two counts.
+        if (in_array($arguments['status'] ?? null, [null, '', 'present', 'late'], true) && blank($arguments['employee_name'] ?? null)) {
+            $who = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain(Franco::read($question) ?? $question)).' ';
+            $status = array_keys(array_filter([
+                'late' => preg_match('/\s(مين|منو|مينو|منهو|شكون|who)\s(\S+\s)?(جا )?(متاخر\p{L}*|اتاخر\p{L}*|تاخر\p{L}*|late|(جا |جه )?معطل|(وصل|جه|جا|بصم) بعد (ال)?(معاد|ميعاد|موعد))\s/u', $who),
+                'absent' => preg_match('/\s(مين|منو|مينو|منهو|شكون|who)\s(\S+\s)?(غايب\p{L}*|غاب\p{L}*|absent|مبانش|مظهرش|مجاش|مزوغ|كان مزوغ|(ما )?(جاش|حضر|حضرش))\s|\s(الناس|اللي)\s(\S+\s){0,4}و?(مجتش|مجوش|محضروش|مجاش)\s/u', $who),
+            ]));
+            $arguments = count($status) === 1 ? [...$arguments, 'status' => $status[0]] : $arguments;
+        }
+
+        $day = Day::resolve($arguments['day']);
+        $isLongAgo = $day < Day::today()->subYear()->toDateString();
+        // "24 November": the last one, and not one of years ago that nobody wrote.
+        if ($isLongAgo && ! preg_match('/20\d\d|سن[هة]|عام|year/u', Words::plain($question))) {
+            $last = CarbonImmutable::parse($day)->setYear(Day::today()->year);
+            $arguments['day'] = $day = ($last > Day::today() ? $last->subYearNoOverflow() : $last)->toDateString();
+        }
+
+        return $day > Day::today()->toDateString() && ! in_array($arguments['day'], Day::COMING, true)
+            ? [...$arguments, 'day' => CarbonImmutable::parse($day)->subYearNoOverflow()->toDateString()] : $arguments;
     }
 
     public function run(array $arguments, Viewer $viewer): ToolResult

@@ -136,7 +136,7 @@ class Rehearsal
     {
         $turn = $this->send('messages', ['text' => $text, 'conversation_id' => $conversation], files: $files)['payload'];
         $start = microtime(true);
-        $stream = Http::withHeaders(['X-Assistant-Turn' => $turn['stream_token']])->timeout($files === [] ? 180 : 1200)->post($service)->body();
+        $stream = Http::withHeaders(['X-Assistant-Turn' => $turn['stream_token']])->timeout($files === [] ? 290 : 1200)->post($service)->body();
         preg_match_all('/^data: ?(.+)$/m', $stream, $found);
         $events = collect($found[1])->map(fn (string $event) => json_decode($event, true));
 

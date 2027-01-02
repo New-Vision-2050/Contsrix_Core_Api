@@ -20,7 +20,7 @@ final class Picker
         $names = $names->filter(filled(...));
         $matches = self::matches($names, $wanted);
         // "The coupon Summer" is the one that is called "Summer", and "and Summer" is too.
-        foreach ([Words::withoutKind($wanted, $label), Words::withoutAnd($wanted)] as $short) {
+        foreach ([Words::withoutKind($wanted, $label), Words::withoutAnd($wanted), Words::withoutVerb($wanted)] as $short) {
             if ($matches->isEmpty() && filled($short) && ($found = self::matches($names, $short))->isNotEmpty()) {
                 [$wanted, $matches] = [$short, $found];
             }
@@ -28,6 +28,12 @@ final class Picker
         if ($matches->isEmpty()) {
             // A woman is "مهندسة موقع", and the job title is there as "مهندس موقع". Only the same words will do.
             $matches = $names->filter(fn (string $name) => filled($wanted) && self::ofWork($name) === self::ofWork($wanted));
+            $wanted = $matches->count() === 1 ? $matches->first() : $wanted;
+        }
+        $matches = $matches->isEmpty() ? Sounds::like($names, $wanted) : $matches;
+        if ($matches->isEmpty()) {
+            // "رائد السالم فيفيق": the whole name is there, and a word that was written wrong is stuck to it.
+            $matches = $names->filter(fn (string $name) => str_contains(trim(Words::plain($name)), ' ') && str_starts_with(Words::plain($wanted).' ', trim(Words::plain($name)).' '));
             $wanted = $matches->count() === 1 ? $matches->first() : $wanted;
         }
         $exact = $matches->filter(fn (string $name) => Words::plain($name) === Words::plain($wanted));

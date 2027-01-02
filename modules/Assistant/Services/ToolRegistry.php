@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Modules\Assistant\Services;
 
 use Closure;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
+use Modules\Assistant\Contracts\Tidies;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\Contracts\WriteTool;
+use Modules\Assistant\DTO\Asked;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Enums\ToolOutcome;
@@ -17,7 +20,8 @@ use Modules\Assistant\Models\Event;
 use Modules\Assistant\Models\Message;
 use Modules\Assistant\Models\Turn;
 use Modules\Assistant\Tools\ChangeRecordTool;
-use Modules\Assistant\Tools\FindRecordsTool;
+use Modules\Assistant\Tools\GetAttendanceTool;
+use Modules\Assistant\Tools\GetLeavesTool;
 use Throwable;
 
 /**
@@ -41,18 +45,33 @@ class ToolRegistry
         private readonly SystemPrompt $prompt,
     ) {}
 
+    /** Who a name may belong to. */
+    private const PEOPLE = ['employee', 'client', 'broker'];
+
     /**
      * @param  array<string, mixed>  $arguments
      * @return array<string, mixed> what the model reads. With "answer", that text goes to the user
      *                              as it is and the model is not asked again.
      */
-    public function call(string $name, array $arguments, Turn $turn, Viewer $viewer): array
+    public function call(string $name, array $arguments, Turn $turn, Viewer $viewer, ?Asked $asked = null): array
     {
         $startedAt = microtime(true);
         // These have a tool of their own. The model looks for them among the other records too.
         if ($name === 'find_records' && isset(self::OWN_SEARCH[$arguments['type'] ?? null])) {
             [$name, $param] = self::OWN_SEARCH[$arguments['type']];
             $arguments = array_filter([$param => $arguments['name'] ?? null]);
+        }
+        $leaves = $name === 'search_employees' || ($name === 'find_records' && str_starts_with((string) ($arguments['type'] ?? ''), 'leave_')) ? GetLeavesTool::meantBy($asked?->ask ?? $this->question($turn)) : null;
+        if ($leaves !== null) {
+            [$name, $arguments] = ['get_leaves', array_filter([...$leaves, 'employee_name' => str_contains((string) ($arguments['name'] ?? ''), ' ') ? $arguments['name'] : null])];
+        }
+        // "Is Fatma on leave today": her leaves, and not when she came.
+        if (in_array($name, ['search_employees', 'get_attendance'], true) && filled($who = $arguments['employee_name'] ?? $arguments['name'] ?? null) && GetLeavesTool::isOnOne($asked?->ask ?? $this->question($turn))) {
+            [$name, $arguments] = ['get_leaves', ['employee_name' => $who]];
+        }
+        $asksForDay = $name === 'search_employees' ? GetAttendanceTool::meantBy($asked?->ask ?? $this->question($turn)) : null;
+        if ($asksForDay !== null) {
+            [$name, $arguments] = ['get_attendance', array_filter([...$asksForDay, 'employee_name' => $arguments['name'] ?? null])];
         }
         $record = fn (ToolOutcome $outcome, ?string $reason = null, ?int $rows = null, ?array $kept = null) => $this->log
             ->write($turn, $name, $outcome, $kept ?? $arguments, $startedAt, $reason, $rows);
@@ -73,15 +92,28 @@ class ToolRegistry
             return ['error' => 'invalid_arguments', 'message' => implode(' ', $validator->errors()->all())];
         }
 
-        $arguments = $tool instanceof WriteTool ? $this->actions->inChat($tool, $validator->validated(), $turn) : $validator->validated();
+        // "Take away her right to edit": the model may take it for some other change of hers.
+        if ($tool instanceof WriteTool && $this->prompt->isClosed($asked?->ask ?? $this->question($turn))) {
+            $record(ToolOutcome::REFUSED, 'not from the chat');
+
+            return ['error' => 'not_allowed', 'message' => __('assistant.not_from_chat'), ...$this->answer($viewer, __('assistant.not_from_chat'))];
+        }
+
+        $arguments = $tool instanceof WriteTool ? $this->actions->inChat($tool, $validator->validated(), $turn, $asked) : $validator->validated();
 
         if ($tool instanceof ChangeRecordTool) {
-            $arguments = $tool->ofItsKind($arguments, $viewer, $this->actions->lastSaid($turn->conversation_id), fn (array $other) => $this->toolbox->allows($tool, $other));
+            $arguments = $tool->ofItsKind($arguments, $viewer, $asked?->ask ?? $this->actions->lastSaid($turn->conversation_id), fn (array $other) => $this->toolbox->allows($tool, $other));
+        }
+
+        if ($tool instanceof ChangeRecordTool && ChangeRecordTool::isOfAnother($arguments, $asked?->ask ?? $this->actions->lastSaid($turn->conversation_id))) {
+            $record(ToolOutcome::REFUSED, 'not from the chat');
+
+            return ['error' => 'not_allowed', 'message' => __('assistant.not_from_chat'), ...$this->answer($viewer, __('assistant.not_from_chat'))];
         }
 
         // Checked again here, at the moment of the call.
         if (! $this->toolbox->allows($tool, $arguments)) {
-            $record(ToolOutcome::REFUSED, 'missing permission');
+            $record(ToolOutcome::REFUSED, 'missing permission', null, $arguments);
 
             return [
                 'error' => 'not_allowed',
@@ -91,11 +123,11 @@ class ToolRegistry
         }
 
         try {
-            if ($tool instanceof FindRecordsTool) {
-                $arguments = $tool->tidy($arguments, $viewer);
+            if ($tool instanceof Tidies) {
+                $arguments = $tool->tidy($arguments, $viewer, $asked?->ask ?? $this->question($turn));
             }
             if ($tool instanceof WriteTool) {
-                return $this->propose($tool, $arguments, $turn, $viewer, $record);
+                return $this->propose($tool, $arguments, $turn, $viewer, $record, $asked);
             }
 
             $result = $tool->run($arguments, $viewer);
@@ -117,11 +149,16 @@ class ToolRegistry
         }
 
         // "Move Layla to Jeddah": it looks her up first, and must go on to the change.
-        $question = (string) Message::query()->where(['turn_id' => $turn->id, 'role' => 'user'])->value('content');
-        $next = Event::query()->where('turn_id', $turn->id)->exists() ? null : $this->prompt->afterLookingUp($question);
+        $question = $asked?->ask ?? $this->question($turn);
+        $isFirst = $asked?->isFirst ?? Event::query()->where('turn_id', $turn->id)->doesntExist();
+        $next = $isFirst ? $this->prompt->afterLookingUp($question, $asked) : null;
         $record(ToolOutcome::ALLOWED, null, $result->total, $arguments);
+        $other = $result->total === 0 ? $this->moves($name, $arguments, $question) ?? $this->elsewhere($name, $arguments, $viewer) : null;
+        if ($other !== null) {
+            return $this->call(...$other, turn: $turn, viewer: $viewer, asked: $asked);
+        }
 
-        if ($next !== null && $result->total > 0 && $this->prompt->givesValue($question)) {
+        if ($next !== null && $result->total > 0 && ($asked?->do === 'edit' || $this->prompt->givesValue($question))) {
             // With the rows it answers with the old value, or that there is none.
             return ['total' => $result->total, 'next' => $next];
         }
@@ -145,10 +182,59 @@ class ToolRegistry
     }
 
     /**
+     * "Sami Jeddah", and nothing else, when he is not there yet: where he is to be.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array{name: string, arguments: array<string, mixed>}|null
+     */
+    private function moves(string $name, array $arguments, string $question): ?array
+    {
+        $words = fn (string $text) => collect(preg_split('/\s+/u', Words::plain($text)))->filter()->sort()->values()->all();
+        if ($name !== 'search_employees' || blank($arguments['name'] ?? null) || blank($arguments['branch'] ?? null) || $words($arguments['name'].' '.$arguments['branch']) !== $words($question)) {
+            return null;
+        }
+
+        $change = ['action' => 'edit', 'type' => 'employee', 'name' => $arguments['name'], 'values' => ['branch' => $arguments['branch']]];
+        $tool = $this->toolbox->find('change_record');
+
+        return $tool !== null && $this->toolbox->allows($tool, $change) ? ['name' => 'change_record', 'arguments' => $change] : null;
+    }
+
+    /**
+     * "The phone of Mahmoud": no employee, but a client. "Show me Palm Tower", "the manager of Palm Tower": a
+     * project. Only where the user may look too.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array{name: string, arguments: array<string, mixed>}|null
+     */
+    private function elsewhere(string $name, array $arguments, Viewer $viewer): ?array
+    {
+        $person = $arguments['name'] ?? null;
+        $type = $name === 'search_employees' ? 'employee' : $arguments['type'] ?? null;
+        if (blank($person) || ! in_array($type, self::PEOPLE, true) || Arr::except($arguments, ['name', 'type']) !== []) {
+            return null;
+        }
+        $ofProject = preg_replace('/^(?:ال)?(?:مديره?|مس[ؤو]+ل|manager of)\s+(?:(?:ال)?مشروع\s+)?(?=\S{2})/u', '', trim($person));
+        foreach ([...array_diff(self::PEOPLE, [$type]), 'project'] as $other) {
+            $call = match ($other) {
+                'employee' => ['name' => 'search_employees', 'arguments' => ['name' => $person]],
+                'project' => ['name' => 'search_projects', 'arguments' => ['name' => $ofProject]],
+                default => ['name' => 'find_records', 'arguments' => ['type' => $other, 'name' => $person]],
+            };
+            $tool = $this->toolbox->find($call['name']);
+            if ($tool !== null && $this->toolbox->allows($tool, $call['arguments']) && $tool->run($call['arguments'], $viewer)->total > 0) {
+                return $call;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @param  array<string, mixed>  $arguments
      * @return array<string, mixed>
      */
-    private function propose(WriteTool $tool, array $arguments, Turn $turn, Viewer $viewer, Closure $record): array
+    private function propose(WriteTool $tool, array $arguments, Turn $turn, Viewer $viewer, Closure $record, ?Asked $asked): array
     {
         if ($viewer->leavesServer) {
             $record(ToolOutcome::REFUSED, 'model outside');
@@ -163,7 +249,7 @@ class ToolRegistry
         }
 
         try {
-            $action = $this->actions->propose($tool, $arguments, $turn, $viewer, $refused);
+            $action = $this->actions->propose($tool, $arguments, $turn, $viewer, $refused, $asked);
         } catch (NotReady $e) {
             $record(ToolOutcome::ASKED, $this->refusals($e->refused), null, $arguments);
 
@@ -178,6 +264,11 @@ class ToolRegistry
             // For the dashboard. The service takes it out before the model reads the rest.
             'card' => $action->present(),
         ];
+    }
+
+    private function question(Turn $turn): string
+    {
+        return (string) Message::query()->where(['turn_id' => $turn->id, 'role' => 'user'])->value('content');
     }
 
     /** @param  list<string>|null  $refused */

@@ -6,6 +6,7 @@ namespace Modules\Assistant\Services;
 
 use Illuminate\Support\Facades\Validator;
 use Modules\Assistant\Contracts\WriteTool;
+use Modules\Assistant\DTO\Asked;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Enums\ActionStatus;
 use Modules\Assistant\Enums\ToolOutcome;
@@ -39,9 +40,9 @@ class ActionService
      *
      * @throws NotReady
      */
-    public function propose(WriteTool $tool, array $arguments, Turn $turn, Viewer $viewer, ?array &$refused = null): Action
+    public function propose(WriteTool $tool, array $arguments, Turn $turn, Viewer $viewer, ?array &$refused = null, ?Asked $asked = null): Action
     {
-        $proposal = $tool->prepare($arguments, $viewer, $this->said($turn->conversation_id));
+        $proposal = $tool->prepare($arguments, $viewer, $this->said($turn->conversation_id, $asked?->ask));
         $refused = $proposal->refused;
 
         // One open card per chat: a new one replaces the one before.
@@ -62,6 +63,8 @@ class ActionService
                 'lines' => $proposal->lines,
                 'warning' => $proposal->warning,
                 ...($proposal->groups === [] ? [] : ['groups' => $proposal->groups]),
+                // Read the same way again when the button is pressed. Not for the dashboard.
+                ...($asked === null ? [] : ['asked' => $asked->ask]),
             ],
             'fingerprint' => $proposal->fingerprint(),
             'expires_at' => now()->addSeconds(config($proposal->groups === [] ? 'assistant.action_ttl_seconds' : 'assistant.import.review_seconds')),
@@ -75,7 +78,7 @@ class ActionService
      * @param  array<string, mixed>  $arguments  validated
      * @return array<string, mixed>
      */
-    public function inChat(WriteTool $tool, array $arguments, Turn $turn): array
+    public function inChat(WriteTool $tool, array $arguments, Turn $turn, ?Asked $asked = null): array
     {
         if ($tool instanceof FillProfilesTool) {
             $arguments['import'] = Import::query()->where(['conversation_id' => $turn->conversation_id, 'user_id' => $turn->user_id])->latest()->value('id');
@@ -83,7 +86,7 @@ class ActionService
         $last = Action::query()->where('conversation_id', $turn->conversation_id)->latest()->first();
 
         if ($tool instanceof ChangeRecordTool) {
-            $arguments = $tool->asWritten($tool->tidy($arguments), $this->said($turn->conversation_id));
+            $arguments = $tool->asWritten($tool->tidy($arguments), $this->said($turn->conversation_id, $asked?->ask));
         }
         if ($tool instanceof ChangeRecordTool && ($open = $this->unfinished($turn)) !== null) {
             return $tool->correcting($arguments, $open);
@@ -170,7 +173,7 @@ class ActionService
             }
 
             $viewer = $this->access->viewer($user, 'local');
-            $proposal = $tool->prepare($arguments, $viewer, $this->said($action->conversation_id));
+            $proposal = $tool->prepare($arguments, $viewer, $this->said($action->conversation_id, $action->card['asked'] ?? null));
             if (! hash_equals($action->fingerprint, $proposal->fingerprint())) {
                 return $refuse(ToolOutcome::REFUSED, __('assistant.changed'), 'changed since the card');
             }
@@ -196,9 +199,9 @@ class ActionService
         return (string) Message::query()->where('conversation_id', $conversationId)->where('role', 'user')->orderByDesc('position')->value('content');
     }
 
-    private function said(string $conversationId): string
+    private function said(string $conversationId, ?string $asked = null): string
     {
         return Message::query()->where('conversation_id', $conversationId)->where('role', 'user')
-            ->orderBy('position')->pluck('content')->implode("\n");
+            ->orderBy('position')->pluck('content')->when($asked, fn ($said) => $said->push($asked))->implode("\n");
     }
 }

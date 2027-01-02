@@ -6,6 +6,7 @@ namespace Modules\Assistant\Tools;
 
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Modules\Assistant\Contracts\Tidies;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
@@ -17,10 +18,11 @@ use Modules\Assistant\Services\RecordCatalog;
 use Modules\Assistant\Services\RecordForm;
 use Modules\Assistant\Services\RecordPermissions;
 use Modules\Assistant\Support\Picker;
+use Modules\Assistant\Support\Sounds;
 use Modules\Assistant\Support\Words;
 
 /** Reads the kinds of record that change_record changes, and that have no tool of their own for reading. */
-class FindRecordsTool implements Tool
+class FindRecordsTool implements Tidies, Tool
 {
     private const HAVE_THEIR_OWN = ['employee', 'project', 'client_request'];
 
@@ -106,8 +108,12 @@ class FindRecordsTool implements Tool
      * @param  array<string, mixed>  $arguments
      * @return array<string, mixed>
      */
-    public function tidy(array $arguments, Viewer $viewer): array
+    public function tidy(array $arguments, Viewer $viewer, string $question): array
     {
+        // "The brands that we work with": no name at all.
+        if (preg_match('/^(?:(?:اللي|عندنا|شغالين|بيها|معانا|الموجوده?|الموجودين|المتاحه?|كلها|كلهم|الشركه|all|ours?)\s*)+$/u', Words::plain($arguments['name'] ?? null))) {
+            unset($arguments['name']);
+        }
         $record = $this->catalog->find($arguments['type']);
         $field = Arr::first($record->fields, fn (Field $field) => $field->name === 'project');
         $name = $arguments['name'] ?? null;
@@ -133,7 +139,7 @@ class FindRecordsTool implements Tool
 
         return collect([$wanted, Words::withoutKind($wanted, $record->label()), Words::withoutAnd($wanted)])
             ->map(fn (?string $name, int $at) => $at > 0 && blank($name) ? collect() : Picker::matches($names, $name))
-            ->first(fn (Collection $found) => $found->isNotEmpty(), collect());
+            ->first(fn (Collection $found) => $found->isNotEmpty(), fn () => Sounds::like($names, $wanted));
     }
 
     /**

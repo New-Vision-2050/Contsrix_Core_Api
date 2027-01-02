@@ -17,7 +17,7 @@ final class Spoken
         'عشره' => 10, 'عشر' => 10, 'حداشر' => 11, 'اتناشر' => 12, 'تلتاشر' => 13, 'اربعتاشر' => 14, 'خمستاشر' => 15, 'ستاشر' => 16, 'سبعتاشر' => 17, 'تمنتاشر' => 18, 'تسعتاشر' => 19,
         'عشرين' => 20, 'عشرون' => 20, 'تلاتين' => 30, 'ثلاثين' => 30, 'ثلاثون' => 30, 'اربعين' => 40, 'اربعون' => 40, 'خمسين' => 50, 'خمسون' => 50, 'ستين' => 60, 'ستون' => 60,
         'سبعين' => 70, 'سبعون' => 70, 'تمانين' => 80, 'ثمانين' => 80, 'ثمانون' => 80, 'تسعين' => 90, 'تسعون' => 90,
-        'ميه' => 100, 'مايه' => 100, 'مائه' => 100, 'مئه' => 100, 'ميتين' => 200, 'مئتين' => 200, 'مائتين' => 200,
+        'ميه' => 100, 'مايه' => 100, 'مائه' => 100, 'مئه' => 100, 'ميتين' => 200, 'متين' => 200, 'ميتان' => 200, 'مئتين' => 200, 'مائتين' => 200,
     ];
 
     /** "تلتمية", "ثلاثمائة": how each hundred starts when it is one word. */
@@ -32,7 +32,13 @@ final class Spoken
     public static function numbers(string $text): array
     {
         $numbers = [];
-        foreach (self::runs(preg_split('/\s+/u', preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($text)), -1, PREG_SPLIT_NO_EMPTY)) as $run) {
+        // "Half a million".
+        $words = preg_replace_callback('/(?<!\p{L})(نص|نصف|ربع) (مليون|الف)(?!\p{L})/u', function (array $found) use (&$numbers) {
+            $numbers[$found[0]] = (string) (self::SCALES[$found[2]] / ($found[1] === 'ربع' ? 4 : 2));
+
+            return '-';
+        }, preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($text)));
+        foreach (self::runs(preg_split('/\s+/u', $words, -1, PREG_SPLIT_NO_EMPTY)) as $run) {
             $written = implode(' ', $run);
             $digits = array_map(fn (string $word) => self::DIGITS[$word] ?? null, $run);
             if (count($run) >= 4 && ! in_array(null, $digits, true)) {

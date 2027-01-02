@@ -9,7 +9,9 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Modules\Assistant\Profiles\Values;
 use Modules\Assistant\Support\Day;
+use Modules\Assistant\Support\Sounds;
 use Modules\Assistant\Support\Words;
+use Modules\Assistant\Tools\ChangeRecordTool;
 
 /**
  * What one message of a written chat has to lead to:
@@ -95,11 +97,16 @@ final readonly class Expectation
 
         $given['outcome'] = $call['outcome'];
         foreach ($this->values as $key => $wanted) {
-            $value = $given[$key] ?? null;
+            // "end_date" for the last day of a coupon: the server knows both.
+            $value = $given[$key] ?? Arr::first(Arr::only($given, ChangeRecordTool::SAME_FIELD[$key] ?? []));
             // The server writes a name as the user did.
             $value = is_string($value) && $said !== '' ? Words::asWritten($value, $said) : $value;
             $text = is_bool($value) ? ($value ? 'true' : 'false') : implode(' ', Arr::flatten([$value]));
             $isRight = $wanted === null ? $text === '' : Arr::first($wanted, fn (string $one) => self::isSame($one, $text)) !== null;
+            // "ra2ed el salem": the server finds a name by its sound.
+            if (! $isRight && $wanted !== null && in_array($key, ['name', 'employee_name', 'manager_name'], true) && $text !== '') {
+                $isRight = Sounds::like(collect($wanted), $text)->isNotEmpty();
+            }
             // The server found it in the message itself.
             if (! $isRight && $wanted !== null && $text === '' && $key !== 'outcome') {
                 $isRight = Arr::first($wanted, fn (string $one) => self::isSame($one, $call['shown'] ?? '') || (is_numeric($one) && in_array($one, explode(' ', $call['shown'] ?? ''), true))) !== null;

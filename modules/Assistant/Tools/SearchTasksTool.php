@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Assistant\Tools;
 
 use App\Support\Permission\PermissionCheck;
+use Modules\Assistant\Contracts\Tidies;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
@@ -15,7 +16,7 @@ use Modules\EmployeeTask\Enums\EmployeeTaskStatus;
 use Modules\EmployeeTask\Models\EmployeeTaskRequest;
 use Modules\RoleAndPermission\Enums\Permission;
 
-class SearchTasksTool implements Tool
+class SearchTasksTool implements Tidies, Tool
 {
     public function __construct(
         private readonly EmployeeScope $employees,
@@ -52,6 +53,22 @@ class SearchTasksTool implements Tool
             'day' => ['nullable', 'string', Day::rule(['today', 'yesterday', 'tomorrow'])],
             'status' => ['nullable', 'in:'.implode(',', EmployeeTaskStatus::values())],
         ];
+    }
+
+    /** "What tasks do I have tomorrow" is not everybody's. */
+    public function tidy(array $arguments, Viewer $viewer, string $question): array
+    {
+        $isMine = preg_match('/\s(ورايا|وراي|عليا|مطلوب مني|مهامي|تاسكاتي|my tasks|do i have|for me)\s/u', ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ') === 1;
+
+        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
+        // "The tasks that are still being done" are not the ones that wait.
+        $arguments = match (true) {
+            preg_match('/\s(خلصت|خلصانه|اتقفلت|اتقفلوا|منتهيه|المنتهيه|completed|finished)\s/u', $words) === 1 => [...$arguments, 'status' => 'completed'],
+            preg_match('/\s(لسه )?(بتتعمل|بيتعمل|شغالين عليها|جاريه|الجاريه|in progress)\s/u', $words) === 1 => [...$arguments, 'status' => 'in_progress'],
+            default => $arguments,
+        };
+
+        return ($isMine && blank($arguments['employee_name'] ?? null)) || Words::meanTheUser($arguments['employee_name'] ?? null) ? [...$arguments, 'employee_name' => 'me'] : $arguments;
     }
 
     public function permissions(array $arguments): array

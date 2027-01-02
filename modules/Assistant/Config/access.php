@@ -16,4 +16,5 @@ return [
     'GET assistant/turn/files/{file}' => 'public',
     'POST assistant/turn/finish' => 'public',
     'POST assistant/turn/tools/{tool}' => 'public',
+    'POST assistant/turn/understood' => 'public',
 ];

@@ -12,8 +12,12 @@ let insist: string | null = null;
 let saves = false;
 let nothing_done: string | null = null;
 let facts: object | null = null;
+let not_found: string | undefined;
+let understand: object | null = null;
+let understood: object[] = [];
 let files: { id: string; name: string; kind: string; content: string | Buffer }[] | null = null;
 let asks: object[] = [];
+let readAs: string[] = [];
 let answers: { content: string; finish_reason: string }[] = [];
 
 /** Plays the backend and the model server. */
@@ -23,6 +27,10 @@ const fake = createServer(async (request: IncomingMessage, response: ServerRespo
   const url = request.url ?? "";
   requests.push({ url, method: request.method ?? "", headers: request.headers, body: raw ? JSON.parse(raw) : null });
 
+  if (url === "/apply-template") return void response.end(JSON.stringify({ prompt: "الكل" }));
+  if (url === "/completion") {
+    return void response.end(JSON.stringify({ content: readAs.shift(), stop_type: "eos", timings: { cache_n: 9, prompt_n: 1, prompt_ms: 1, predicted_n: 5 } }));
+  }
   if (url === "/v1/chat/completions") {
     if (requests.at(-1)!.body.response_format) {
       const { content, finish_reason } = answers.shift()!;
@@ -56,11 +64,15 @@ const fake = createServer(async (request: IncomingMessage, response: ServerRespo
         saves,
         nothing_done,
         facts,
+        not_found,
+        understand,
         files: files?.map(({ content: _, ...file }) => file) ?? null,
       }),
     );
   } else if (url.startsWith("/api/v1/assistant/turn/files/") && request.method === "GET") {
     response.end(files!.find((file) => url.endsWith(`/${file.id}`))!.content);
+  } else if (url.endsWith("/understood")) {
+    response.end(JSON.stringify({ requests: understood }));
   } else if (url.endsWith("/files/read")) {
     response.end(JSON.stringify({ asks }));
   } else {
@@ -94,6 +106,8 @@ beforeEach(() => {
   saves = false;
   nothing_done = null;
   facts = null;
+  not_found = undefined;
+  understand = null;
   toolResult = { total: 1, rows: [{ name: "ليلى" }] };
 });
 
@@ -111,7 +125,7 @@ async function ask(token = "t"): Promise<{ type: string; [key: string]: unknown 
   const text = await response.text();
   return [...text.matchAll(/^data: (.*)$/gm)].map((match) => JSON.parse(match[1]!));
 }
-const finished = () => requests.find((request) => request.url.endsWith("/finish"))?.body;
+const finished = () => requests.findLast((request) => request.url.endsWith("/finish"))?.body;
 
 test("runs a tool through the backend and streams the answer", async () => {
   modelSteps = [callTool("c1"), [say("ليلى "), say("غايبة"), usage]];
@@ -172,9 +186,24 @@ test("a fact that nobody wrote is looked up, and never shown", async () => {
   modelSteps = [madeUp, madeUp];
   assert.deepEqual((await ask())[0], { type: "text", delta: "لم أجد" });
 
+  // Then it may do nothing but look it up.
+  [modelSteps, readAs, toolResult] = [[madeUp], ["get_leaves>\n</function>"], { answer: "من السجل" }];
+  await ask();
+  assert.equal(finished().text, "من السجل");
+
   for (const honest of ["غايب اليوم.", "العنوان غير مسجل عندنا في السجل.", "تقصد عنوان محمود السيد؟"]) {
     modelSteps = [[say(honest), usage]];
     assert.deepEqual((await ask())[0], { type: "text", delta: honest });
+  }
+});
+
+test("a number from nowhere or a call written as text is not shown", async () => {
+  not_found = "لم أجد";
+  for (const text of ["نسبة الالتزام: 100% ومفيش متأخرين", 'change_record {"action":"add"}']) {
+    requests = [];
+    modelSteps = [[say(text), usage]];
+    await ask();
+    assert.equal(finished().text, "لم أجد");
   }
 });
 
@@ -198,6 +227,103 @@ test("a question back to a request for a change to a request for a change goes o
 
   assert.deepEqual((await ask()).slice(0, 1), [{ type: "text", delta: "أي عميل؟" }]);
   assert.equal(finished().text, "أي عميل؟");
+});
+
+const about = (when: string, looks = false) => ({ when, looks, user: "«...»\n[افهم]", grammar: "root ::= .", max_tokens: 300 });
+const request = (ask: string, act: string) => ({ asked: { do: act, ask }, message: `المطلوب ${ask}`, insist: null, nothing_done: null, facts: null });
+
+const wrote = (act: string, ...given: [string, string][]) => `employee\n</parameter>\n${given.map(([name, value]) => `<parameter=${name}>\n${value}\n</parameter>\n`).join("")}</function>\n</tool_call>`;
+const looked = "get_attendance>\n<parameter=day>\ntoday\n</parameter>\n</function>";
+
+test("a message with two requests gets two answers, each to one of them", async () => {
+  understand = about("first");
+  readAs = ["show: أ\nedit: ب", looked, wrote("edit", ["name", "ليلى"], ["values", '{"branch": "جدة"}'])];
+  understood = [request("أ", "show"), request("ب", "edit")];
+  toolResult = { answer: "تمام" };
+
+  await ask();
+
+  assert.equal(finished().text, "تمام\n\nتمام");
+  const called = requests.filter((one) => one.url.includes("/tools/")).map((one) => [one.url.split("/").at(-1), one.body]);
+  assert.deepEqual(called, [
+    ["get_attendance", { arguments: { day: "today" }, asked: { do: "show", ask: "أ", is_first: false } }],
+    ["change_record", { arguments: { action: "edit", type: "employee", name: "ليلى", values: { branch: "جدة" } }, asked: { do: "edit", ask: "ب", is_first: false } }],
+  ]);
+  assert.equal(requests.find((one) => one.url.endsWith("/understood"))!.body.answer, "show: أ\nedit: ب");
+  const questions = requests.filter((one) => one.url === "/apply-template").map((one) => one.body.messages.at(-1).content);
+  assert.deepEqual(questions, ["«...»\n[افهم]", "المطلوب أ", "المطلوب ب"]);
+  // What is known of the request is written for the model.
+  const starts = requests.filter((one) => one.url === "/completion").map((one) => one.body.prompt);
+  assert.deepEqual(starts, ["الكل", "الكل<tool_call>\n<function=", "الكل<tool_call>\n<function=change_record>\n<parameter=action>\nedit\n</parameter>\n<parameter=type>\n"]);
+});
+
+test("a message that the model does nothing with is looked at again", async () => {
+  understand = about("unsure");
+  readAs = ["edit: ب", wrote("edit")];
+  understood = [request("ب", "edit")];
+  toolResult = { answer: "راجع" };
+  modelSteps = [[say("عايز إيه؟"), usage]];
+
+  await ask();
+  assert.equal(finished().text, "راجع");
+
+  // Small talk stays small talk.
+  readAs = ["none: هلا"];
+  understood = [];
+  requests = [];
+  modelSteps = [[say("هلا بيك"), usage]];
+  await ask();
+  assert.equal(finished().text, "هلا بيك");
+});
+
+test("an answer that only lists the requests is done, and not shown", async () => {
+  understand = about("unsure");
+  readAs = ["none: ب", looked];
+  understood = [request("ب", "show")];
+  toolResult = { answer: "واحد" };
+  modelSteps = [[say("show: ب"), usage]];
+
+  await ask();
+  assert.equal(finished().text, "واحد");
+});
+
+test("looking something up is right when that was asked for, and not when a change was", async () => {
+  understand = about("unsure", true);
+  toolResult = { answer: "موجود" };
+  for (const [act, calls] of [["show", 1], ["edit", 1]] as const) {
+    requests = [];
+    readAs = [`${act}: ب`, wrote(act)];
+    understood = [request("ب", act)];
+    modelSteps = [callTool("c1")];
+    await ask();
+    const tools = requests.filter((one) => one.url.includes("/tools/"));
+    assert.equal(tools.length, calls);
+    assert.equal(tools[0]!.body.asked?.do, act === "show" ? undefined : "edit");
+  }
+});
+
+test("what no tool changes is answered in words", async () => {
+  understand = about("first");
+  for (const answer of ["none", wrote("edit").slice(0, 20)]) {
+    requests = [];
+    readAs = ["edit: ب", answer];
+    understood = [request("ب", "edit")];
+    modelSteps = [[say("مش متاح من هنا."), usage]];
+
+    await ask();
+
+    assert.equal(finished().text, "مش متاح من هنا.");
+    assert.equal(requests.some((one) => one.url.includes("/tools/")), false);
+  }
+});
+
+test("a claim after a lookup is not believed either", async () => {
+  nothing_done = "لم يتغير شيء";
+  modelSteps = [callTool("c1"), [say("تم إضافة "), say("الرقم الجديد إلى ملف ليلى، وكل شيء محفوظ الآن في النظام كما طلبت."), usage]];
+
+  await ask();
+
+  assert.equal(finished().text, "لم يتغير شيء");
 });
 
 test("a confirmation card goes to the dashboard and not to the model", async () => {

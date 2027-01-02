@@ -11,7 +11,7 @@ final class Words
 {
     public static function meanTheUser(?string $name): bool
     {
-        return in_array(trim((string) $name), ['me', 'أنا', 'انا'], true);
+        return in_array(self::plain($name), ['me', 'my', 'mine', 'myself', 'انا', 'عندي', 'عليا', 'علي انا', 'ورايا', 'وراي', 'لي', 'ليا', 'بتاعتي', 'بتاعي', 'نفسي'], true);
     }
 
     /** @param  array<int|string, string|null>  $parts */
@@ -25,7 +25,7 @@ final class Words
     {
         $text = preg_replace('/[\x{064B}-\x{0652}]/u', '', mb_strtolower(trim((string) $text)));
         // "امسححح": nobody writes three of one letter for its own sake.
-        $text = preg_replace('/(\p{Arabic})\1{2,}/u', '$1', $text);
+        $text = preg_replace('/(?!\p{N})(\p{Arabic})\1{2,}/u', '$1', $text);
         $text = strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي', 'ـ' => '']);
 
         return strtr($text, array_combine(mb_str_split('٠١٢٣٤٥٦٧٨٩'), range(0, 9)));
@@ -37,6 +37,29 @@ final class Words
         [$first, $rest] = [...preg_split('/\s+/u', trim((string) $name), 2), ''];
 
         return $rest !== '' && self::bare($first) === self::bare(Str::before($kind, ' ')) ? $rest : null;
+    }
+
+    /** The user's own spelling of words that were found in the plain form of what they wrote. */
+    public static function original(string $plain, string $said): string
+    {
+        // Not trim(): it goes by bytes, and would cut Arabic letters in half.
+        $bare = fn (string $text) => preg_replace('/^[\s،,.؛:؟?!]+|[\s،,.؛:؟?!]+$/u', '', $text);
+        $words = preg_split('/\s+/u', trim($said), -1, PREG_SPLIT_NO_EMPTY);
+        $length = count(explode(' ', trim($plain)));
+        for ($at = count($words) - $length; $at >= 0; $at--) {
+            $written = $bare(implode(' ', array_slice($words, $at, $length)));
+            if (self::plain($written) === $bare($plain)) {
+                return $written;
+            }
+        }
+
+        return $plain;
+    }
+
+    /** "ضم بدر العنزي" without the verb. Null when it doesn't start with one. */
+    public static function withoutVerb(?string $name): ?string
+    {
+        return preg_match('/^(?:ضم|زيد|زود|ضيف|حط|دخل|انقل|نقل|عين|وقف|شيل|امسح|احذف|رجع|خلي|اخفاء|إخفاء|ايقاف|إيقاف|تعطيل|تفعيل|حذف|تعديل)\s+(\S{2}.*)$/us', trim((string) $name), $found) ? $found[1] : null;
     }
 
     /** "وليلى الشهري" without the "and". Null when it doesn't start with one. */
