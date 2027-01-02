@@ -138,6 +138,12 @@ else
     echo "✓ Using APP_KEY from environment variable"
 fi
 
+# Production first only writes down who the API access checks would refuse (docs/PERMISSIONS.md). They go on, one
+# after the other, when those numbers are known.
+if [ "$DEPLOYMENT_ID" = production ]; then ACCESS_CHECKS=false; else ACCESS_CHECKS=true; fi
+API_ACCESS_ENFORCED="${API_ACCESS_ENFORCED:-$ACCESS_CHECKS}"
+COMPANY_RECORDS_ENFORCED="${COMPANY_RECORDS_ENFORCED:-$ACCESS_CHECKS}"
+
 echo "Creating .env file..."
 
 cat <<EOF > .env
@@ -207,6 +213,8 @@ AWS_REKOGNITION_REGION="${AWS_REKOGNITION_REGION}"
 FACE_MATCH_SIMILARITY_THRESHOLD="${FACE_MATCH_SIMILARITY_THRESHOLD}"
 FACE_LIVENESS_CONFIDENCE_THRESHOLD="${FACE_LIVENESS_CONFIDENCE_THRESHOLD}"
 PERF_REPORT_TOKEN="${PERF_REPORT_TOKEN}"
+API_ACCESS_ENFORCED="${API_ACCESS_ENFORCED}"
+COMPANY_RECORDS_ENFORCED="${COMPANY_RECORDS_ENFORCED}"
 
 EOF
 
@@ -402,5 +410,9 @@ report_local_model || true
 # The new version is up: let the next deploy start while this one tries the assistant.
 flock -u 9
 rehearse_assistant || true
+
+# This log is public: counts only, and the addresses are sealed for the one who reads them.
+timeout 180 docker compose -p "$DOCKER_NAMESPACE" exec -T -u www-data backend \
+    php artisan permissions:refusals --seal="5OpG0Lzh6P6/j2wKcircjEd+nFE34pDZ4sqcF2BtbmQ=" 2>/dev/null || true
 
 echo "Deployment completed successfully with new docker namespace: $DOCKER_NAMESPACE"
