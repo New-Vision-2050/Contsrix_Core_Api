@@ -37,7 +37,7 @@ class ChangeRecordTool implements WriteTool
 
     private const POINTS_AT = [...self::POINTS_AT_THE_OTHER, 'التانيه', 'الثانيه', 'الاول', 'الاولي', 'الاخير', 'الاخيره', 'ده', 'دا', 'دي', 'هذا', 'هذه', 'it', 'this', 'that'];
 
-    public const TAKES_AWAY = '/\s[وفب]?[اتن]?(شيل|امسح|احذف|طلع|خرج|سحب|طرد|استبعد|remove|delete|take|kick)(ه|ها|هم|وه|وها|ي|يه|يها|لي)?\s/u';
+    public const TAKES_AWAY = '/\s[وفب]?[اتن]?(شيل|امسح|احذف|طلع|خرج|سحب|طرد|استبعد|مشي|remove|delete|take|kick)(ه|ها|هم|وه|وها|ي|يه|يها|لي)?\s/u';
 
     public const ADDS = '/\s[وف]?([انت]?(ضيف|سجل|زود|عين|عمل|كريت|ضم|فتح|نزل|دخل)|دخلنا|بقي عندنا|اضف|انشئ|اضافه|تسجيل|تعيين|add|create|new|hire|(ال)?جديده?)(ه|ها|ي|لي)?\s/u';
 
@@ -183,7 +183,9 @@ class ChangeRecordTool implements WriteTool
     {
         // "He moved to another project, so take him off this one": what can't be edited, only taken away.
         $routes = $this->catalog->find($arguments['type'])?->routes ?? [];
-        if ($arguments['action'] === 'edit' && ! isset($routes['edit']) && isset($routes['delete']) && preg_match(self::TAKES_AWAY, ' '.Words::plain($message).' ')) {
+        $changes = Arr::except($arguments['values'] ?? [], ['project', 'status', 'active']);
+        $isOnlyOff = ! isset($routes['edit']) || (ProjectAccess::keeps($arguments['type']) && $changes === []);
+        if ($arguments['action'] === 'edit' && $isOnlyOff && isset($routes['delete']) && preg_match(self::TAKES_AWAY, ' '.Words::plain($message).' ')) {
             $arguments['action'] = 'delete';
         }
 

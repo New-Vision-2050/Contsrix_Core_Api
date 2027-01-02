@@ -32,7 +32,13 @@ final class Spoken
     public static function numbers(string $text): array
     {
         $numbers = [];
-        foreach (self::runs(preg_split('/\s+/u', preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($text)), -1, PREG_SPLIT_NO_EMPTY)) as $run) {
+        // "Half a million".
+        $words = preg_replace_callback('/(?<!\p{L})(نص|نصف|ربع) (مليون|الف)(?!\p{L})/u', function (array $found) use (&$numbers) {
+            $numbers[$found[0]] = (string) (self::SCALES[$found[2]] / ($found[1] === 'ربع' ? 4 : 2));
+
+            return '-';
+        }, preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($text)));
+        foreach (self::runs(preg_split('/\s+/u', $words, -1, PREG_SPLIT_NO_EMPTY)) as $run) {
             $written = implode(' ', $run);
             $digits = array_map(fn (string $word) => self::DIGITS[$word] ?? null, $run);
             if (count($run) >= 4 && ! in_array(null, $digits, true)) {
