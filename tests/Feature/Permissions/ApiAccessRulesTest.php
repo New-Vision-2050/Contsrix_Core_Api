@@ -148,63 +148,49 @@ class ApiAccessRulesTest extends TestCase
         $this->assertRefused($this->send($user, 'POST', 'company-users/identity-data/'.$other->id));
 
         $labels = array_map(app(ApiAccessRules::class)->label(...), $this->audit()->apiRoutes());
-        $this->assertSame([], array_diff([...config('api_access.always_enforced'), ...array_keys(config('api_access.until_enforced'))], $labels));
+        $before = array_keys(require base_path('modules/RoleAndPermission/Access/before-the-rules.php'));
+        $this->assertSame([], array_diff([...config('api_access.always_enforced'), ...$before], $labels), 'These addresses have another name now.');
     }
 
-    public function test_the_switch_opens_nothing_that_production_keeps_closed(): void
+    public function test_the_switch_opens_no_address_that_is_new(): void
     {
         config(['api_access.enforced' => false]);
         $rules = app(ApiAccessRules::class);
-        $production = require __DIR__.'/production-routes.php';
-        $asked = $production['asked for a permission'];
-        $open = array_flip($production['asked for nothing']);
+        $production = array_flip(require __DIR__.'/production-routes.php');
 
         $opened = [];
         foreach ($this->audit()->apiRoutes() as $route) {
             $label = $rules->label($route);
-            // A new address, or a repaired one, was never there for anybody
-            $isNew = ! isset($asked[$label]) && ! isset($open[$label]) && array_intersect(ApiAccess::OPEN, $rules->for($route) ?? []) === [];
-            if ((isset($asked[$label]) || $isNew) && ! $rules->hasOwnPermission($route) && $rules->now($route) === null) {
+            if (! isset($production[substr(sha1($label), 0, 12)]) && ! $rules->hasOwnPermission($route) && $rules->now($route) === null
+                && array_intersect(ApiAccess::OPEN, $rules->for($route) ?? []) === []) {
                 $opened[] = $label;
             }
         }
 
-        $this->assertSame([], $opened, 'Add them to always_enforced or until_enforced in config/api_access.php.');
+        $this->assertSame([], $opened, 'Add them to always_enforced in config/api_access.php.');
     }
 
-    /** The company check can be off too, so somebody new would change the records of every company. */
-    public function test_while_the_rules_are_off_a_change_takes_exactly_the_permission_of_production(): void
-    {
-        $rules = app(ApiAccessRules::class);
-        $asked = (require __DIR__.'/production-routes.php')['asked for a permission'];
-
-        $wrong = [];
-        foreach ($this->audit()->apiRoutes() as $route) {
-            $label = $rules->label($route);
-            if (isset($asked[$label]) && ! str_starts_with($label, 'GET ')) {
-                $before = $rules->before($route);
-                $now = $before === null ? ($this->audit()->permissionsOf($route) ?? []) : [Permission::{$before}()];
-                if (collect($now)->sort()->values()->all() !== collect(explode('|', $asked[$label]))->sort()->values()->all()) {
-                    $wrong[$label] = $asked[$label];
-                }
-            }
-        }
-
-        $this->assertSame([], $wrong, 'Add the permission that it had to until_enforced in config/api_access.php.');
-    }
-
-    public function test_while_the_rules_are_off_only_what_is_asked_for_changes_something(): void
+    /** The company check can be off too, so somebody new would reach the records of every company. */
+    public function test_while_the_rules_are_off_an_address_takes_exactly_the_permission_it_took_before(): void
     {
         $user = $this->createEmployee($this->createCompany());
-        $this->grant($user, Permission::COMPANY_PROFILE_ADDRESS_UPDATE());
-        $address = 'companies/company-profile/national-address';
-        $this->assertNotRefused($this->send($user, 'POST', $address));
+        $other = $this->createEmployee($this->createCompany());
+        $takes = [
+            ['GET', "user_salaries/user/{$other->id}", 'PROFILE_SALARY_INFO_UPDATE', 'PROFILE_SALARY_INFO_VIEW'],
+            ['POST', 'companies/company-profile/national-address', 'COMPANY_PROFILE_ADDRESS_UPDATE', 'COMPANY_PROFILE_ADDRESS_VIEW'],
+            ['POST', "management_hierarchies/make-branch-main/{$other->management_hierarchy_id}", 'COMPANY_PROFILE_BRANCH_UPDATE', 'ORGANIZATION_BRANCH_UPDATE'],
+            ['GET', "users/{$other->id}", 'USER_UPDATE', 'USER_VIEW'],
+            ['GET', 'users/admin-users', 'COMPANY_CREATE', 'USER_LIST'],
+        ];
 
-        config(['api_access.enforced' => false]);
-        $this->assertRefused($this->send($user, 'POST', $address));
+        foreach ($takes as [$method, $address, $now, $before]) {
+            config(['api_access.enforced' => false, 'company_records.enforced' => false]);
+            $this->grant($user, Permission::{$now}());
+            $this->assertRefused($this->send($user, $method, $address));
 
-        $this->grant($user, Permission::COMPANY_PROFILE_ADDRESS_VIEW());
-        $this->assertNotRefused($this->send($user, 'POST', $address));
+            $this->grant($user, Permission::{$before}());
+            $this->assertNotRefused($this->send($user, $method, $address));
+        }
     }
 
     public function test_nobody_gets_through_without_signing_in(): void

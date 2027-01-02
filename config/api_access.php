@@ -41,55 +41,19 @@ use Modules\UserInfo\UserEducationalCourse\Models\UserEducationalCourse;
  *   files                   deleting a file: the permission of the section that it is uploaded in, see `files` below
  */
 return [
-    // False lets everyone who is signed in through, as before the rules, except on the routes below. For an emergency.
+    // False asks for what was asked before the rules: a permission where there was one, a sign-in elsewhere. For an emergency.
     // Records of other companies stay closed: that check has its own switch, in config/company_records.php.
     'enforced' => (bool) env('API_ACCESS_ENFORCED', true),
 
     // While a check is off, write down who it would refuse. `php artisan permissions:refusals` counts them.
     'watch' => (bool) env('API_ACCESS_WATCH', true),
 
-    // These asked for a permission of their own before they got a rule, or did not exist: the switch does not open them
+    // New addresses: the switch does not open them. The older ones ask for what they asked before the rules, see
+    // modules/RoleAndPermission/Access/before-the-rules.php
     'always_enforced' => [
-        'GET advance-requests/{id}',
-        'GET companies/company-profile/company-branches',
-        'GET company-users/show-identity-data/{id?}',
-        'GET leave-requests/{id}',
-        'GET projects/notifications/site-status-types',
-        'GET projects/notifications/site-status-types/with-keys',
-        'GET users/admin-users',
-        'GET users/{id}',
         'DELETE projects/{project}/order-permits/{id}',
         'POST company-users/brokers/export',
         'POST company-users/clients/export',
-    ],
-
-    // Asked for this permission before, and for others now. While the switch is off, the old one is what counts.
-    // Everything that changes something has to be here: see ApiAccessRulesTest
-    'until_enforced' => [
-        'GET companies' => 'COMPANY_LIST',
-        'GET companies/brokers' => 'COMPANY_LIST',
-        'GET companies/clients' => 'COMPANY_LIST',
-        'GET job_types/export' => 'ORGANIZATION_JOB_TYPE_VIEW',
-        'POST company-users/identity-data/{id?}' => 'USER_PROFILE_IDENTITY_UPDATE',
-        'PATCH ecommerce/dashboard/orders/bulk-status' => 'ECOMMERCE_ORDER_UPDATE_STATUS',
-        'PATCH ecommerce/dashboard/orders/{id}/status' => 'ECOMMERCE_ORDER_UPDATE_STATUS',
-        'POST management_hierarchies/make-branch-main/{id}' => 'ORGANIZATION_BRANCH_UPDATE',
-        'POST management_hierarchies/update-branch/{id}' => 'ORGANIZATION_BRANCH_UPDATE',
-        'POST management_hierarchies/user-access/assign-users' => 'ORGANIZATION_BRANCH_UPDATE',
-        'POST projects/notifications' => 'PROJECT_NOTIFICATION_CREATE',
-        'POST projects/notifications/site-status-types' => 'PROJECT_NOTIFICATION_CREATE',
-        'DELETE projects/notifications/site-status-types/{id}' => 'PROJECT_NOTIFICATION_DELETE',
-        'PUT projects/notifications/site-status-types/{id}' => 'PROJECT_NOTIFICATION_UPDATE',
-        'POST projects/notifications/site-status-types/{id}/keys' => 'PROJECT_NOTIFICATION_CREATE',
-        'DELETE projects/notifications/site-status-types/{id}/keys/{key_id}' => 'PROJECT_NOTIFICATION_DELETE',
-        'PUT projects/notifications/site-status-types/{id}/keys/{key_id}' => 'PROJECT_NOTIFICATION_UPDATE',
-        'DELETE projects/notifications/{id}' => 'PROJECT_NOTIFICATION_DELETE',
-        'POST projects/{id}/stamp' => 'PROJECT_MANAGEMENT_CREATE',
-        'POST reports/{id}/regenerate' => 'REPORT_REGENERATE',
-        'PATCH role_and_permissions/permissions/{id}/status' => 'PERMISSION_UPDATE',
-        'PATCH role_and_permissions/roles/{id}/status' => 'ROLE_UPDATE',
-        'DELETE user_professional_data/{id}' => 'PROFILE_CONTRACT_WORK_VIEW',
-        'PUT user_professional_data/{id}' => 'PROFILE_CONTRACT_WORK_VIEW',
     ],
 
     // Programs that are about all the companies. Their permissions count in the central company only, whoever holds them

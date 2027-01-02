@@ -35,6 +35,12 @@ class HeldPermissions
             || array_filter($programs, fn (string $program) => self::covers($program, $permission->name)) !== []);
     }
 
+    /** @param  list<string>  $names  without the ones that come with them, see SeesWhatItChanges */
+    public function exactly(User $user, array $names): bool
+    {
+        return $this->holds($user, fn (Permission $permission) => in_array($permission->name, $names, true));
+    }
+
     /**
      * The tables made in the program settings have permissions in the database: DYNAMIC.{slug}_CREATE.
      *
@@ -76,7 +82,7 @@ class HeldPermissions
 
     /**
      * The permissions that are enough for this user where these are asked for: also the ones that change what these show, and
-     * without the ones that don't count for them.
+     * without the ones that don't count for them. While the rules are off, only the ones that are asked for.
      *
      * @param  list<string>  $names
      * @return list<string>
@@ -84,10 +90,11 @@ class HeldPermissions
     public static function enough(User $user, array $names): array
     {
         $outside = self::namesOutsideCentral($user);
+        $all = AccessSwitches::rules() ? SeesWhatItChanges::names($names) : $names;
 
         return array_values(array_filter(
-            SeesWhatItChanges::names($names),
-            // While the company check is off: as it was before it, so only what is asked for
+            $all,
+            // While the company check is off, changing companies doesn't show them either
             fn (string $name) => ! $outside($name) && (AccessSwitches::companies() || in_array($name, $names, true) || ! self::isAboutAllCompanies($name)),
         ));
     }

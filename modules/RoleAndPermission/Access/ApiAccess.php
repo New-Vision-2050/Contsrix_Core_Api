@@ -109,6 +109,7 @@ class ApiAccess
             str_starts_with($part, 'people@') => $this->records->takesPart(substr($part, 7), $request, $user),
             str_starts_with($part, 'approver@') => $this->records->isApprover(substr($part, 9), $request, $user),
             $value === null => $this->held->any($user, [$part]),
+            $kind === 'exactly' => $this->held->exactly($user, [$value]),
             $kind === 'own' => $this->isOwn($value, $request, $user),
             $kind === 'group' => $this->held->any($user, self::group($value)),
             $kind === 'section' => $this->sections->allows($user, ...[...explode('.', $value, 2), $request]),

@@ -22,6 +22,9 @@ class ApiAccessRules
     /** @var array<string, list<string>>|null */
     private ?array $rules = null;
 
+    /** @var array<string, string>|null */
+    private ?array $before = null;
+
     public function covers(Route $route): bool
     {
         return str_starts_with($route->uri(), self::COVERED);
@@ -75,25 +78,27 @@ class ApiAccessRules
     }
 
     /**
-     * What counts at this moment: the rule, or while the rules are switched off, what config/api_access.php keeps.
+     * What counts at this moment: the rule, or while the rules are switched off, what was asked before them.
      *
      * @return list<string>|null null: nothing, whoever is signed in gets through
      */
     public function now(Route $route): ?array
     {
-        $label = $this->label($route);
-        if (AccessSwitches::rules() || in_array($label, config('api_access.always_enforced', []), true)) {
+        if (AccessSwitches::rules() || in_array($this->label($route), config('api_access.always_enforced', []), true)) {
             return $this->for($route) ?? ['closed'];
         }
 
         $before = $this->before($route);
 
-        return $before === null ? null : [$before];
+        return $before === null ? null : array_map(fn (string $name) => "exactly:{$name}", $before);
     }
 
-    /** The permission that counts while the rules are switched off, where the route asks for others now. */
-    public function before(Route $route): ?string
+    /** @return list<string>|null the permissions, one of which the route asked for before the rules */
+    public function before(Route $route): ?array
     {
-        return config('api_access.until_enforced')[$this->label($route)] ?? null;
+        $this->before ??= require __DIR__.'/before-the-rules.php';
+        $names = $this->before[$this->label($route)] ?? null;
+
+        return $names === null ? null : explode('|', $names);
     }
 }
