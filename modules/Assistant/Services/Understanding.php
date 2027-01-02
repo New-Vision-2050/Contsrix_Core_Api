@@ -7,6 +7,7 @@ namespace Modules\Assistant\Services;
 use Illuminate\Support\Str;
 use Modules\Assistant\Support\Franco;
 use Modules\Assistant\Support\Words;
+use Modules\Assistant\Tools\ChangeRecordTool;
 
 /**
  * What a message asks for, in the model's own words, before anything is done. A small model loses the one
@@ -22,9 +23,6 @@ class Understanding
     /** So many words are more than a request needs. */
     private const LONG = 15;
 
-    /** So many user messages from before, for "and his number?". */
-    private const BEFORE = 3;
-
     /** What ties two requests together. */
     private const JOINS = '/\s(وكمان|كمان|وبعدين|وبعد كده|وبعدها|وبالمره|بالمره|وبرضه|وبردو|وايضا|ايضا|وفي نفس الوقت|ثم|ثانيا|تانيا|بالاضافه|ولو سمحت كمان|and also|also|and then|then|plus|as well as|secondly)\s|\s[+&]\s|\n/u';
 
@@ -36,24 +34,34 @@ class Understanding
 
     private const ASKS_HOW = '/^\s(\S+\s)?(ازاي|كيف|شلون|how (do|can|to))\s/u';
 
-    private const SYSTEM = <<<'PROMPT'
-        أنت تقرأ رسالة كتبها مستخدم لمساعد لوحة تحكم شركة (موظفون، حضور، إجازات، مهام، عملاء، وسطاء، مشاريع وما بداخلها، فروع، متجر، كوبونات، موقع، ملتقيات، مجلدات) وتكتب ما يطلبه من النظام. اكتب JSON فقط: قائمة، عنصر لكل طلب مستقل.
-        - do: show لو يسأل أو يريد أن يرى بيانات، add لو يريد تسجيل شيء جديد، edit لو يريد تغيير شيء موجود أو كتب قيمة جديدة له أو يوقفه أو ينقله، delete لو يريد حذفه أو إخراجه من مشروع، leave لو يطلب إجازة لنفسه، none لو مجرد كلام أو تحية أو شيء ليس من بيانات الشركة.
-        - ask: الطلب وحده في جملة قصيرة واضحة بكلماته، والأسماء والأرقام والتواريخ كما كتبها بالضبط. اترك القصة والمجاملات، وصحّح الإملاء الواضح. الضمير (رقمه، احذفه) اكتب مكانه الاسم المقصود من كلامه السابق.
-        لو غيّر كلامه في آخر الرسالة اكتب ما استقر عليه فقط.
-        أمثلة:
-        «الجو حر والمدير مستعجل، المهم سعر الساعة الذهبية بقى 90 وشكرا» ⇐ [{"do":"edit","ask":"سعر الساعة الذهبية بقى 90"}]
-        «عندنا براند اسمه كاسيو؟ وهاني الزهراني انقله فرع مكة» ⇐ [{"do":"show","ask":"عندنا براند اسمه كاسيو؟"},{"do":"edit","ask":"انقل هاني الزهراني فرع مكة"}]
-        «دخلنا براند اسمه كاسيو» ⇐ [{"do":"add","ask":"ضيف براند اسمه كاسيو"}]
-        «مين غايب» ⇐ [{"do":"show","ask":"مين غايب"}]
+    /** Goes at the end of the rules that all questions share, so the model server reads it once. */
+    public const RULES = <<<'PROMPT'
+        وضع الفهم: لو جاءت الرسالة بين «» وبعدها [افهم] فلا تنفذ ولا تستدعِ أي أداة. اكتب فقط ما يطلبه المستخدم من النظام: سطر لكل طلب مستقل، فيه النوع ثم نقطتان ثم الطلب.
+        النوع واحد من:
+        add: يسجل واحداً جديداً (ضيف، سجل، افتح، اعمل، انشر، عندنا ... جديد).
+        edit: يغير واحداً موجوداً. اسم وبعده رقم أو قيمة جديدة هو edit دائماً، وكذلك وقف، جمد، نيم، فعّل، رجّع، انقل، عزل، بقى، خليه.
+        delete: يحذفه أو يخرجه من مشروع (امسح، شيل، الغي، طلّع).
+        leave: يريد إجازة لنفسه (اجازة بكرة، تعبان ومش جاي).
+        show: يسأل أو يريد أن يرى، ولا يوجد في كلامه تغيير.
+        none: كلام أو تحية أو شيء ليس من بيانات الشركة. لو في الرسالة أي طلب فليست none.
+        الطلب: جملة قصيرة بكلماته هو، وفيها كل الأسماء والأرقام والقيم والتواريخ التي تخص الطلب كما كتبها بالضبط. اترك القصة والمجاملات وما انتهى من قبل، وصحّح الإملاء الواضح. لو غيّر كلامه في آخر الرسالة اكتب ما استقر عليه فقط. الضمير (رقمه، احذفه) اكتب مكانه الاسم المقصود من المحادثة.
+        «الجو حر والمدير مستعجل، المهم سعر الساعة الذهبية بقى 90 وشكرا» ⇐ edit: سعر الساعة الذهبية بقى 90
+        «عندنا براند كاسيو؟ وكمان هاني الزهراني انقله فرع مكة» ⇐ show: عندنا براند كاسيو؟ (سطر جديد) edit: انقل هاني الزهراني فرع مكة
+        «دخلنا براند اسمه كاسيو» ⇐ add: دخلنا براند اسمه كاسيو
+        «الطابعة عطلانة والميعاد اتأجل، من الآخر رقم هاني الزهراني 0501112222» ⇐ edit: رقم هاني الزهراني 0501112222
+        «كلمت هاني وكنا بنراجع مشروع الواحة وخلصناه، اللي عايزه المقاولين اللي فيه» ⇐ show: المقاولين في مشروع الواحة
+        «رقم هاني» ⇐ show: رقم هاني
+        «خرج هاني من فريق الواحة» ⇐ delete: خرج هاني من فريق مشروع الواحة
         PROMPT;
 
+    private const GRAMMAR = 'root ::= item ("\n" item){0,3}'."\n".'item ::= ("show" | "add" | "edit" | "delete" | "leave" | "none") ": " [^\n]{2,220}';
+
     /**
-     * What to ask the model about a message, and when: "first", or only "unsure", when its first answer
-     * does nothing or only looks something up.
+     * What to ask the model about a message, and when: "first", or for a short question only when its first
+     * answer does nothing ("unsure").
      *
      * @param  list<string>  $before  what the user wrote before it
-     * @return array{when: string, looks: bool, id: string, system: string, user: string, schema: array<string, mixed>, max_tokens: int}|null
+     * @return array{when: string, looks: bool, user: string, grammar: string, max_tokens: int}|null
      */
     public function ask(string $question, array $before): ?array
     {
@@ -62,24 +70,14 @@ class Understanding
         if ($words === 0 || ($words === 1 && $before === []) || ($words < 6 && preg_match(self::IS_TALK, $said)) || preg_match(self::ASKS_HOW, $said)) {
             return null;
         }
-        $before = array_slice($before, -self::BEFORE);
+        // "رقم ليلى" is a question without a question mark, and so is anything short with "who" in it.
+        $looks = $words > 2 && ! preg_match(self::IS_QUESTION, $said);
 
         return [
-            'when' => $words >= self::LONG || ($words > 5 && preg_match(self::JOINS, $said)) ? 'first' : 'unsure',
-            // "رقم ليلى" is a question without a question mark, and so is anything short with "who" in it.
-            'looks' => $words > 2 && ! preg_match(self::IS_QUESTION, $said),
-            'id' => 'understand',
-            'system' => self::SYSTEM,
-            'user' => ($before === [] ? '' : 'قال من قبل: '.implode(' / ', array_map(fn (string $text) => '«'.Str::limit($text, 200).'»', $before))."\nالرسالة: ")."«{$question}»",
-            'schema' => [
-                'type' => 'array', 'minItems' => 1, 'maxItems' => self::MOST,
-                'items' => [
-                    'type' => 'object',
-                    'properties' => ['do' => ['enum' => self::DOES], 'ask' => ['type' => 'string']],
-                    'required' => ['do', 'ask'],
-                    'additionalProperties' => false,
-                ],
-            ],
+            'when' => $looks || $words >= self::LONG || ($words > 5 && preg_match(self::JOINS, $said)) ? 'first' : 'unsure',
+            'looks' => $looks,
+            'user' => "«{$question}»\n[افهم]",
+            'grammar' => self::GRAMMAR,
             'max_tokens' => 300,
         ];
     }
@@ -92,9 +90,10 @@ class Understanding
      */
     public function read(mixed $answer, string $question, array $before): array
     {
-        $asks = collect(is_array($answer) ? $answer : [])
-            ->filter(fn ($one) => is_array($one) && in_array($one['do'] ?? null, self::DOES, true) && is_string($one['ask'] ?? null) && trim($one['ask']) !== '')
-            ->map(fn (array $one) => ['do' => $one['do'], 'ask' => Str::limit(trim($one['ask']), 500, '')])
+        $asks = collect(explode("\n", is_string($answer) ? $answer : ''))
+            ->map(fn (string $line) => array_map(trim(...), explode(':', $line, 2)))
+            ->filter(fn (array $line) => in_array($line[0], self::DOES, true) && ($line[1] ?? '') !== '')
+            ->map(fn (array $line) => ['do' => $line[0], 'ask' => Str::limit($line[1], 500, '')])
             ->unique('ask')->take(self::MOST)->values();
         $written = Words::plain(implode(' ', [...$before, $question]));
         $digits = fn (string $text) => preg_match_all('/\d+/', Words::plain($text), $found) ? $found[0] : [];
@@ -102,6 +101,11 @@ class Understanding
         if (array_diff($asks->flatMap(fn (array $one) => $digits($one['ask']))->all(), $digits($written)) !== []
             || $asks->every(fn (array $one) => $one['do'] === 'none')) {
             return [];
+        }
+
+        // Its summary of a short message may leave out a word that matters: "the leaves that were refused".
+        if ($asks->count() === 1 && preg_match_all('/[\p{L}\p{N}]+/u', $question) < self::LONG) {
+            return [[...$asks->first(), 'ask' => $question]];
         }
 
         return $asks->reject(fn (array $one) => $one['do'] === 'none')
@@ -118,6 +122,23 @@ class Understanding
         $own = array_filter($words, fn (string $word) => str_contains($written, mb_substr(Words::bare($word), 0, 4)));
 
         return $words === [] || ! preg_match('/\p{Arabic}/u', $written) || count($own) * 2 >= count($words);
+    }
+
+    /** The model takes too much for a question: "the phone of Layla 0550000000". The words say what it is. */
+    public function whatItChanges(string $ask): string
+    {
+        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($ask)).' ';
+
+        return match (true) {
+            preg_match(ChangeRecordTool::TAKES_AWAY, $words) === 1 => 'delete',
+            preg_match(ChangeRecordTool::ADDS, $words) === 1 => 'add',
+            default => 'edit',
+        };
+    }
+
+    public function isQuestion(string $ask): bool
+    {
+        return preg_match(self::IS_QUESTION, ' '.preg_replace('/[^\p{L}\p{N}؟?]+/u', ' ', Words::plain($ask)).' ') === 1;
     }
 
     /** Said next to the request, where a small model follows it. */

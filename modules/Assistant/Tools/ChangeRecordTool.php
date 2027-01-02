@@ -37,9 +37,9 @@ class ChangeRecordTool implements WriteTool
 
     private const POINTS_AT = [...self::POINTS_AT_THE_OTHER, 'التانيه', 'الثانيه', 'الاول', 'الاولي', 'الاخير', 'الاخيره', 'ده', 'دا', 'دي', 'هذا', 'هذه', 'it', 'this', 'that'];
 
-    private const TAKES_AWAY = '/\s[وفب]?[اتن]?(شيل|امسح|احذف|طلع|خرج|سحب|طرد|استبعد|remove|delete|take|kick)(ه|ها|هم|وه|وها|ي|يه|يها|لي)?\s/u';
+    public const TAKES_AWAY = '/\s[وفب]?[اتن]?(شيل|امسح|احذف|طلع|خرج|سحب|طرد|استبعد|remove|delete|take|kick)(ه|ها|هم|وه|وها|ي|يه|يها|لي)?\s/u';
 
-    private const ADDS = '/\s[وف]?([انت]?(ضيف|سجل|زود|عين|عمل|كريت|ضم|فتح|نزل|دخل)|دخلنا|بقي عندنا|اضف|انشئ|اضافه|تسجيل|تعيين|add|create|new|hire|(ال)?جديده?)(ه|ها|ي|لي)?\s/u';
+    public const ADDS = '/\s[وف]?([انت]?(ضيف|سجل|زود|عين|عمل|كريت|ضم|فتح|نزل|دخل)|دخلنا|بقي عندنا|اضف|انشئ|اضافه|تسجيل|تعيين|add|create|new|hire|(ال)?جديده?)(ه|ها|ي|لي)?\s/u';
 
     private const STOPS = '/\s[وف]?([انتي]?وقف|عطل|سكر|stop|pause|disable)(ه|ها|ي|لي)?\s/u';
 

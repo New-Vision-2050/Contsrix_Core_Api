@@ -17,6 +17,7 @@ let understand: object | null = null;
 let understood: object[] = [];
 let files: { id: string; name: string; kind: string; content: string | Buffer }[] | null = null;
 let asks: object[] = [];
+let readAs: string[] = [];
 let answers: { content: string; finish_reason: string }[] = [];
 
 /** Plays the backend and the model server. */
@@ -26,6 +27,10 @@ const fake = createServer(async (request: IncomingMessage, response: ServerRespo
   const url = request.url ?? "";
   requests.push({ url, method: request.method ?? "", headers: request.headers, body: raw ? JSON.parse(raw) : null });
 
+  if (url === "/apply-template") return void response.end(JSON.stringify({ prompt: "الكل" }));
+  if (url === "/completion") {
+    return void response.end(JSON.stringify({ content: readAs.shift(), stop_type: "eos", timings: { cache_n: 9, prompt_n: 1, prompt_ms: 1, predicted_n: 5 } }));
+  }
   if (url === "/v1/chat/completions") {
     if (requests.at(-1)!.body.response_format) {
       const { content, finish_reason } = answers.shift()!;
@@ -219,13 +224,12 @@ test("a question back to a request for a change to a request for a change goes o
   assert.equal(finished().text, "أي عميل؟");
 });
 
-const about = (when: string, looks = false) => ({ when, looks, system: "افهم", user: "«...»", schema: { type: "array" }, max_tokens: 300 });
+const about = (when: string, looks = false) => ({ when, looks, user: "«...»\n[افهم]", grammar: "root ::= .", max_tokens: 300 });
 const request = (ask: string, act: string) => ({ asked: { do: act, ask }, message: `المطلوب ${ask}`, insist: null, nothing_done: null, facts: null });
-const answeredWith = (content: string) => ({ content, finish_reason: "stop" });
 
 test("a message with two requests gets two answers, each to one of them", async () => {
   understand = about("first");
-  answers = [answeredWith('[{"do":"show","ask":"أ"},{"do":"edit","ask":"ب"}]')];
+  readAs = ["show: أ\nedit: ب"];
   understood = [request("أ", "show"), request("ب", "edit")];
   toolResult = { answer: "تمام" };
   modelSteps = [callTool("c1"), callTool("c2")];
@@ -235,13 +239,15 @@ test("a message with two requests gets two answers, each to one of them", async 
   assert.equal(finished().text, "تمام\n\nتمام");
   const asked = requests.filter((one) => one.url.includes("/tools/")).map((one) => one.body.asked);
   assert.deepEqual(asked, [{ do: "show", ask: "أ", is_first: true }, { do: "edit", ask: "ب", is_first: true }]);
+  assert.equal(requests.find((one) => one.url.endsWith("/understood"))!.body.answer, "show: أ\nedit: ب");
+  assert.equal(requests.find((one) => one.url === "/apply-template")!.body.messages.at(-1).content, "«...»\n[افهم]");
   const questions = requests.filter((one) => one.body?.stream).map((one) => one.body.messages.at(-1).content);
   assert.deepEqual(questions, ["المطلوب أ", "المطلوب ب"]);
 });
 
 test("a message that the model does nothing with is looked at again", async () => {
   understand = about("unsure");
-  answers = [answeredWith('[{"do":"edit","ask":"ب"}]')];
+  readAs = ["edit: ب"];
   understood = [request("ب", "edit")];
   toolResult = { answer: "راجع" };
   modelSteps = [[say("عايز إيه؟"), usage], callTool("c1")];
@@ -250,7 +256,7 @@ test("a message that the model does nothing with is looked at again", async () =
   assert.equal(finished().text, "راجع");
 
   // Small talk stays small talk.
-  answers = [answeredWith('[{"do":"none","ask":"هلا"}]')];
+  readAs = ["none: هلا"];
   understood = [];
   requests = [];
   modelSteps = [[say("هلا بيك"), usage]];
@@ -263,13 +269,38 @@ test("looking something up is right when that was asked for, and not when a chan
   toolResult = { answer: "موجود" };
   for (const [act, calls] of [["show", 1], ["edit", 1]] as const) {
     requests = [];
-    answers = [answeredWith(`[{"do":"${act}","ask":"ب"}]`)];
+    readAs = [`${act}: ب`];
     understood = [request("ب", act)];
     modelSteps = [callTool("c1"), callTool("c2")];
     await ask();
     const tools = requests.filter((one) => one.url.includes("/tools/"));
     assert.equal(tools.length, calls);
     assert.equal(tools[0]!.body.asked?.do, act === "show" ? undefined : "edit");
+  }
+});
+
+test("a change that was asked for is called for in the end", async () => {
+  understand = about("first");
+  toolResult = { answer: "راجع" };
+  const changes = [{ choices: [{ delta: { tool_calls: [{ index: 0, id: "c2", function: { name: "change_record", arguments: "{}" } }] } }] }, usage];
+  for (const [first, must] of [
+    [[say("الفرع موجود."), usage], "change_record"],
+    [callTool("c1"), "change_record"],
+    // It may be right about what it can't do.
+    [[say("مش ممكن من هنا."), usage], undefined],
+  ] as const) {
+    requests = [];
+    readAs = ["edit: ب"];
+    understood = [{ ...request("ب", "edit"), insist: "نفّذ" }];
+    modelSteps = [[...first], changes];
+
+    await ask();
+
+    assert.equal(finished().text, "راجع");
+    const [free, made] = requests.filter((one) => one.body?.stream);
+    assert.equal(free!.body.tool_choice, undefined);
+    assert.equal(made!.body.tool_choice?.function.name, must);
+    assert.deepEqual(requests.filter((one) => one.url.includes("/tools/")).map((one) => one.url.split("/").at(-1)), ["change_record"]);
   }
 });
 

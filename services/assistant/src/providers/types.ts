@@ -45,6 +45,9 @@ export type Guard = {
   facts?: { reminder: string; not_found: string } | null;
 };
 
+/** What to ask about the last message before doing anything with it. The rules for it are in the system prompt. */
+export type Understand = { when: "first" | "unsure"; looks: boolean; user: string; grammar: string; max_tokens: number };
+
 /** One of the requests in a message. */
 export type Request = Guard & {
   asked: { do: string; ask: string };
@@ -54,10 +57,10 @@ export type Request = Guard & {
 export type TurnContext = Prompt & Guard & {
   max_steps: number;
   /**
-   * How to find out which requests are in the message: "first" for a long one or one with several, and
-   * otherwise when the model is unsure. "looks": the message is no question, so looking something up may not be it.
+   * How to find out which requests are in the message: "first", or for a short question when the model is
+   * unsure. "looks": the message is no question, so looking something up may not be it.
    */
-  understand?: (Ask & { when: "first" | "unsure"; looks: boolean }) | null;
+  understand?: Understand | null;
   /** Files that came with the last message. */
   files?: UploadedFile[] | null;
   messages: { role: "user" | "assistant"; content: string; calls?: Omit<ToolCall, "id">[] }[];
@@ -77,7 +80,8 @@ export type Step = {
 /** One conversation with one model. It keeps the history in the format that model needs. */
 export interface Session {
   readonly model: string;
-  next(onText: (delta: string) => void, signal: AbortSignal): Promise<Step>;
+  /** @param must  the tool that it has to call now */
+  next(onText: (delta: string) => void, signal: AbortSignal, must?: string): Promise<Step>;
   addToolResults(results: { call: ToolCall; content: string }[]): void;
   /** Forgets the last answer and asks the question again, with this after it. */
   insist(reminder: string): void;

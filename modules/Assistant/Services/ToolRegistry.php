@@ -74,6 +74,13 @@ class ToolRegistry
             return ['error' => 'invalid_arguments', 'message' => implode(' ', $validator->errors()->all())];
         }
 
+        // "Take away her right to edit": the model may take it for some other change of hers.
+        if ($tool instanceof WriteTool && $this->prompt->isClosed($asked?->ask ?? $this->question($turn))) {
+            $record(ToolOutcome::REFUSED, 'not from the chat');
+
+            return ['error' => 'not_allowed', 'message' => __('assistant.not_from_chat'), ...$this->answer($viewer, __('assistant.not_from_chat'))];
+        }
+
         $arguments = $tool instanceof WriteTool ? $this->actions->inChat($tool, $validator->validated(), $turn, $asked) : $validator->validated();
 
         if ($tool instanceof ChangeRecordTool) {
@@ -118,7 +125,7 @@ class ToolRegistry
         }
 
         // "Move Layla to Jeddah": it looks her up first, and must go on to the change.
-        $question = $asked?->ask ?? (string) Message::query()->where(['turn_id' => $turn->id, 'role' => 'user'])->value('content');
+        $question = $asked?->ask ?? $this->question($turn);
         $isFirst = $asked?->isFirst ?? Event::query()->where('turn_id', $turn->id)->doesntExist();
         $next = $isFirst ? $this->prompt->afterLookingUp($question, $asked) : null;
         $record(ToolOutcome::ALLOWED, null, $result->total, $arguments);
@@ -180,6 +187,11 @@ class ToolRegistry
             // For the dashboard. The service takes it out before the model reads the rest.
             'card' => $action->present(),
         ];
+    }
+
+    private function question(Turn $turn): string
+    {
+        return (string) Message::query()->where(['turn_id' => $turn->id, 'role' => 'user'])->value('content');
     }
 
     /** @param  list<string>|null  $refused */

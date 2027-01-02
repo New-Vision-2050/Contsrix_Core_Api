@@ -6,6 +6,7 @@ return [
     'failed' => 'Could not read :what right now. Try again in a moment.',
     'no_permission_to' => 'Your account has no permission for this: :action. Ask your administrator if you need it.',
     'confirm_card' => 'Check the details and press "Confirm". Nothing changes before that.',
+    'not_from_chat' => 'Permissions, passwords, salaries, payments, attendance corrections and changes to everything at once are not available from the chat. Nothing was changed. You can ask for one change to one record.',
     'one_at_a_time' => 'I prepare one change at a time. Confirm the first one, then ask for the next.',
     'action_failed' => 'It could not be completed. Check the record on its screen in the dashboard.',
     'changed' => 'The data changed after the card appeared, so nothing was done. Please ask again.',

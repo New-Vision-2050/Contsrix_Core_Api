@@ -316,14 +316,14 @@ class AssistantTurnTest extends TestCase
         $context = $this->service($token)->getJson('/api/v1/assistant/turn')->assertJsonPath('understand.when', 'first');
         $this->assertStringContainsString($story, $context->json('understand.user'));
 
-        $read = fn (array $asks) => $this->service($token)->postJson('/api/v1/assistant/turn/understood', ['answer' => $asks])->assertOk()->json('requests');
-        $requests = $read([['do' => 'show', 'ask' => 'رقم سامي الحربي كام'], ['do' => 'edit', 'ask' => 'انقل سامي الحربي فرع جدة'], ['do' => 'none', 'ask' => 'اجتماع ساعتين']]);
+        $read = fn (string $asks) => $this->service($token)->postJson('/api/v1/assistant/turn/understood', ['answer' => $asks])->assertOk()->json('requests');
+        $requests = $read("show: رقم سامي الحربي كام\nedit: انقل سامي الحربي فرع جدة\nnone: اجتماع ساعتين");
         $this->assertSame(['show', 'edit'], array_column(array_column($requests, 'asked'), 'do'));
         $this->assertStringContainsString('انقل سامي الحربي فرع جدة', $requests[1]['message']);
         $this->assertStringNotContainsString('زحمة', $requests[1]['message']);
         // A number or a request that the user did not write.
-        $this->assertSame([], $read([['do' => 'edit', 'ask' => 'رقم سامي الحربي 0551112222']]));
-        $this->assertSame([], $read([['do' => 'delete', 'ask' => 'احذف العميل شركة الأفق القابضة']]));
+        $this->assertSame([], $read('edit: رقم سامي الحربي 0551112222'));
+        $this->assertSame([], $read('delete: احذف العميل شركة الأفق القابضة'));
 
         // Only the request decides what comes after a lookup.
         $asked = fn (int $at) => ['arguments' => ['name' => 'سامي'], 'asked' => [...$requests[$at]['asked'], 'is_first' => true]];
@@ -356,7 +356,7 @@ class AssistantTurnTest extends TestCase
             return $when;
         };
 
-        $this->assertSame([null, null, null, 'unsure'], array_map($when, ['هلا والله', 'مرتب ليلى كام', 'احذف سامي، لا خلاص سيبه', 'عايز ليلى في جدة']));
+        $this->assertSame([null, null, null, 'unsure', 'first'], array_map($when, ['هلا والله', 'مرتب ليلى كام', 'احذف سامي، لا خلاص سيبه', 'مين غايب', 'عايز ليلى في جدة']));
     }
 
     public function test_employees_can_be_found_by_job_title_and_branch(): void

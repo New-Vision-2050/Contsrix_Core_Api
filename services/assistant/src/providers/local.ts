@@ -1,5 +1,5 @@
 import { config } from "../config.ts";
-import type { Ask, Prompt, Schema, Session, Step, ToolCall, TurnContext } from "./types.ts";
+import type { Ask, Prompt, Schema, Session, Step, ToolCall, TurnContext, Understand } from "./types.ts";
 
 type Message = {
   role: "system" | "user" | "assistant" | "tool";
@@ -29,7 +29,7 @@ export function localSession(context: TurnContext): Session {
   return {
     model: config.local.model,
 
-    async next(onText, signal): Promise<Step> {
+    async next(onText, signal, must): Promise<Step> {
       const response = await fetch(`${config.local.url}/v1/chat/completions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -37,6 +37,7 @@ export function localSession(context: TurnContext): Session {
         body: JSON.stringify({
           messages,
           ...(tools.length > 0 && { tools }),
+          ...(must && { tool_choice: { type: "function", function: { name: must } } }),
           stream: true,
           stream_options: { include_usage: true },
           temperature: 0,
@@ -106,6 +107,29 @@ export function localSession(context: TurnContext): Session {
 }
 
 export type Answer = { value: unknown; isCut: boolean; inputTokens: number; outputTokens: number };
+
+/**
+ * Asks which requests are in the last message, as lines of text. The prompt is that of the answer itself up to
+ * the message, so there is nothing to read but the message.
+ */
+export async function understandLocally(context: TurnContext, { user, grammar, max_tokens }: Understand, signal: AbortSignal): Promise<Answer> {
+  const messages = [{ role: "system", content: context.system }, ...context.messages.slice(0, -1).flatMap(asPlayed), { role: "user", content: user }];
+  const tools = toolsOf(context);
+  // The chat endpoint takes no grammar beside tools.
+  const { prompt } = await post<{ prompt: string }>("/apply-template", { messages, ...(tools.length > 0 && { tools }), chat_template_kwargs: { enable_thinking: false } }, signal);
+  const { content, stop_type, timings } = await post<{ content: string; stop_type: string; timings: Timings & { predicted_n: number } }>(
+    "/completion",
+    { prompt, grammar, temperature: 0, n_predict: max_tokens, cache_prompt: true },
+    signal,
+  );
+  return { value: content, isCut: stop_type === "limit", inputTokens: timings.cache_n + timings.prompt_n, outputTokens: timings.predicted_n };
+}
+
+async function post<T>(path: string, body: unknown, signal: AbortSignal): Promise<T> {
+  const response = await fetch(config.local.url + path, { method: "POST", headers: { "Content-Type": "application/json" }, signal, body: JSON.stringify(body) });
+  if (!response.ok) throw new Error(`local model answered ${response.status}`);
+  return (await response.json()) as T;
+}
 
 /** One question that stands on its own, answered with JSON in the shape that was asked for. */
 export async function askLocalModel(ask: Ask, signal: AbortSignal): Promise<Answer> {

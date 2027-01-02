@@ -3,7 +3,7 @@ import { config } from "./config.ts";
 import { textOf } from "./files.ts";
 import { inventsNumbers, isGrounded } from "./grounds.ts";
 import { anthropicSession } from "./providers/anthropic.ts";
-import { askLocalModel, localSession } from "./providers/local.ts";
+import { askLocalModel, localSession, understandLocally } from "./providers/local.ts";
 import type { Guard, Request, Session, TurnContext, UploadedFile } from "./providers/types.ts";
 
 export type TurnEvent =
@@ -22,7 +22,7 @@ const LIMIT_MS = 280_000;
 const LIMIT_WITH_FILES_MS = 1_500_000;
 
 /** "I can't add folders": a small model says so now and then about things that it can do. */
-const GIVES_UP = /(^|[^\p{L}])(مش|مو|ما|لا|لن)\s+[هب]?([اأ]?قدر|قادر|[اأ]ستطيع|يمكن(ني)?|يوجد [اأ]داة|[اأ]ملك|ينفع)|ليس لدي|\b(can't|cannot|can not|unable)\b/iu;
+const GIVES_UP = /(^|[^\p{L}])(مش|مو|ما|لا|لن)\s+[هب]?([اأ]?قدر|قادر|[اأ]ستطيع|ي?مكن(ني)?|ممكن|يوجد [اأ]داة|[اأ]ملك|ينفع)|ليس لدي|\b(can't|cannot|can not|unable)\b/iu;
 
 /** "I changed it", in the first words. Without a call to a tool that is never true. */
 const CLAIMS = /^[^.؟?\n]{0,30}?(?<!(^|[^\p{L}])(لم|ما|لو|إذا|اذا)\s)(?<!\p{L})(تم|تمت|(و|لقد )?(غي[ّ]?رت|عد[ّ]?لت|حذفت|[أا]?ضفت|مسحت|نقلت|سج[ّ]?لت|[أا]?وقفت|شلت|حد[ّ]?ثت|خل[ّ]?يت|فع[ّ]?لت|[أا]نش[أا]ت|[أا]لغيت|بد[ّ]?لت)|(I('ve| have)?|has been|have been|is now|successfully) (added|changed|updated|deleted|removed|created|moved|cancel+ed|set|made))(?!\p{L})/iu;
@@ -90,7 +90,7 @@ function separate(turn: Turn): void {
 
 /** Which requests are in the message, in the model's words. The backend keeps those that the user wrote. */
 async function understand({ backend, context, signal, result }: Turn): Promise<Request[]> {
-  const answer = await askLocalModel(context.understand!, signal);
+  const answer = await understandLocally(context, context.understand!, signal);
   result.input_tokens += answer.inputTokens;
   result.output_tokens += answer.outputTokens;
   return answer.isCut ? [] : backend.understood(answer.value, signal);
@@ -115,6 +115,9 @@ async function answer(turn: Turn, request: Request | null, mayDoubt: boolean): P
   const messages = request === null ? context.messages : [...context.messages.slice(0, -1), { role: "user" as const, content: request.message }];
   const session = sessionFor({ ...context, messages });
   result.model = session.model;
+  // What changes things is one tool, and the model can be made to call it.
+  const changes = request === null ? undefined : request.asked.do === "leave" ? "request_leave" : request.asked.do === "show" ? undefined : "change_record";
+  let must: string | undefined;
   let hasWritten = false;
   let hasCalled = false;
   const say = (delta: string) => {
@@ -131,7 +134,8 @@ async function answer(turn: Turn, request: Request | null, mayDoubt: boolean): P
     const isAfterLookup = step === 2 && !hasWritten && hasCalled && Boolean(guard.saves);
     const isHeld = isFirst || isAfterLookup;
     const honest = honestly(say, guard.nothing_done);
-    const reply = await session.next(isHeld ? () => {} : honest.write, signal);
+    const reply = await session.next(isHeld ? () => {} : honest.write, signal, must);
+    must = undefined;
     result.input_tokens += reply.inputTokens;
     result.output_tokens += reply.outputTokens;
     result.cost_usd += reply.costUsd;
@@ -149,6 +153,8 @@ async function answer(turn: Turn, request: Request | null, mayDoubt: boolean): P
       const says = isClaim || GIVES_UP.test(reply.text) || !/[؟?]/.test(reply.text);
       if (step === 1 && guard.insist && (says || request !== null)) {
         session.insist(guard.insist);
+        // "I can't do that" may be true, and then it says so again.
+        must = GIVES_UP.test(reply.text) ? undefined : changes;
         continue;
       }
       const isMadeUp = Boolean(guard.facts) && !isGrounded(reply.text, messages.map((message) => message.content));
@@ -165,9 +171,16 @@ async function answer(turn: Turn, request: Request | null, mayDoubt: boolean): P
       say(isMadeUp ? guard.facts!.not_found : isNonsense ? guard.not_found! : isClaim && guard.nothing_done ? guard.nothing_done : withoutIds(reply.text));
     } else if (isAfterLookup && onlyTalks && guard.insist && (request !== null || !/[؟?]/.test(reply.text))) {
       session.insist(guard.insist);
+      must = changes;
       continue;
     } else if (isHeld) {
       honest.write(reply.text);
+    }
+    // It looks up what it should change.
+    if (step === 1 && changes && guard.insist && !onlyTalks && !reply.toolCalls.some((call) => CHANGES.has(call.name))) {
+      session.insist(guard.insist);
+      must = changes;
+      continue;
     }
     honest.end();
     hasCalled ||= !onlyTalks;

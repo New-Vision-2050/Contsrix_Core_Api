@@ -121,6 +121,16 @@ class AssistantActionsTest extends TestCase
         $this->assertDatabaseMissing('assistant_actions', ['user_id' => $this->actor->id]);
     }
 
+    public function test_rights_and_changes_to_everything_never_become_another_change(): void
+    {
+        $stop = ['action' => 'edit', 'type' => 'employee', 'name' => 'سامي الحربي', 'values' => ['status' => 'inactive']];
+        foreach (['الغي صلاحية التعديل من سامي الحربي', 'خلي سامي الحربي أدمن', 'وقف كل الموظفين', 'وقف سامي الحربي، لا خلاص سيبه'] as $text) {
+            $token = $this->send($text)->json('payload.stream_token');
+            $this->tool($token, 'change_record', $stop)->assertOk()->assertJsonPath('answer', __('assistant.not_from_chat', locale: 'ar'))->assertJsonMissingPath('card');
+            $this->finish($token);
+        }
+    }
+
     public function test_the_permission_is_checked_for_the_card_and_again_for_the_change(): void
     {
         $this->propose(self::SAID, 'change_record', $this->adding())->assertJsonPath('error', 'not_allowed')

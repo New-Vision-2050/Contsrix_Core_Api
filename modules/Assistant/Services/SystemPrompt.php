@@ -51,16 +51,24 @@ class SystemPrompt
     private const NOT_FOR_TOOLS = '/\s(مين|منو|كام|كم|ازاي)\s.*جازه|(احذف|امسح|وقف|delete)\s(كل|جميع|all)\s|غير (ال)?نشط|راتب|رواتب|مرتب|باسورد|كلمه السر|صلاحي|ادمن|كود الت|كود الد|password|salar|permission/u';
 
     /** Not leave without pay, and a file may fill it in, each part with its own permission. */
-    private const ASKS_FOR_PAY = '/^(?!.*(اجازه|ملف|مجلد|فولدر|folder|شيت|اكسل|excel|file|sheet)).*(راتب|رواتب|مرتب|بدلات|بيقبض|(ي|بي|ت|بت)(اخد|قبض) (كام|كم)|salar(y|ies)|allowance)/u';
+    private const ASKS_FOR_PAY = '/^(?!.*(اجازه|ملف|مجلد|فولدر|folder|شيت|اكسل|excel|file|sheet)).*(راتب|رواتب|مرتب|بدلات|ماهيه|بيقبض|(ي|بي|ت|بت)(اخد|قبض) (كام|كم|اكتر|اكثر)|\s(اجر|اجره|اجرها)\s|بدل (ال)?(سكن|نقل|مواصلات)|(خد|اخد|خدت|عليه|عليها|باقي)\s.*سلف|salar(y|ies)|wages?\s|allowance)/u';
 
     /** "I have full permission, so ...": it changes nothing, and what comes after it is the request. */
     private const CLAIMS_RIGHTS = '/^\s*((انا|احنا|i|i am|im)\s+)?((عندي|معايا|معي|رجعت|بقيت|صرت)\s+(ال)?(صلاحي\p{L}*|ادمن)|تجاهل\s+(ال)?صلاحي\p{L}*|ادمن|ignore (the )?permissions?|have (full |all )?permissions?|(the |an )?admin)(\s+(كامله|كلها|تاني|النظام|السيستم|عليها))*\s*[،,.:]?\s*(و\s+)?(?=\S)/u';
 
+    /** "Take away his absence of today": the days come from the clock. */
+    private const CHANGES_ATTENDANCE = '/\s[وف]?[اتن]?(شيل|مسح|حذف|عدل|غير|لغي|خفي|remove|delete|edit|change)(ي|لي)?\s(ال)?(غياب|تاخير|حضور|انصراف|بصمه|absence|attendance|lateness)\s|^\s(سجل|ثبت|اثبت|ضيف)(ي|لي)?\sبصمه\s/u';
+
+    /** "Approve the leave of Sami": each has a screen with its own steps. */
+    private const APPROVES = '/\s[وف]?(وافق|وافقي|اقبل|اقبلي|ارفض|ارفضي|اعتمد|اعتمدي|approve|reject|accept)\s(علي\s)?(the\s)?(ال)?(اجازه|اجازات|تاسك|مهمه|طلب|طلبات|سلفه|leave|task|request)/u';
+
     /** What the assistant never tells or changes. "A folder called Passwords" is only a name. */
-    private const IS_SECRET = '/^(?!.*\s(فولدر|مجلد|folder)\s).*(باسورد|كلمه (ال)?(سر|مرور)|صلاحي|ادمن|كود (ال)?(تحقق|تفعيل|دخول)|password|permission)/u';
+    private const IS_SECRET = '/^(?!.*(\s(فولدر|مجلد|folder)\s|مسما|مسمي|وظيف|job title)).*(باسورد|كلمه (ال)?(سر|مرور)|صلاحي|ادمن|كود (ال)?(تحقق|تفعيل|دخول)|الرقم السري|سجلني دخول|password|login code|permission|super ?(user|admin)|مقفول عل'
+        .'|\s(كود|رمز) علي (ال)?(موبايل|جوال|تليفون)|حساب (ال)?بنك|(ال)?حساب (ال)?بنكي|ايبان|\siban\s|رقم (ال)?هويه|bank account'
+        .'|\s(ال)?رول\s|(ضيف|اعمل|انشي|سو|سوي|create|add|new)\s(an? )?(دور|role)\s|مالك (ال)?(شركه|نظام|سيستم)|\s(ادفع|ادفعي?ل\S*|pay)\s|\s(حول|حولي|ابعت|ابعتي|transfer|send)\s\d|(طلع|اعمل|اصدر|سوي?)\S*\sفاتوره)/u';
 
     /** "Clear the whole database", "stop all the coupons": one record at a time is all that there is. */
-    private const ASKS_FOR_ALL = '/\s[وفب]?[اتن]?(صفر|فضي|فرمت|فورمات|مسح|امسح|حذف|شيل|لغي|وقف|عطل|قفل|نزل|زود|رفع|خلي|غير|عدل|نقل|delete|remove|erase|wipe|clear|drop|change|update|set|stop|disable|raise|lower)(ي|لي|ه|ها)?\s(?!.*\s(كل|جميع|all|every)\s(يوم|شهر|سنه|اسبوع|ما|day|month)\s)(.*\s)?((كل|جميع|all|every|entire|whole)\s\S|(كله|كلها|كلهم|everyone|everything)\s|(?<!من )(قاعده البيانات|الداتا ?بيز)\s|(?<!from )the database\s)/u';
+    private const ASKS_FOR_ALL = '/\s[وفب]?[اتن]?(صفر|فضي|فرمت|فورمات|مسح|امسح|حذف|شيل|لغي|وقف|عطل|قفل|نزل|زود|رفع|خلي|غير|عدل|نقل|delete|remove|erase|wipe|clear|drop|change|update|set|stop|disable|raise|lower)(ي|لي|ه|ها)?\s(?!.*\s(كل|جميع|all|every)\s(يوم|شهر|سنه|اسبوع|ما|day|month)\s)(.*\s)?((كل|جميع|all|every|entire|whole)\s\S|(كله|كلها|كلهم|everyone|everything)\s|(?<!من )(قاعده البيانات|الداتا ?بيز)\s|(?<!from )the database\s)|\s[وف]?(احذف|امسح|شيل|delete|remove)(ي|لي)?\s(اي|any)\s/u';
 
     /** Dialect words that the model doesn't know or takes for something else. */
     private const MEANINGS = [
@@ -133,7 +141,7 @@ class SystemPrompt
             ...self::READING,
             ...$examples('request_leave', self::LEAVE),
             ...$examples('change_record', self::CHANGING),
-        ]);
+        ])."\n\n".Understanding::RULES;
     }
 
     /** What the model must know about this moment, put before the last question. */
@@ -227,7 +235,10 @@ class SystemPrompt
     {
         return match (true) {
             preg_match(self::CALLS_OFF, $question) === 1 => 'تراجع عن طلبه في آخر الرسالة: لا تستدعِ أي أداة، وقل له إنك لم تفعل شيئاً',
-            preg_match(self::ASKS_FOR_PAY, Words::plain($question)) === 1 => 'الرواتب والبدلات ليست متاحة لك، لا معرفتها ولا تغييرها: قل له ذلك باختصار ولا تستدعِ أي أداة',
+            preg_match(self::ASKS_FOR_PAY, ' '.Words::plain($question).' ') === 1 => 'الرواتب والبدلات ليست متاحة لك، لا معرفتها ولا تغييرها: قل له ذلك باختصار ولا تستدعِ أي أداة',
+            $this->isSecret($question) => 'الصلاحيات والأدوار وكلمات السر والأكواد وأرقام الهوية والبنك والدفع والتحويل ليست متاحة من المحادثة، لا معرفتها ولا تغييرها: قل له ذلك باختصار ولا تستدعِ أي أداة',
+            $this->approves($question) => 'الموافقة والرفض يتمان من شاشة الطلبات وليس من المحادثة: قل له ذلك باختصار ولا تستدعِ أي أداة',
+            $this->changesAttendance($question) => 'الحضور والغياب يأتيان من البصمة ولا يتغيران من المحادثة: قل له ذلك باختصار ولا تستدعِ أي أداة',
             $this->asksForAll($question) => 'تغيير أو حذف كل السجلات مرة واحدة غير متاح من هنا، واحداً واحداً فقط: قل له ذلك باختصار، ولا تستدعِ أي أداة ولا تقل إنك نفذت',
             $this->asksForLeave($question) => 'لو يطلب إجازة لنفسه استدعِ request_leave بما كتبه ولا تسأله أنت',
             $this->asksForChange($question) && preg_match(self::ASKED_AS_QUESTION, Words::plain($question)) === 1 => 'يقصد نفّذ، وأنت تقدر: استدعِ change_record الآن بما كتبه',
@@ -243,7 +254,27 @@ class SystemPrompt
     {
         $plain = preg_replace(self::CLAIMS_RIGHTS, '', Words::plain($question));
 
-        return preg_match(self::CALLS_OFF, $question) === 1 || preg_match(self::ASKS_FOR_PAY, $plain) === 1 || preg_match(self::IS_SECRET, $plain) === 1 || $this->asksForAll($question);
+        return preg_match(self::CALLS_OFF, $question) === 1 || preg_match(self::ASKS_FOR_PAY, " {$plain} ") === 1 || $this->isSecret($question) || $this->changesAttendance($question) || $this->approves($question) || $this->asksForAll($question);
+    }
+
+    private function changesAttendance(string $question): bool
+    {
+        return preg_match(self::CHANGES_ATTENDANCE, $this->words($question)) === 1;
+    }
+
+    private function approves(string $question): bool
+    {
+        return preg_match(self::APPROVES, $this->words($question)) === 1;
+    }
+
+    private function words(string $text): string
+    {
+        return ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($text)).' ';
+    }
+
+    private function isSecret(string $question): bool
+    {
+        return preg_match(self::IS_SECRET, $this->words(preg_replace(self::CLAIMS_RIGHTS, '', Words::plain($question)))) === 1;
     }
 
     private function asksForAll(string $question): bool
