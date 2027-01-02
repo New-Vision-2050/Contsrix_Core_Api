@@ -34,7 +34,7 @@ class CompanyRecordsTest extends TestCase
     /** Tables with an owner that no request names by an id of theirs. */
     private const NOT_NAMED = [
         // Logs, and what the system keeps for itself
-        'api_request_logs', 'audits', 'domains', 'permissions', 'sessions', 'settings', 'slow_queries', 'slow_requests',
+        'api_access_refusals', 'api_request_logs', 'audits', 'domains', 'permissions', 'sessions', 'settings', 'slow_queries', 'slow_requests',
         'verfication_data', 'verification_questions',
         // Reached through the record they hang on, which is in the map
         'applied_attendance_constraints', 'client_request_receiver_employees', 'client_request_service_term',

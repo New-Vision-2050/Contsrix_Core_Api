@@ -45,6 +45,9 @@ return [
     // Records of other companies stay closed: that check has its own switch, in config/company_records.php.
     'enforced' => (bool) env('API_ACCESS_ENFORCED', true),
 
+    // While a check is off, write down who it would refuse. `php artisan permissions:refusals` counts them.
+    'watch' => (bool) env('API_ACCESS_WATCH', true),
+
     // These asked for a permission of their own before they got a rule, so the switch does not open them
     'always_enforced' => [
         'GET advance-requests/{id}',

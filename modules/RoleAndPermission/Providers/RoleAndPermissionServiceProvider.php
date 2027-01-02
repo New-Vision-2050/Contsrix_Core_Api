@@ -14,6 +14,7 @@ use Modules\RoleAndPermission\Commands\SyncCompanyRolesCommand;
 use Modules\RoleAndPermission\Commands\ManageModulePermissionsCommand;
 use Modules\RoleAndPermission\Commands\PermissionsAuditCommand;
 use Modules\RoleAndPermission\Commands\PermissionsGapsCommand;
+use Modules\RoleAndPermission\Commands\PermissionsRefusalsCommand;
 use Modules\RoleAndPermission\Commands\PermissionsRestoreCommand;
 use Modules\RoleAndPermission\Commands\UpdatePermissionNamesCommand;
 use Modules\RoleAndPermission\Middleware\EnforceApiAccess;
@@ -31,6 +32,7 @@ class RoleAndPermissionServiceProvider extends ModuleServiceProvider
         UpdatePermissionNamesCommand::class,
         PermissionsAuditCommand::class,
         PermissionsGapsCommand::class,
+        PermissionsRefusalsCommand::class,
         PermissionsRestoreCommand::class,
     ];
 
