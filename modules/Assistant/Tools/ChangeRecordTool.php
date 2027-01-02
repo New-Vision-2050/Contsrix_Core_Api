@@ -233,8 +233,9 @@ class ChangeRecordTool implements WriteTool
         }
         $arguments = $this->named($arguments, $viewer);
         // "A leave type called Companion without pay": how it is paid, and not its name.
-        if ($arguments['type'] === 'leave_type' && $arguments['action'] !== 'delete' && preg_match('/\s(بدون|من غير|بلا|غير) (راتب|اجر|مدفوع\S*)|\sunpaid\s/u', ' '.Words::plain($message).' ')) {
-            $arguments['values'] = [...array_map(fn (mixed $value) => is_string($value) ? preg_replace('/\s+(بدون|من غير|بلا) (راتب|[أا]جر)$/u', '', trim($value)) : $value, $arguments['values'] ?? []), 'paid' => false];
+        $paid = '(?:(بدون|من غير|بلا) (?:راتب|[أا]جر)|(غير |مش )?مدفوع[هة]?(?: (?:ال)?(?:راتب|[أا]جر))?|(un)?paid)';
+        if ($arguments['type'] === 'leave_type' && $arguments['action'] !== 'delete' && preg_match("/\\s{$paid}\\s/ui", ' '.Words::plain($message).' ', $how)) {
+            $arguments['values'] = [...array_map(fn (mixed $value) => is_string($value) ? preg_replace("/\\s+{$paid}$/ui", '', trim($value)) : $value, $arguments['values'] ?? []), 'paid' => implode('', array_slice($how, 1)) === ''];
         }
         // Hidden is not out of stock.
         if ($arguments['action'] === 'edit' && preg_match(self::HIDES, ' '.Words::plain($message).' ')
@@ -253,17 +254,21 @@ class ChangeRecordTool implements WriteTool
         if ($arguments['action'] === 'edit' && $this->isOfSomeone($arguments, $viewer) && $mayBe([...$arguments, 'type' => 'employee'])) {
             return [...$arguments, 'type' => 'employee', 'values' => [$arguments['type'] => $arguments['values']['name']]];
         }
-        $kind = Words::bare(Str::before($this->record($arguments)->label(), ' '));
-        if (in_array($kind, array_map(Words::bare(...), preg_split('/[^\p{L}]+/u', $message)), true)) {
+        // "The coupon Opening Offer" says "offer", and no "flash offer".
+        $kind = array_map(Words::bare(...), explode(' ', Str::before($this->record($arguments)->label(), ' في ')));
+        if (array_diff($kind, array_map(Words::bare(...), preg_split('/[^\p{L}]+/u', $message))) === []) {
             return $arguments;
         }
-        $found = fn (string $type) => Picker::matches($this->catalog->find($type)->lookup->names($viewer, [], $name), $name);
+        $found = function (string $type) use ($viewer, &$name) {
+            return Picker::matches($this->catalog->find($type)->lookup->names($viewer, [], $name), $name);
+        };
         if ($found($arguments['type'])->isNotEmpty() || Words::withoutKind($name, $this->record($arguments)->label()) !== null) {
             return $arguments;
         }
 
         $isSame = fn (string ...$names) => count(array_unique(array_map(fn (string $one) => implode(' ', array_map(Words::bare(...), explode(' ', $one))), $names))) === 1;
         $arePeople = in_array($arguments['type'], self::PEOPLE, true);
+        $name = $arePeople && ! collect(self::PEOPLE)->contains(fn (string $type) => $found($type)->isNotEmpty()) && count(explode(' ', $name)) > 2 ? Str::after($name, ' ') : $name;
         $others = collect($arePeople ? self::PEOPLE : array_keys($this->catalog->all()))
             ->reject(fn (string $type) => $type === $arguments['type'] || ! $mayBe([...$arguments, 'type' => $type]))
             ->filter(fn (string $type) => $found($type)->contains(fn (string $title) => $arePeople || $isSame($title, $name)));
@@ -278,7 +283,7 @@ class ChangeRecordTool implements WriteTool
             $values = ['active' => false];
         }
 
-        return [...$arguments, 'type' => $others->first(), ...($arguments['action'] === 'edit' && $values !== [] ? ['values' => $values] : [])];
+        return [...$arguments, 'type' => $others->first(), 'name' => $name, ...($arguments['action'] === 'edit' && $values !== [] ? ['values' => $values] : [])];
     }
 
     /**

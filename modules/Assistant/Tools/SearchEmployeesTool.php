@@ -89,6 +89,17 @@ class SearchEmployeesTool implements Tidies, Tool
             }
         }
 
+        // "telephone ra2ed el salem", read with other letters by the model: by the sound of what was written.
+        $written = preg_match('/\p{Arabic}/u', $question) ? [] : preg_split('/\s+/u', trim($question), -1, PREG_SPLIT_NO_EMPTY);
+        foreach ($words === [] ? [] : [4, 3, 2] as $length) {
+            for ($at = 0; $at + $length <= count($written); $at++) {
+                $name = implode(' ', array_slice($written, $at, $length));
+                if ($this->employees->query($viewer, ['name' => $name])->count() === 1) {
+                    return [...$arguments, 'name' => $name];
+                }
+            }
+        }
+
         return $arguments;
     }
 

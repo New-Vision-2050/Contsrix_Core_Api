@@ -87,7 +87,12 @@ class SearchProjectsTool implements Tidies, Tool
             return [...Arr::except($arguments, 'manager_name'), 'name' => $found[1]];
         }
         if (! Words::meanTheUser($manager)) {
-            return $this->named($this->seenBy($viewer), $manager)->exists() ? [...Arr::except($arguments, 'manager_name'), 'name' => $manager] : $arguments;
+            if ($this->named($this->seenBy($viewer), $manager)->exists()) {
+                return [...Arr::except($arguments, 'manager_name'), 'name' => $manager];
+            }
+            if ($this->managedBy($this->seenBy($viewer), $manager)->exists()) {
+                return $arguments;
+            }
         }
         $written = ' '.Words::plain($question).' ';
         $name = $this->seenBy($viewer)->pluck('name')->first(fn (string $name) => str_contains($written, ' '.Words::plain($name)));
@@ -104,6 +109,15 @@ class SearchProjectsTool implements Tidies, Tool
         return $user->hasRole('super-admin') ? $query : $query->where(fn ($mine) => $mine
             ->where('manager_id', (string) $user->id)
             ->orWhereHas('employees', fn ($employees) => $employees->where('user_id', (string) $user->id)));
+    }
+
+    private function managedBy(Builder $projects, ?string $manager): Builder
+    {
+        foreach (Words::patterns($manager) as $word) {
+            $projects->whereHas('manager', fn ($managers) => $managers->where('name', 'like', $word));
+        }
+
+        return $projects;
     }
 
     private function named(Builder $projects, string $name): Builder
@@ -123,9 +137,7 @@ class SearchProjectsTool implements Tidies, Tool
         if (Words::meanTheUser($manager)) {
             $query->where('manager_id', (string) $user->id);
         } else {
-            foreach (Words::patterns($manager) as $word) {
-                $query->whereHas('manager', fn ($managers) => $managers->where('name', 'like', $word));
-            }
+            $this->managedBy($query, $manager);
         }
         if (isset($arguments['status'])) {
             $query->where('status', self::STATUSES[$arguments['status']]);

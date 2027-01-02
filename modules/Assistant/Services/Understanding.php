@@ -53,10 +53,10 @@ class Understanding
     /** "Make Theqa the broker of Mahmoud", "and his broker is Theqa". */
     private const GIVES_A_ROLE = '/\sهو (ال)?(وسيط|مدير|مس[وؤ]*ل)\s|^\sو?(وسيطه|وسيطها|مديره|مديرها)\s/u';
 
-    private const NUMBER_OF = '/^\s(رقم|موبايل|جوال|سعر|price?|phone|number)\s(?!.*\d{2})/u';
+    private const NUMBER_OF = '/\s(رقم|نمره|موبايل|جوال|سعر|price?|phone|number)\s(?!.*\d{2})/u';
 
     /** "The districts of Palm Tower", "the phone of Badr": to be seen. */
-    private const NAMES_MANY = '/^\s(ال)(\p{L}+(ات|ين|ون)|احياء|فروع|مشاريع|بنود|عملاء|وسطاء|اقسام|طلبيات)\s(?!.*\d{2})|^\s(رقم|نمره|موبايل|جوال|ايميل|عنوان)\s(?!.*\d{3})/u';
+    private const NAMES_MANY = '/^\s(ال)(\p{L}+(ات|ين|ون)|احياء|فروع|مشاريع|بنود|عملاء|وسطاء|اقسام|طلبيات)\s(?!.*\d{2})|^\s(طلبات|اوامر|مهام|عملاء|مشاريع|فروع|اجازات|موظفين|مقاولين|منتجات|كوبونات|بنود|احياء)\s(?!.*\d{2})|^\s(رقم|نمره|موبايل|جوال|ايميل|عنوان)\s(?!.*\d{3})/u';
 
     /** "Issue a work order", and not "take him out of the project". */
     private const ISSUES = '/\s[وف]?(طلع|اصدر|issue)(ي|لي)?\s(?!.*\sمن\s)/u';

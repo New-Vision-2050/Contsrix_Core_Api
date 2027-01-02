@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Assistant\Services;
 
 use Closure;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Modules\Assistant\Contracts\Tidies;
 use Modules\Assistant\Contracts\Tool;
@@ -41,6 +42,9 @@ class ToolRegistry
         private readonly EventLog $log,
         private readonly SystemPrompt $prompt,
     ) {}
+
+    /** Who a name may belong to. */
+    private const PEOPLE = ['employee', 'client', 'broker'];
 
     /**
      * @param  array<string, mixed>  $arguments
@@ -129,6 +133,10 @@ class ToolRegistry
         $isFirst = $asked?->isFirst ?? Event::query()->where('turn_id', $turn->id)->doesntExist();
         $next = $isFirst ? $this->prompt->afterLookingUp($question, $asked) : null;
         $record(ToolOutcome::ALLOWED, null, $result->total, $arguments);
+        $other = $result->total === 0 ? $this->elsewhere($name, $arguments, $viewer) : null;
+        if ($other !== null) {
+            return $this->call(...$other, turn: $turn, viewer: $viewer, asked: $asked);
+        }
 
         if ($next !== null && $result->total > 0 && ($asked?->do === 'edit' || $this->prompt->givesValue($question))) {
             // With the rows it answers with the old value, or that there is none.
@@ -151,6 +159,32 @@ class ToolRegistry
                 ? ['next' => $next]
                 : $this->answer($viewer, $this->write($tool, $arguments, $result))),
         ];
+    }
+
+    /**
+     * "The phone of Mahmoud": no employee, but a client. Only where the user may look too.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array{name: string, arguments: array<string, mixed>}|null
+     */
+    private function elsewhere(string $name, array $arguments, Viewer $viewer): ?array
+    {
+        $person = $arguments['name'] ?? null;
+        $type = $name === 'search_employees' ? 'employee' : $arguments['type'] ?? null;
+        if (blank($person) || ! in_array($type, self::PEOPLE, true) || Arr::except($arguments, ['name', 'type']) !== []) {
+            return null;
+        }
+        foreach (array_diff(self::PEOPLE, [$type]) as $other) {
+            $call = $other === 'employee'
+                ? ['name' => 'search_employees', 'arguments' => ['name' => $person]]
+                : ['name' => 'find_records', 'arguments' => ['type' => $other, 'name' => $person]];
+            $tool = $this->toolbox->find($call['name']);
+            if ($tool !== null && $this->toolbox->allows($tool, $call['arguments']) && $tool->run($call['arguments'], $viewer)->total > 0) {
+                return $call;
+            }
+        }
+
+        return null;
     }
 
     /**
