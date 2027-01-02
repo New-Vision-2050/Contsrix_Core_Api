@@ -9,6 +9,7 @@ use Illuminate\Support\Str;
 use Modules\Assistant\Support\Franco;
 use Modules\Assistant\Support\Words;
 use Modules\Assistant\Tools\ChangeRecordTool;
+use Modules\Assistant\Tools\GetLeavesTool;
 
 /**
  * What a message asks for, in the model's own words, before anything is done. A small model loses the one
@@ -51,7 +52,7 @@ class Understanding
     private const NEW_ONE = '/^\sعرض سريع\s\S.*\sعلي\s|^\s(?!ال|مدير|مس[وؤ]*ل|مهندس|مقاول|استشاري|ممثل)((?!اللي|في)\S+\s){1,3}(اسمه|اسمها|باسم)\s|^\s(مجموعه|جروب|فولدر|مجلد|قسم|بند|مرحله|محتاج|محتاجين|عايز|عايزين|عاوزين|ناقصنا|نبغي|نبي)\s.*\s(اسمه|اسمها|باسم)\s/u';
 
     /** "Make Theqa the broker of Mahmoud", "and his broker is Theqa". */
-    private const GIVES_A_ROLE = '/\sهو (ال)?(وسيط|مدير|مس[وؤ]*ل)\s|^\sو?(وسيطه|وسيطها|مديره|مديرها)\s/u';
+    private const GIVES_A_ROLE = '/\sهو (ال)?(وسيط|مدير|مس[وؤ]*ل)\s|^\sو?(ال)?(وسيط|مدير)\s(بتاعه|بتاعها)\s|^\sو?(وسيطه|وسيطها|مديره|مديرها)\s/u';
 
     private const NUMBER_OF = '/\s(رقم|نمره|موبايل|جوال|ميل|سعر|price?|phone|number)\s(?!.*\d{2})/u';
 
@@ -70,7 +71,7 @@ class Understanding
     private const STARTS_AS_QUESTION = '/^\s[وف]?(مين|منو|منهو|كام|كم|فين|وين|ايه|ايش|شو|who|where|which|when|how)\s/u';
 
     /** "Delete it, no don't delete it, only stop it". */
-    private const ONLY_STOPS = '/[،,.]\s*لا\s+(?:ما |لا )?م?ت\p{L}+\s+[وف]?(وقف|نيم|عطل|جمد|خبي|خفي|اخفي)(ه|ها|ي|يه|يها)?(\s|$)/u';
+    private const ONLY_STOPS = '/[،,.]\s*لا\s+(?:(?:ما |لا )?م?ت\p{L}+\s+)?[وف]?(وقف|نيم|عطل|جمد|خبي|خفي|اخفي)(ه|ها|ي|يه|يها)?(\s|$)/u';
 
     /** "Make an update of her phone". */
     private const MAKES_A_CHANGE = '/\s[وف]?[انت]?(عمل|سوي?)(ي|لي)?\s(ال)?(update|edit|change|deactivate|activate|disable|enable|تعديل|تحديث|تغيير)\s/u';
@@ -86,6 +87,11 @@ class Understanding
 
     /** "The contractors in it": what "it" is was said in the story. */
     private const SPEAKS_OF_THE_STORY = '/\s(فيه|فيها|منه|منها|ليه|ليها|عنه|عنها|عليه|عليها|بتاعه|بتاعها|بتاعهم|عنده|عندها)\s|\s[وف]?\p{L}{2,}(رقمه|رقمها|امسحه|احذفه|وقفه|وقفها|شيله|شيلها)\s/u';
+
+    private const GIVES_ONE = '/\s(خلي|خلو|غير|عدل|ضيف|زود|شيل|امسح|احذف|فعل|وقف|اقفل|انقل|حط)\p{L}{0,2}\s/u';
+
+    /** "I'll let you rest after that", "you are the best": nothing to be done. */
+    public const ASKS_NOTHING = '/^\s(و?بعدها |و?بعد كده )?ه?سيبك\s|^\s(انت|انتي|you are|you re)\s(the )?(احسن|اشطر|اذكي|افضل|اسوا|اغبي|غبي|حمار|شاطر|جامد|رائع|ممتاز|best|worst|stupid|great)\s|\s(ال)?(طقس|نكته|قصيده|ماتش|مضاد حيوي|weather|joke|poem)\s/u';
 
     /** "I forgot the phone of Badr": to be told. */
     private const FORGOT = '/\s(نسيت|ناسي|ناسيه|مش فاكر|مش فاكره|مش لاقي|مش لاقيه|ضاع مني)\s/u';
@@ -165,7 +171,10 @@ class Understanding
             ->map(fn (string $line) => array_map(trim(...), explode(':', $line, 2)))
             ->filter(fn (array $line) => in_array($line[0], self::DOES, true) && ($line[1] ?? '') !== '')
             ->map(fn (array $line) => ['do' => $line[0], 'ask' => Str::limit($line[1], 500, '')])
-            ->unique('ask')->take(self::MOST)->values();
+            ->unique('ask')->values();
+        // "The phone of Yusuf" beside "the phone of Yusuf became 055...": said twice.
+        $asks = $asks->reject(fn (array $one) => $one['do'] === 'show' && $asks->contains(fn (array $other) => $other !== $one && str_starts_with(Words::plain($other['ask']).' ', Words::plain($one['ask']).' ')))
+            ->take(self::MOST)->values();
         $isPoint = $question !== $this->point($question);
         $question = $this->point($question);
         // "Take off the manager and put Yusuf on it" is one change.
@@ -260,13 +269,17 @@ class Understanding
 
         return match (true) {
             $isChange && ! $isOrder && preg_match(self::STARTS_AS_QUESTION, $words) === 1,
-            $isChange && preg_match(self::IS_LIST, $words) === 1 && ! preg_match(self::MAY_BE_NEW, ' '.Words::plain($ask).' '),
+            ($isChange || $isOrder) && preg_match(self::IS_LIST, $words) === 1 && ! preg_match(self::RENAMES, ' '.Words::plain($ask).' ') && ! preg_match(self::GIVES_ONE, $words) && ! preg_match(self::MAY_BE_NEW, ' '.Words::plain($ask).' '),
             $isChange && preg_match(self::EITHER, $words) === 1 => 'show',
             preg_match(self::HAS_NEW_NAME, ' '.Words::plain($ask).' ') === 1 => 'edit',
             ($isChange || $isOrder) && (preg_match(self::ONLY_STOPS, Words::plain($ask)) === 1 || preg_match(self::MAKES_A_CHANGE, $words) === 1) => 'edit',
+            $do === 'show' && preg_match('/^\s(خبر|اعلان|بانر)\s(\S+\s){0,3}(عنوانه|عنوانها|نصه)\s/u', ' '.Words::plain($ask).' ') === 1,
+            $do === 'edit' && $isOrder && preg_match('/\sسجل(ي|لي)?\s(ال)?(موظف|موظفه|عميل|وسيط|مقاول)\s(?!.*(بقي|اتغير|جديده|حضور|غياب|انصراف))(\S+\s){3,}/u', $words) === 1,
             // "Record a holiday called Flag Day". The word is also the one for a history.
             $do === 'show' && preg_match('/^\sسجل(ي|لي)?\s\S+\s(\S+\s)?(اسمه|اسمها|باسم)\s/u', ' '.Words::plain($ask).' ') === 1 => 'add',
             preg_match(self::FORGOT, $words) === 1 && ! preg_match('/\d{3}/', $words), $isChange && preg_match(self::TELLS_OF, $words) === 1 => 'show',
+            // "The leaves that were approved": to be read, and none to be asked for.
+            $do === 'leave' && preg_match('/\s(ال)?(اجازات|طلبات)\s/u', $words) === 1 && GetLeavesTool::meantBy($ask) !== null => 'show',
             $do === 'leave' && preg_match(self::DELETES, $words) === 1 => 'delete',
             $do === 'add' && ! $isNew && preg_match(self::IS_PRICED, $words) === 1 => 'edit',
             // "A policy called Housing Advance, at most 27000": nobody said that it is there.

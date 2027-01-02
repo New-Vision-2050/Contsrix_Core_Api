@@ -65,6 +65,10 @@ class ToolRegistry
         if ($leaves !== null) {
             [$name, $arguments] = ['get_leaves', array_filter([...$leaves, 'employee_name' => str_contains((string) ($arguments['name'] ?? ''), ' ') ? $arguments['name'] : null])];
         }
+        // "Is Fatma on leave today": her leaves, and not when she came.
+        if (in_array($name, ['search_employees', 'get_attendance'], true) && filled($who = $arguments['employee_name'] ?? $arguments['name'] ?? null) && GetLeavesTool::isOnOne($asked?->ask ?? $this->question($turn))) {
+            [$name, $arguments] = ['get_leaves', ['employee_name' => $who]];
+        }
         $asksForDay = $name === 'search_employees' ? GetAttendanceTool::meantBy($asked?->ask ?? $this->question($turn)) : null;
         if ($asksForDay !== null) {
             [$name, $arguments] = ['get_attendance', array_filter([...$asksForDay, 'employee_name' => $arguments['name'] ?? null])];
@@ -109,7 +113,7 @@ class ToolRegistry
 
         // Checked again here, at the moment of the call.
         if (! $this->toolbox->allows($tool, $arguments)) {
-            $record(ToolOutcome::REFUSED, 'missing permission');
+            $record(ToolOutcome::REFUSED, 'missing permission', null, $arguments);
 
             return [
                 'error' => 'not_allowed',
@@ -149,7 +153,7 @@ class ToolRegistry
         $isFirst = $asked?->isFirst ?? Event::query()->where('turn_id', $turn->id)->doesntExist();
         $next = $isFirst ? $this->prompt->afterLookingUp($question, $asked) : null;
         $record(ToolOutcome::ALLOWED, null, $result->total, $arguments);
-        $other = $result->total === 0 ? $this->elsewhere($name, $arguments, $viewer) : null;
+        $other = $result->total === 0 ? $this->moves($name, $arguments, $question) ?? $this->elsewhere($name, $arguments, $viewer) : null;
         if ($other !== null) {
             return $this->call(...$other, turn: $turn, viewer: $viewer, asked: $asked);
         }
@@ -175,6 +179,25 @@ class ToolRegistry
                 ? ['next' => $next]
                 : $this->answer($viewer, $this->write($tool, $arguments, $result))),
         ];
+    }
+
+    /**
+     * "Sami Jeddah", and nothing else, when he is not there yet: where he is to be.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array{name: string, arguments: array<string, mixed>}|null
+     */
+    private function moves(string $name, array $arguments, string $question): ?array
+    {
+        $words = fn (string $text) => collect(preg_split('/\s+/u', Words::plain($text)))->filter()->sort()->values()->all();
+        if ($name !== 'search_employees' || blank($arguments['name'] ?? null) || blank($arguments['branch'] ?? null) || $words($arguments['name'].' '.$arguments['branch']) !== $words($question)) {
+            return null;
+        }
+
+        $change = ['action' => 'edit', 'type' => 'employee', 'name' => $arguments['name'], 'values' => ['branch' => $arguments['branch']]];
+        $tool = $this->toolbox->find('change_record');
+
+        return $tool !== null && $this->toolbox->allows($tool, $change) ? ['name' => 'change_record', 'arguments' => $change] : null;
     }
 
     /**

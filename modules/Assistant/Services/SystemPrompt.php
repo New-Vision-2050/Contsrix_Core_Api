@@ -419,7 +419,7 @@ class SystemPrompt
         $plain = ' '.implode(' ', array_map(fn (string $word) => preg_replace('/[^\p{L}\p{N}]+/u', '', Words::plain($word)) ?: '-', $written)).' ';
         $kept = count(preg_split('/\s+/u', trim((string) preg_replace(self::COURTESY, '', $plain))));
 
-        return $kept < 2 || $kept >= count($written) ? $question : rtrim(implode(' ', array_slice($written, 0, $kept)), ' ،,');
+        return $kept < 2 || $kept >= count($written) ? $question : preg_replace('/[\s،,]+$/u', '', implode(' ', array_slice($written, 0, $kept)));
     }
 
     /** "Sorry, I mean Badr": what comes last takes the place of what was before it. */

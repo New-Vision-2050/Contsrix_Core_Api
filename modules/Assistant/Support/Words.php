@@ -42,11 +42,13 @@ final class Words
     /** The user's own spelling of words that were found in the plain form of what they wrote. */
     public static function original(string $plain, string $said): string
     {
+        // Not trim(): it goes by bytes, and would cut Arabic letters in half.
+        $bare = fn (string $text) => preg_replace('/^[\s،,.؛:؟?!]+|[\s،,.؛:؟?!]+$/u', '', $text);
         $words = preg_split('/\s+/u', trim($said), -1, PREG_SPLIT_NO_EMPTY);
         $length = count(explode(' ', trim($plain)));
         for ($at = count($words) - $length; $at >= 0; $at--) {
-            $written = trim(implode(' ', array_slice($words, $at, $length)), ' ،,.؛:؟?!');
-            if (self::plain($written) === trim($plain, ' ،,.؛:؟?!')) {
+            $written = $bare(implode(' ', array_slice($words, $at, $length)));
+            if (self::plain($written) === $bare($plain)) {
                 return $written;
             }
         }

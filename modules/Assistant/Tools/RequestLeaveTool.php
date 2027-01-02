@@ -174,9 +174,10 @@ class RequestLeaveTool implements Tidies, WriteTool
     private function isForSomeoneElse(Viewer $viewer, string $said): bool
     {
         $request = preg_split('/\s(عشان|علشان|بسبب|لان|لاني|because)\s/u', Words::plain(Str::afterLast($said, "\n")))[0];
-        preg_match_all('/(?<=^|\s)ل(\p{L}{3,})/u', $request, $for);
-        preg_match_all('/(?:اجازه|for) (\p{L}{3,})/u', $request, $next);
-        $words = [...$for[1], ...$next[1]];
+        preg_match_all('/(?<=^|\s)ل\s?(?:ال)?(?:موظفه? |زميلي |زميلتي )?(\p{L}{3,})/u', $request, $for);
+        preg_match_all('/(?:اجازه|for) (?:for )?(\p{L}{3,})/u', $request, $next);
+        // "Fatma is taking today off": hers, and not the user's.
+        $words = [...$for[1], ...$next[1], Str::before(trim($request), ' ')];
         $isNamed = fn (string $name) => in_array(Str::before(Words::plain($name), ' '), $words, true);
 
         return $words !== [] && ! $isNamed($viewer->user->name)

@@ -72,12 +72,17 @@ class GetLeavesTool implements Tidies, Tool
     public static function meantBy(string $question): ?array
     {
         $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
-        if (! preg_match('/^(?!.*(سياس|policy|policies|types?|categor|فئ|فءات|انواع|نوع|رسمي|تصنيف|رصيد|عطل)).*\s((ال)?(اجازات|طلبات? (ال)?اجازه)|leave requests?|leaves)\s/u', $words)) {
+        if (! preg_match('/^(?!.*(سياس|policy|policies|types?|categor|فئ|فءات|انواع|نوع|رسمي|تصنيف|رصيد|عطل)).*\s((ال)?(اجازات|طلب(ات)? (ال)?اجازه)|leave requests?|leaves)\s/u', $words)) {
             return null;
         }
         $status = Arr::first(array_keys(self::SAID), fn (string $status) => preg_match('/'.self::SAID[$status].'/u', $words) === 1);
 
         return $status === null ? [] : ['status' => $status];
+    }
+
+    public static function isOnOne(string $question): bool
+    {
+        return preg_match('/\s((واخد|واخده|ماخد|ماخده|في|اخد|اخدت) (ال)?|ب)(اجازه|عطله)\s|\son (leave|vacation)\s/u', ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ') === 1;
     }
 
     /** "Which request was approved": not the ones that wait. */

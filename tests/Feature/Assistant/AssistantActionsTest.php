@@ -382,7 +382,8 @@ class AssistantActionsTest extends TestCase
         $this->travelTo('2027-01-03 12:00:00'); // a Sunday
         $this->assignPolicy('سنوية', days: 21);
 
-        foreach (['قدم اجازة لسامي الحربي بكرة', 'اجازة سامي بكرة', 'request leave for سامي tomorrow'] as $text) {
+        config(['assistant.daily_turns_per_user' => 100]);
+        foreach (['قدم اجازة لسامي الحربي بكرة', 'اعمل اجازة ل سامي بكرة', 'اجازة سامي بكرة', 'request leave for سامي tomorrow'] as $text) {
             $this->assertSame('أقدم طلب إجازة لصاحب هذا الحساب فقط. الموظف يقدم طلبه من حسابه.', $this->propose($text, 'request_leave', ['start' => 'tuesday'])->json('answer'));
         }
         $this->assertStringContainsString('السبب', $this->propose('عايز إجازة سنوية لمدير الفرع بكرة', 'request_leave', [

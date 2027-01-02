@@ -145,6 +145,11 @@ class TurnService
         $question = $this->question($turn);
 
         $asks = $this->understanding->read($understood, $question, $this->before($turn));
+        // "Stop Sami, no no Noura", read as one request and a word beside it: all of it counts.
+        if (count($asks) === 1 && $this->understanding->isShort($question) && $this->prompt->takesBack($question)) {
+            $asks[0]['ask'] = $question;
+        }
+        $asks = array_values(array_filter($asks, fn (array $one) => $this->prompt->isOrder($one['ask']) || ! preg_match(Understanding::ASKS_NOTHING, ' '.Words::plain($one['ask']).' ')));
         // "Can we call the brand Bosch Tefal? Change it": one request, and not a question beside it.
         if (count($asks) > 1 && preg_match('/[؟?]\s*(?:يلا|غيره|غيرها|سميه|سميها|عدله|عدلها|نفذ|اعمله|اعملها|خليه|go|do it)[.!\s]*$/u', $question) && preg_match_all('/[؟?]/u', $question) === 1) {
             $asks = [['do' => 'edit', 'ask' => $question]];

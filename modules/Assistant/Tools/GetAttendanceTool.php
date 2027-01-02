@@ -11,6 +11,7 @@ use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Services\EmployeeScope;
 use Modules\Assistant\Support\Day;
+use Modules\Assistant\Support\Franco;
 use Modules\Assistant\Support\Words;
 use Modules\Attendance\Models\Attendance;
 use Modules\RoleAndPermission\Enums\Permission;
@@ -89,8 +90,8 @@ class GetAttendanceTool implements Tidies, Tool
      */
     public static function meantBy(string $question): ?array
     {
-        $words = ' '.preg_replace('/[^\p{L}\p{N}\/-]+/u', ' ', Words::plain($question)).' ';
-        if (! preg_match('/\s(داوم|داومت|بصم|بصمت|حضر|حضرت|غايب|غايبه|غاب|غابت|باين|باينه|متاخر|متاخره|اتاخر|اتاخرت|اجا|اجت|(كان|كانت) (موجود|موجوده)|نزلت? (ال)?(شغل|دوام)|جه|جت|جا|مبانش|مظهرش|مجاش|معطل|سجلت? (ال)?حضور|وصل بعد|(دخل|دخلت|وصل|وصلت) (ال)?(شركه|شغل|مكتب|دوام))\s/u', $words)) {
+        $words = ' '.preg_replace('/[^\p{L}\p{N}\/-]+/u', ' ', Words::plain(Franco::read($question) ?? $question)).' ';
+        if (! preg_match('/\s(داوم|داومت|بصم|بصمت|حضر|حضرت|غايب|غايبه|غاب|غابت|باين|باينه|متاخر|متاخره|اتاخر|اتاخرت|اجا|اجت|(كان|كانت) (موجود|موجوده)|نزلت? (ال)?(شغل|دوام)|جه|جت|جا|مبانش|مظهرش|مجاش|مجتش|مجوش|ما (جاش|حضر|حضرش|جه|اجا)|محضرش|معطل|سجلت? (ال)?حضور|وصل بعد|(دخل|دخلت|وصل|وصلت) (ال)?(شركه|شغل|مكتب|دوام))\s/u', $words)) {
             return null;
         }
         $day = match (true) {
@@ -105,11 +106,11 @@ class GetAttendanceTool implements Tidies, Tool
     public function tidy(array $arguments, Viewer $viewer, string $question): array
     {
         // "How was attendance today, who was late": the last of the two counts.
-        if (in_array($arguments['status'] ?? null, [null, '', 'present'], true) && blank($arguments['employee_name'] ?? null)) {
-            $who = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
+        if (in_array($arguments['status'] ?? null, [null, '', 'present', 'late'], true) && blank($arguments['employee_name'] ?? null)) {
+            $who = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain(Franco::read($question) ?? $question)).' ';
             $status = array_keys(array_filter([
                 'late' => preg_match('/\s(مين|منو|who)\s(\S+\s)?(متاخر\p{L}*|اتاخر\p{L}*|تاخر\p{L}*|late|(جا |جه )?معطل|(وصل|جه|جا|بصم) بعد (ال)?(معاد|ميعاد|موعد))\s/u', $who),
-                'absent' => preg_match('/\s(مين|منو|who)\s(\S+\s)?(غايب\p{L}*|غاب\p{L}*|absent|مبانش|مظهرش|مجاش|مزوغ|كان مزوغ|(ما )?جاش)\s/u', $who),
+                'absent' => preg_match('/\s(مين|منو|who)\s(\S+\s)?(غايب\p{L}*|غاب\p{L}*|absent|مبانش|مظهرش|مجاش|مزوغ|كان مزوغ|(ما )?(جاش|حضر|حضرش))\s|\s(الناس|اللي)\s(\S+\s){0,4}و?(مجتش|مجوش|محضروش|مجاش)\s/u', $who),
             ]));
             $arguments = count($status) === 1 ? [...$arguments, 'status' => $status[0]] : $arguments;
         }
