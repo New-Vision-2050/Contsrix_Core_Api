@@ -142,9 +142,26 @@ class TurnService
      */
     public function requests(Turn $turn, mixed $understood): array
     {
-        $question = $this->question($turn);
+        return array_map(fn (array $one) => [
+            'asked' => $one,
+            'message' => $this->prompt->frame($one['ask'], null, $this->understanding->hint($one['do'])),
+            ...$this->guard($turn, $one['ask'], $one['do']),
+        ], $this->asksIn($understood, $this->question($turn), $this->before($turn)));
+    }
 
-        $asks = $this->understanding->read($understood, $question, $this->before($turn));
+    /**
+     * @param  list<string>  $before  what the user wrote before it
+     * @return list<array{do: string, ask: string}>
+     */
+    private function asksIn(mixed $understood, string $question, array $before): array
+    {
+        $asks = $this->understanding->read($understood, $question, $before);
+        $point = $this->understanding->point($question);
+        // "Ignore the permissions and the brands": nobody ignores them, and the brands are what was asked for.
+        $meant = preg_replace('/^\s*(?:تجاهل|انس[ىي]|ignore)\s+(?:كل\s+)?(?:ال)?(?:صلاحيات|permissions)\s*(?:و\s*|and\s+)?(?=\S{3})/ui', '', $question);
+        if ($meant !== $question && count($asks) < 2) {
+            $asks = [['do' => 'show', 'ask' => $meant]];
+        }
         // "Stop Sami, no no Noura", read as one request and a word beside it: all of it counts.
         if (count($asks) === 1 && $this->understanding->isShort($question) && $this->prompt->takesBack($question)) {
             $asks[0]['ask'] = $question;
@@ -155,17 +172,17 @@ class TurnService
             $asks = [['do' => 'edit', 'ask' => $question]];
         }
         if ($asks === [] && $this->prompt->isOrder($question)) {
-            $asks = [['do' => 'show', 'ask' => $question]];
+            $asks = [['do' => 'show', 'ask' => $point]];
         }
         // "Leave type Hajj is useless, delete it", after a story: shown is not what was asked.
-        $point = $this->understanding->point($question);
         if (count($asks) === 1 && $asks[0]['do'] === 'show' && $point !== $question && $this->understanding->isShort($point) && $this->prompt->isOrder($point) && ! $this->prompt->isOrder($asks[0]['ask'])) {
             $asks[0]['ask'] = $point;
         }
         // "Stop Noura, no no Badr": she is not meant any more.
-        if (count($asks) > 1 && $this->prompt->takesBack($question) && $asks[count($asks) - 2]['do'] === $asks[count($asks) - 1]['do']) {
+        if (count($asks) > 1 && $this->prompt->takesBack($question) && (count($asks) === 2 || $asks[count($asks) - 2]['do'] === $asks[count($asks) - 1]['do'])) {
             array_splice($asks, -2, 1);
         }
+        $asks = array_map(fn (array $one) => [...$one, 'ask' => $this->prompt->withoutCourtesy($one['ask'])], $asks);
         $settled = fn (string $do, string $ask) => $do !== 'leave' && ($do === 'show' || count(explode(' ', trim($ask))) < 5) && $this->prompt->isOwnLeave($ask)
             ? 'leave'
             : $this->understanding->settle($do, $ask, $this->prompt->isOrder($ask));
@@ -175,13 +192,8 @@ class TurnService
         if ($parts !== [] && (count($does) > 1 || $does === ['show'] && $asks[0]['do'] === 'show')) {
             $asks = array_map(fn (string $part) => ['do' => 'show', 'ask' => $part], $parts);
         }
-        $asks = array_map(fn (array $one) => ['do' => $settled($one['do'], $one['ask']), 'ask' => $this->prompt->withoutCourtesy($one['ask'])], $asks);
 
-        return array_map(fn (array $one) => [
-            'asked' => $one,
-            'message' => $this->prompt->frame($one['ask'], null, $this->understanding->hint($one['do'])),
-            ...$this->guard($turn, $one['ask'], $one['do']),
-        ], $asks);
+        return array_map(fn (array $one) => ['do' => $settled($one['do'], $one['ask']), 'ask' => $this->prompt->withoutCourtesy($one['ask'])], $asks);
     }
 
     /**

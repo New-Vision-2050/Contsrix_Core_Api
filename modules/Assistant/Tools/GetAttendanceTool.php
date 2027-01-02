@@ -109,8 +109,8 @@ class GetAttendanceTool implements Tidies, Tool
         if (in_array($arguments['status'] ?? null, [null, '', 'present', 'late'], true) && blank($arguments['employee_name'] ?? null)) {
             $who = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain(Franco::read($question) ?? $question)).' ';
             $status = array_keys(array_filter([
-                'late' => preg_match('/\s(مين|منو|who)\s(\S+\s)?(متاخر\p{L}*|اتاخر\p{L}*|تاخر\p{L}*|late|(جا |جه )?معطل|(وصل|جه|جا|بصم) بعد (ال)?(معاد|ميعاد|موعد))\s/u', $who),
-                'absent' => preg_match('/\s(مين|منو|who)\s(\S+\s)?(غايب\p{L}*|غاب\p{L}*|absent|مبانش|مظهرش|مجاش|مزوغ|كان مزوغ|(ما )?(جاش|حضر|حضرش))\s|\s(الناس|اللي)\s(\S+\s){0,4}و?(مجتش|مجوش|محضروش|مجاش)\s/u', $who),
+                'late' => preg_match('/\s(مين|منو|مينو|منهو|شكون|who)\s(\S+\s)?(جا )?(متاخر\p{L}*|اتاخر\p{L}*|تاخر\p{L}*|late|(جا |جه )?معطل|(وصل|جه|جا|بصم) بعد (ال)?(معاد|ميعاد|موعد))\s/u', $who),
+                'absent' => preg_match('/\s(مين|منو|مينو|منهو|شكون|who)\s(\S+\s)?(غايب\p{L}*|غاب\p{L}*|absent|مبانش|مظهرش|مجاش|مزوغ|كان مزوغ|(ما )?(جاش|حضر|حضرش))\s|\s(الناس|اللي)\s(\S+\s){0,4}و?(مجتش|مجوش|محضروش|مجاش)\s/u', $who),
             ]));
             $arguments = count($status) === 1 ? [...$arguments, 'status' => $status[0]] : $arguments;
         }

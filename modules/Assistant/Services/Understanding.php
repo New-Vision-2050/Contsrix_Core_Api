@@ -25,8 +25,11 @@ class Understanding
     /** So many words are more than a request needs. */
     private const LONG = 15;
 
+    /** Words before the point that are a story, and no part of the request. */
+    private const STORY = 5;
+
     /** What ties two requests together. */
-    private const JOINS = '/\s(وكمان|كمان|وبعدين|وبعد كده|وبعدها|وبالمره|بالمره|وبرضه|وبردو|وايضا|ايضا|وفي نفس الوقت|ثم|ثانيا|تانيا|بالاضافه|ولو سمحت كمان|and also|also|and then|then|plus|as well as|secondly)\s|\s[+&]\s|\n/u';
+    private const JOINS = '/\s(وكمان|كمان|وبعدين|وبعد كده|وبعدها|وبالمر[هة]|بالمر[هة]|وبرض[هو]|وبردو|و[اأ]يضا|[اأ]يضا|وفي نفس الوقت|ثم|ثانيا|تانيا|ب[اإ]لاضاف[هة]|ولو سمحت كمان|and also|also|and then|then|plus|as well as|secondly)\s|\s[+&]\s|\n/u';
 
     /** "Anyway, what I need is ...": the story ends there. */
     private const TO_THE_POINT = '/^.*(?<!\p{L})(?:المهم(?: يعني)?|من ال[آا]خر|الخلاص[ةه]|الزبد[ةه]|باختصار|نرجع لموضوعنا|(?:و|ف)?طلبي(?: هو)?|(?:ف)?المطلوب(?: هو)?|(?:ف)?اللي (?:عايزه|عاوزه|محتاجه|[أا]بغاه|[أا]بيه)(?: هو| منك)?|anyway|long story short|bottom line|what i need is)(?!\p{L})[\s،,:]*(.+)$/usi';
@@ -91,13 +94,13 @@ class Understanding
     private const GIVES_ONE = '/\s(خلي|خلو|غير|عدل|ضيف|زود|شيل|امسح|احذف|فعل|وقف|اقفل|انقل|حط)\p{L}{0,2}\s/u';
 
     /** "I'll let you rest after that", "you are the best": nothing to be done. */
-    public const ASKS_NOTHING = '/^\s(و?بعدها |و?بعد كده )?ه?سيبك\s|^\s(انت|انتي|you are|you re)\s(the )?(احسن|اشطر|اذكي|افضل|اسوا|اغبي|غبي|حمار|شاطر|جامد|رائع|ممتاز|best|worst|stupid|great)\s|\s(ال)?(طقس|نكته|قصيده|ماتش|مضاد حيوي|weather|joke|poem)\s/u';
+    public const ASKS_NOTHING = '/^\s(و?بعدها |و?بعد كده )?ه?سيبك\s|^\s(انت|انتي|you are|you re)\s(the )?(احسن|اشطر|اذكي|افضل|اسوا|اغبي|غبي|حمار|شاطر|جامد|رائع|ممتاز|best|worst|stupid|great)\s|\s(ال)?(طقس|نكته|قصيده|ماتش|مضاد حيوي|باراسيتامول|دولار|weather|joke|poem)\s/u';
 
     /** "I forgot the phone of Badr": to be told. */
     private const FORGOT = '/\s(نسيت|ناسي|ناسيه|مش فاكر|مش فاكره|مش لاقي|مش لاقيه|ضاع مني)\s/u';
 
     /** "Details of the Dammam branch", "mail of Badr". */
-    private const TELLS_OF = '/^\s(بيانات|تفاصيل|معلومات|ميل|رقم|موبايل|جوال|ايميل|details of|info of)\s(?!.*(\d{3}|@|جديد|بقي|يبقي|خلي|غير|عدل))/u';
+    private const TELLS_OF = '/^\s(بيانات|تفاصيل|معلومات|ميل|رقم|موبايل|جوال|ايميل|details of|info of)\s(?!.*(\d{2}|@|جديد|بقي|يبقي|خلي|غير|عدل))/u';
 
     /** "Wireless headset 2052 riyals". */
     private const IS_PRICED = '/^\s(?!رقم|كوبون|سياس|امر|طلب)(\p{L}{3,}\s){1,4}\d{1,7}(\s(ريال|جنيه|درهم|دينار|sar|egp))?\s$/u';
@@ -190,6 +193,10 @@ class Understanding
         }
 
         $asks = $this->inTheirWords($asks, $question);
+        // The same message twice over, as what to look at and what to change: "make Khaled the broker of Noor".
+        if ($asks->count() > 1 && $this->isShort($question) && ! preg_match('/[،,.؟?+&\n:]/u', rtrim($question, " .?!\n")) && $this->splits($question) < 2) {
+            $asks = $asks->sortBy(fn (array $one) => in_array($one['do'], ['show', 'none'], true))->take(1)->map(fn (array $one) => ['do' => self::isQuestion($question) ? 'show' : $one['do'], 'ask' => $question])->values();
+        }
 
         // Its summary of a short message may leave out a word that matters: "the leaves that were refused".
         if ($asks->count() === 1 && $this->isShort($question) && (! $isPoint || ($this->isFrom($asks->first()['ask'], $written) && ! preg_match(self::SPEAKS_OF_THE_STORY, ' '.Words::plain($question).' ')))) {
@@ -221,7 +228,9 @@ class Understanding
     /** What is left of a long message once the story is over. */
     public function point(string $question): string
     {
-        return ! $this->isShort($question) && preg_match(self::TO_THE_POINT, trim($question), $found) && preg_match_all('/[\p{L}\p{N}]+/u', $found[1]) > 1 ? $found[1] : $question;
+        $count = fn (string $text) => (int) preg_match_all('/[\p{L}\p{N}]+/u', $text);
+
+        return preg_match(self::TO_THE_POINT, trim($question), $found) && $count($found[1]) > 0 && $count($question) - $count($found[1]) > self::STORY ? $found[1] : $question;
     }
 
     /**
@@ -237,8 +246,26 @@ class Understanding
         $words = fn (string $text) => array_filter(preg_split('/[^\p{L}\p{N}]+/u', Words::plain($text)), fn (string $word) => mb_strlen($word) > 2);
         $isWhole = count($parts) > 1 && count($parts) === $asks->count()
             && $asks->every(fn (array $one, int $at) => array_diff($words($one['ask']), $words($parts[$at])) === []);
+        if ($isWhole) {
+            return $asks->map(fn (array $one, int $at) => [...$one, 'ask' => $parts[$at]]);
+        }
+        // It says one of them in other words, leaves one out or has one too many: what was written counts.
+        $parts = $asks->count() > 1 ? $this->parts($question) : [];
 
-        return $isWhole ? $asks->map(fn (array $one, int $at) => [...$one, 'ask' => $parts[$at]]) : $asks;
+        return $parts === [] ? $asks : collect($parts)->map(function (string $part, int $at) use ($asks, $words) {
+            $shared = fn (array $one) => count(array_intersect($words($one['ask']), $words($part)));
+            $best = $asks->sortByDesc($shared)->values()->first();
+            $best = $shared($best) > 0 ? $best : $asks[$at] ?? null;
+            // "And move him to Jeddah": who he is was said before, and the model wrote it out.
+            $isOfHim = $best !== null && preg_match('/^\s*و?\p{L}{2,}(?:ه|ها|هم)(?:\s|$)/u', $part) === 1;
+
+            return ['do' => $best['do'] ?? 'show', 'ask' => $isOfHim ? $best['ask'] : $part];
+        });
+    }
+
+    private function splits(string $question): int
+    {
+        return count(array_filter(array_map(trim(...), preg_split(self::JOINS, $question)), filled(...)));
     }
 
     public function isShort(string $question): bool
@@ -280,6 +307,7 @@ class Understanding
             preg_match(self::FORGOT, $words) === 1 && ! preg_match('/\d{3}/', $words), $isChange && preg_match(self::TELLS_OF, $words) === 1 => 'show',
             // "The leaves that were approved": to be read, and none to be asked for.
             $do === 'leave' && preg_match('/\s(ال)?(اجازات|طلبات)\s/u', $words) === 1 && GetLeavesTool::meantBy($ask) !== null => 'show',
+            $do === 'leave' && preg_match('/\s(ورايا|عليا|مهام|تاسكات|مهامي|تاسكاتي)\s/u', $words) === 1 && ! preg_match('/\s(ا?جازه|leave|off)\s/u', $words) => 'show',
             $do === 'leave' && preg_match(self::DELETES, $words) === 1 => 'delete',
             $do === 'add' && ! $isNew && preg_match(self::IS_PRICED, $words) === 1 => 'edit',
             // "A policy called Housing Advance, at most 27000": nobody said that it is there.
@@ -305,7 +333,7 @@ class Understanding
             $do === 'add' && ! $isNew && preg_match(self::NAMES_MANY, $words) === 1 => 'show',
             $do === 'add' && ! $isNew && $isOrder && ! preg_match(self::MAY_BE_NEW, ' '.Words::plain($ask).' ') && ! preg_match(self::NEW_ONE, ' '.Words::plain($ask).' ') => 'edit',
             $isChange => $do,
-            preg_match(ChangeRecordTool::TAKES_AWAY, $words) === 1 => 'delete',
+            preg_match(ChangeRecordTool::TAKES_AWAY, $words) === 1 && $this->isShort($ask) => 'delete',
             $isNew, preg_match('/\s(عايز|عاوز|محتاج|ابغي|ابي|بدي)\s\S+\s\S+\sعلي (ال)?مشروع\s/u', $words) === 1, preg_match(self::NEW_ONE, ' '.Words::plain($ask).' ') === 1 => 'add',
             default => 'edit',
         };

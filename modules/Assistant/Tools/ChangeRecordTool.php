@@ -229,6 +229,8 @@ class ChangeRecordTool implements WriteTool
         if ($arguments['action'] === 'edit' && preg_match(self::SWITCHES_OFF, ' '.Words::plain($message).' ')) {
             $arguments['values'] = array_map(fn (mixed $value) => match (true) {
                 $value === true => false,
+                // "Stop Sami, no no Noura": she is the one to stop, and is not to be put back.
+                $value === 'active' && ! preg_match('/\s[وف]?(فعل|شغل|رجع|activate|enable)/u', $plain) => 'inactive',
                 in_array($value, ['pending', 'suspended', 'paused', 'frozen', 'disabled'], true) => 'inactive',
                 default => $value,
             }, $arguments['values'] ?? []);

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Modules\Assistant\Services\SystemPrompt;
+use Modules\Assistant\Services\TurnService;
 use Modules\Assistant\Services\Understanding;
 use Modules\Assistant\Support\Contact;
 use Modules\Assistant\Support\Day;
@@ -23,6 +24,7 @@ use Modules\Company\CompanyCore\Models\Domain;
 use Modules\JobTitle\Models\JobTitle;
 use Modules\RoleAndPermission\Enums\Permission;
 use Modules\User\Models\User;
+use ReflectionMethod;
 use Tests\Support\CreatesCompanies;
 use Tests\Support\TalksToAssistant;
 use Tests\TestCase;
@@ -351,6 +353,14 @@ class AssistantTurnTest extends TestCase
         $this->assertSame(['show', 'edit'], array_column(array_column($requests, 'asked'), 'do'));
         $this->assertStringContainsString('انقل سامي الحربي فرع جدة', $requests[1]['message']);
         $this->assertStringNotContainsString('زحمة', $requests[1]['message']);
+        // Two requests that it took for one, and a story before them that is none.
+        $asks = new ReflectionMethod(TurnService::class, 'asksIn');
+        $this->assertSame([['edit', 'خلي سامي يمسك مشروع المول'], ['show', 'العميل الأفق عنوانه فين']], array_map(array_values(...), $asks->invoke(
+            app(TurnService::class), 'show: خلي سامي يمسك مشروع المول وبالمرة العميل الأفق عنوانه فين', 'خلي سامي يمسك مشروع المول وبالمرة العميل الأفق عنوانه فين', [],
+        )));
+        $this->assertSame([['show', 'الوظايف المسجلة عندنا']], array_map(array_values(...), $asks->invoke(
+            app(TurnService::class), 'show: المسميات الوظيفية', 'كنا بنتكلم عن مشروع النخيل وخلصناه ومستعجل امشي وسايب السباك، من الآخر الوظايف المسجلة عندنا وياريت من غير لف ودوران', [],
+        )));
         // A number or a request that the user did not write.
         $this->assertSame([], $read('edit: رقم سامي الحربي 0551112222'));
         $this->assertSame([], $read('delete: احذف العميل شركة الأفق القابضة'));
