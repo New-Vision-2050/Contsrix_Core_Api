@@ -110,6 +110,10 @@ class FindRecordsTool implements Tidies, Tool
      */
     public function tidy(array $arguments, Viewer $viewer, string $question): array
     {
+        // "The brands that we work with": no name at all.
+        if (preg_match('/^(?:(?:اللي|عندنا|شغالين|بيها|معانا|الموجوده?|الموجودين|المتاحه?|كلها|كلهم|الشركه|all|ours?)\s*)+$/u', Words::plain($arguments['name'] ?? null))) {
+            unset($arguments['name']);
+        }
         $record = $this->catalog->find($arguments['type']);
         $field = Arr::first($record->fields, fn (Field $field) => $field->name === 'project');
         $name = $arguments['name'] ?? null;
