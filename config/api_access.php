@@ -48,11 +48,9 @@ return [
     // While a check is off, write down who it would refuse. `php artisan permissions:refusals` counts them.
     'watch' => (bool) env('API_ACCESS_WATCH', true),
 
-    // These asked for a permission of their own before they got a rule, so the switch does not open them
+    // These asked for a permission of their own before they got a rule, or did not exist: the switch does not open them
     'always_enforced' => [
         'GET advance-requests/{id}',
-        'GET companies/brokers',
-        'GET companies/clients',
         'GET companies/company-profile/company-branches',
         'GET company-users/show-identity-data/{id?}',
         'GET leave-requests/{id}',
@@ -61,8 +59,20 @@ return [
         'GET users/admin-users',
         'GET users/{id}',
         'DELETE projects/notifications/{id}',
+        'DELETE projects/{project}/order-permits/{id}',
+        'POST company-users/brokers/export',
+        'POST company-users/clients/export',
         'POST company-users/identity-data/{id?}',
         'POST projects/notifications',
+    ],
+
+    // Asked for this permission before, and for others now. While the switch is off, the old one is what counts
+    'until_enforced' => [
+        'GET companies/brokers' => 'COMPANY_LIST',
+        'GET companies/clients' => 'COMPANY_LIST',
+        'GET job_types/export' => 'ORGANIZATION_JOB_TYPE_VIEW',
+        'PUT user_professional_data/{id}' => 'PROFILE_CONTRACT_WORK_VIEW',
+        'DELETE user_professional_data/{id}' => 'PROFILE_CONTRACT_WORK_VIEW',
     ],
 
     // Programs that are about all the companies. Their permissions count in the central company only, whoever holds them

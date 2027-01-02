@@ -7,6 +7,7 @@ namespace Modules\Project\ProjectType\Services;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\Project\ProjectType\Models\ProjectDistrict;
 use Modules\Project\ProjectType\Repositories\ProjectDistrictRepository;
+use Modules\RoleAndPermission\Access\AccessSwitches;
 use Modules\RoleAndPermission\Access\ProjectRoleAccess;
 
 class ProjectDistrictService
@@ -19,7 +20,9 @@ class ProjectDistrictService
 
     public function list(): Collection
     {
-        return ProjectDistrict::query()->whereIn('project_id', $this->projects->readable(auth('api')->user()))->orderBy('id')->get();
+        return ProjectDistrict::query()
+            ->when(AccessSwitches::any(), fn ($query) => $query->whereIn('project_id', $this->projects->readable(auth('api')->user())))
+            ->orderBy('id')->get();
     }
 
     public function get(int $id): ProjectDistrict

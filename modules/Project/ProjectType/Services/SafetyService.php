@@ -20,6 +20,7 @@ use Modules\Project\ProjectType\Models\Violation;
 use Modules\Project\ProjectType\Notifications\SafetyTaskAssigned as SafetyTaskAssignedNotification;
 use Illuminate\Http\UploadedFile;
 use Modules\Project\ProjectType\Repositories\SafetyRecordRepository;
+use Modules\RoleAndPermission\Access\AccessSwitches;
 use Modules\RoleAndPermission\Access\ProjectRoleAccess;
 use Modules\Shared\Media\Services\FileUploadService;
 use Modules\User\Models\User;
@@ -116,9 +117,9 @@ class SafetyService
 
         $notification = ProjectNotification::query()
             ->where('notification_number', $query)
-            ->where(fn ($mine) => $mine
+            ->when(AccessSwitches::any(), fn ($all) => $all->where(fn ($mine) => $mine
                 ->whereIn('project_id', $this->projects->readable($user, ['PROJECT_NOTIFICATION', 'PROJECT_SAFETY'], ['PROJECT_NOTIFICATION_LIST', 'PROJECT_NOTIFICATION_VIEW']))
-                ->orWhereJsonContains('assigned_user_ids', (string) $user->id))
+                ->orWhereJsonContains('assigned_user_ids', (string) $user->id)))
             ->with([
                 'contractor' => fn ($q) => $q->withoutGlobalScopes(),
                 'project' => fn ($q) => $q->withoutGlobalScopes(),
@@ -134,9 +135,9 @@ class SafetyService
 
         $orderPermit = ProjectOrderPermit::query()
             ->where('name', $query)
-            ->where(fn ($mine) => $mine
+            ->when(AccessSwitches::any(), fn ($all) => $all->where(fn ($mine) => $mine
                 ->whereIn('project_id', $this->projects->readable($user, ['PROJECT_WORK_ORDER', 'PROJECT_SAFETY']))
-                ->orWhere('employee_id', (string) $user->id))
+                ->orWhere('employee_id', (string) $user->id)))
             ->with([
                 'contractor' => fn ($q) => $q->withoutGlobalScopes(),
                 'department',

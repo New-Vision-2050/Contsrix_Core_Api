@@ -28,6 +28,8 @@ class AccessRefusalsTest extends TestCase
     use CreatesRecords;
     use DatabaseTransactions;
 
+    private const REFUSAL = 'User does not have the right permissions.';
+
     private Company $company;
 
     private User $user;
@@ -130,6 +132,59 @@ class AccessRefusalsTest extends TestCase
 
         $this->artisan('permissions:refusals', ['--seal' => 'x'])->assertFailed();
         $this->artisan('permissions:refusals')->assertSuccessful();
+    }
+
+    public function test_no_answer_gets_shorter_while_both_checks_are_off(): void
+    {
+        $other = $this->createCompany();
+        $stranger = $this->createEmployee($other);
+        $this->row('stakeholders', ['company_id' => (string) $other->id]);
+        $this->row('users_can_access_management_hierarchies', ['user_id' => (string) $stranger->id]);
+        $this->row('projects_districts', ['project_id' => $this->project($other)]);
+        $this->row('audits', ['user_id' => (string) $stranger->id]);
+        $this->hold('PROJECT_MANAGEMENT_LIST');
+
+        foreach (['stakeholders', 'management_hierarchies/user-access', 'projects-districts', 'users'] as $list) {
+            config(['api_access.enforced' => false, 'company_records.enforced' => false]);
+            $off = $this->send($list)->assertOk()->json('payload');
+            config(['api_access.enforced' => true, 'company_records.enforced' => true]);
+            $on = $this->send($list)->json('payload') ?? [];
+
+            $this->assertGreaterThan(strlen((string) json_encode($on)), strlen((string) json_encode($off)), $list);
+        }
+        $this->assertContains('short', array_column($this->lines('users'), 1), 'Whoever would get a shorter answer is written down.');
+    }
+
+    public function test_a_permission_that_was_enough_before_is_enough_while_the_rules_are_off(): void
+    {
+        config(['api_access.enforced' => false, 'company_records.enforced' => false]);
+        $this->hold('ORGANIZATION_JOB_TYPE_VIEW');
+        $this->send('job_types/export')->assertOk();
+        $this->assertSame([['GET job_types/export', 'rule', 0, 'Mozilla', 1]], $this->lines('job_types/export'));
+
+        config(['api_access.enforced' => true]);
+        $this->send('job_types/export')->assertNotFound();
+
+        config(['api_access.enforced' => false]);
+        $this->user = $this->createEmployee($this->company);
+        $this->send('job_types/export')->assertNotFound();
+    }
+
+    public function test_a_permission_about_all_companies_counts_everywhere_while_the_company_check_is_off(): void
+    {
+        $this->hold('COMPANY_LIST');
+        $this->assertSame(self::REFUSAL, $this->send('companies/brokers')->json('error'));
+
+        config(['api_access.enforced' => false, 'company_records.enforced' => false]);
+        $this->send('companies/brokers')->assertOk();
+        $this->assertSame(1, DB::table('api_access_refusals')->where(['route' => 'GET companies/brokers', 'kind' => 'rule', 'blocked' => 0])->count());
+
+        // Nor does it open what was closed: these didn't show the companies before
+        $this->user = $this->createEmployee($this->company);
+        $this->hold('COMPANY_VIEW');
+        $this->hold('CLIENT_REQUEST_VIEW');
+        $this->send('companies')->assertNotFound();
+        $this->send('companies/brokers')->assertNotFound();
     }
 
     /** @return list<array{string, string, int, string, int}> */

@@ -29,7 +29,7 @@ class HeldPermissions
             }
         }
 
-        $names = SeesWhatItChanges::names($names);
+        $names = self::enough($user, $names);
 
         return $this->holds($user, fn (Permission $permission) => in_array($permission->name, $names, true)
             || array_filter($programs, fn (string $program) => self::covers($program, $permission->name)) !== []);
@@ -75,22 +75,48 @@ class HeldPermissions
     }
 
     /**
+     * The permissions that are enough for this user where these are asked for: also the ones that change what these show, and
+     * without the ones that don't count for them.
+     *
+     * @param  list<string>  $names
+     * @return list<string>
+     */
+    public static function enough(User $user, array $names): array
+    {
+        $outside = self::namesOutsideCentral($user);
+
+        return array_values(array_filter(
+            SeesWhatItChanges::names($names),
+            // While the company check is off: as it was before it, so only what is asked for
+            fn (string $name) => ! $outside($name) && (AccessSwitches::companies() || in_array($name, $names, true) || ! self::isAboutAllCompanies($name)),
+        ));
+    }
+
+    /** Programs that are about all the companies, see `central_only` in config/api_access.php */
+    private static function isAboutAllCompanies(string $name): bool
+    {
+        foreach (config('api_access.central_only') as $program) {
+            if (self::covers($program, $name)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Tells the permissions that don't count for this user: the ones about all the companies, for a user of one of them.
      *
      * @return callable(string): bool
      */
-    public static function namesOutsideCentral(User $user): callable
+    private static function namesOutsideCentral(User $user): callable
     {
         $isCentral = null;
 
         return function (string $name) use ($user, &$isCentral): bool {
-            foreach (config('api_access.central_only') as $program) {
-                if (self::covers($program, $name)) {
-                    return ! ($isCentral ??= CompanyRecords::isOfCentralCompany($user));
-                }
-            }
-
-            return false;
+            return AccessSwitches::companies()
+                && self::isAboutAllCompanies($name)
+                && ! ($isCentral ??= CompanyRecords::isOfCentralCompany($user));
         };
     }
 

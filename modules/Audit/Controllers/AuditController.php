@@ -15,6 +15,8 @@ use Modules\Audit\Requests\GetAuditListRequest;
 use Modules\Audit\Requests\GetAuditRequest;
 use Modules\Audit\Services\AuditCRUDService;
 use Modules\RoleAndPermission\Access\AccessRecords;
+use Modules\RoleAndPermission\Access\AccessRefusals;
+use Modules\RoleAndPermission\Access\AccessSwitches;
 use Modules\RoleAndPermission\Access\ApiAccess;
 use OwenIt\Auditing\Models\Audit;
 use Ramsey\Uuid\Uuid;
@@ -25,6 +27,7 @@ class AuditController extends Controller
         private AuditCRUDService   $auditService,
         private DeleteAuditHandler $deleteAuditHandler,
         private ApiAccess $access,
+        private AccessRefusals $refusals,
     )
     {
     }
@@ -101,10 +104,17 @@ class AuditController extends Controller
      */
     private function whose(Request $request): array
     {
-        $user = auth('api')->user();
-        if ($this->access->allows($request, ['LOG_LIST'])) {
+        $holds = fn (Request $asked) => $this->access->allows($asked, ['LOG_LIST']);
+        if (! AccessSwitches::rules()) {
+            $this->refusals->watch($request, AccessRefusals::SHORT, $holds);
+
             return [];
         }
+        if ($holds($request)) {
+            return [];
+        }
+
+        $user = auth('api')->user();
 
         $userIds = AccessRecords::valuesOf($request, ['user_id']) ?: [(string) $user->id];
 

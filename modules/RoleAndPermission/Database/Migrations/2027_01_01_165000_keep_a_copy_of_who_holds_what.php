@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * The next migrations give new permissions to roles and packages, and that can't be rolled back. These copies show what
- * everyone held before them. Drop them once nobody needs to look.
+ * everyone held before them. Drop them by hand once nobody needs to look.
  */
 return new class extends Migration
 {
@@ -21,10 +21,6 @@ return new class extends Migration
         }
     }
 
-    public function down(): void
-    {
-        foreach (self::TABLES as $table) {
-            Schema::dropIfExists("before_2027_{$table}");
-        }
-    }
+    /** The copies stay: without them nothing would say what was added. */
+    public function down(): void {}
 };

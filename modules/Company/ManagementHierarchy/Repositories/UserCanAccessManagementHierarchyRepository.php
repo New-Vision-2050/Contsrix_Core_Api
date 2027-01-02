@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Company\ManagementHierarchy\Models\ManagementHierarchy;
 use Modules\Company\ManagementHierarchy\Models\UserCanAccessManagementHierarchy;
 use Modules\Company\ManagementHierarchy\DTO\AssignUsersToManagementHierarchyDTO;
+use Modules\RoleAndPermission\Access\AccessSwitches;
 use Modules\User\Models\User;
 
 /**
@@ -103,7 +104,8 @@ class UserCanAccessManagementHierarchyRepository extends BaseRepository
     public function getAllWithPagination(?int $page = null, ?int $perPage = 10): Collection
     {
         // The table doesn't say whose it is, its users do
-        return $this->model->newQuery()->whereHas('user', fn ($user) => $user->where('company_id', tenant('id')))
+        return $this->model->newQuery()
+            ->when(AccessSwitches::companies(), fn ($query) => $query->whereHas('user', fn ($user) => $user->where('company_id', tenant('id'))))
             ->forPage($page, $perPage)->orderByDesc('created_at')->get();
     }
 }
