@@ -255,6 +255,7 @@ return [
             'POST assistant/turn/files/read',
             'POST assistant/turn/finish',
             'POST assistant/turn/tools/{tool}',
+            'POST assistant/turn/understood',
         ],
         'The shop that visitors see' => [
             'GET ecommerce/website/banners',

@@ -1,5 +1,5 @@
 import { config } from "./config.ts";
-import type { Ask, Prompt, ToolCall, TurnContext } from "./providers/types.ts";
+import type { Ask, Prompt, Request, ToolCall, TurnContext } from "./providers/types.ts";
 
 export class TurnRefused extends Error {}
 
@@ -34,9 +34,14 @@ export class Backend {
     return this.#call("GET", "", undefined, signal);
   }
 
-  async tool(call: ToolCall, signal: AbortSignal): Promise<ToolOutput> {
+  async tool(call: ToolCall, signal: AbortSignal, asked?: Request["asked"] & { is_first: boolean }): Promise<ToolOutput> {
     const path = `/tools/${encodeURIComponent(call.name)}`;
-    return output(await this.#call("POST", path, { arguments: call.arguments }, signal));
+    return output(await this.#call("POST", path, { arguments: call.arguments, ...(asked && { asked }) }, signal));
+  }
+
+  /** What the model made of the message. Gives the requests in it, or none when there is nothing to go by. */
+  async understood(answer: unknown, signal: AbortSignal): Promise<Request[]> {
+    return (await this.#call<{ requests: Request[] }>("POST", "/understood", { answer }, signal)).requests;
   }
 
   async file(id: string, signal: AbortSignal): Promise<Uint8Array> {

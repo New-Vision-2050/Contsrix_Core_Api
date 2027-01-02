@@ -30,6 +30,7 @@ Route::middleware([AuthenticateService::class, AuthenticateTurn::class])->prefix
     Route::get('/files/{file}', [TurnController::class, 'file']);
     Route::post('/files/read', [TurnController::class, 'read']);
     Route::post('/files/fill', [TurnController::class, 'fill']);
+    Route::post('/understood', [TurnController::class, 'understood']);
     Route::post('/tools/{tool}', [TurnController::class, 'tool']);
     Route::post('/finish', [TurnController::class, 'finish']);
 });

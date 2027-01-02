@@ -37,15 +37,15 @@ class ChangeRecordTool implements WriteTool
 
     private const POINTS_AT = [...self::POINTS_AT_THE_OTHER, 'التانيه', 'الثانيه', 'الاول', 'الاولي', 'الاخير', 'الاخيره', 'ده', 'دا', 'دي', 'هذا', 'هذه', 'it', 'this', 'that'];
 
-    private const TAKES_AWAY = '/\s[وفب]?[اتن]?(شيل|امسح|احذف|طلع|خرج|remove|delete|take)(ه|ها|هم|وه|وها|ي|يه|يها|لي)?\s/u';
+    private const TAKES_AWAY = '/\s[وفب]?[اتن]?(شيل|امسح|احذف|طلع|خرج|سحب|طرد|استبعد|remove|delete|take|kick)(ه|ها|هم|وه|وها|ي|يه|يها|لي)?\s/u';
 
-    private const ADDS = '/\s[وف]?([انت]?(ضيف|سجل|زود|عين|عمل|كريت)|اضف|انشئ|اضافه|تسجيل|تعيين|add|create|new|hire|(ال)?جديده?)(ه|ها|ي|لي)?\s/u';
+    private const ADDS = '/\s[وف]?([انت]?(ضيف|سجل|زود|عين|عمل|كريت|ضم|فتح|نزل|دخل)|دخلنا|بقي عندنا|اضف|انشئ|اضافه|تسجيل|تعيين|add|create|new|hire|(ال)?جديده?)(ه|ها|ي|لي)?\s/u';
 
     private const STOPS = '/\s[وف]?([انتي]?وقف|عطل|سكر|stop|pause|disable)(ه|ها|ي|لي)?\s/u';
 
     private const PEOPLE = ['employee', 'client', 'broker'];
 
-    private const SAME_FIELD = ['status' => ['active', 'is_active'], 'active' => ['is_active', 'status'], 'title' => ['name'], 'name' => ['title', 'number'], 'mobile' => ['phone'], 'discount' => ['discount_value', 'discount_amount'], 'discount_value' => ['discount_amount'], 'discount_amount' => ['discount_value'], 'quantity' => ['stock']];
+    private const SAME_FIELD = ['status' => ['active', 'is_active'], 'active' => ['is_active', 'status'], 'title' => ['name'], 'name' => ['title', 'number'], 'mobile' => ['phone'], 'discount' => ['discount_value', 'discount_amount'], 'discount_value' => ['discount_amount'], 'discount_amount' => ['discount_value'], 'quantity' => ['stock'], 'end_date' => ['expire_date', 'permit_end_date', 'to'], 'expire_date' => ['end_date'], 'expiry_date' => ['expire_date', 'end_date'], 'date' => ['start_date', 'from'], 'start_date' => ['from', 'permit_start_date'], 'value' => ['project_value', 'discount_amount'], 'price' => ['project_value']];
 
     public function __construct(
         private readonly RecordCatalog $catalog,
@@ -187,6 +187,8 @@ class ChangeRecordTool implements WriteTool
             $arguments['action'] = 'delete';
         }
 
+        $arguments = $this->addedOrEdited($arguments, $viewer, $message);
+
         // "Send Layla to Jeddah": she works here already, and nobody asked to add anyone.
         $values = $arguments['values'] ?? [];
         $name = trim(($values['first_name'] ?? '').' '.($values['last_name'] ?? ''));
@@ -224,6 +226,38 @@ class ChangeRecordTool implements WriteTool
         }
 
         return [...$arguments, 'type' => $others->first(), ...($arguments['action'] === 'edit' && $values !== [] ? ['values' => $values] : [])];
+    }
+
+    /**
+     * "Register the employee Emad Zidan": the model edits someone who isn't there. "The coupon Opening, extend
+     * it": it adds one that is. Which of the two it is, is known here. Inside a project only the user knows.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function addedOrEdited(array $arguments, Viewer $viewer, string $message): array
+    {
+        $record = $this->record($arguments);
+        $isNew = preg_match(self::ADDS, ' '.Words::plain($message).' ') === 1;
+        $values = $arguments['values'] ?? [];
+        $nameKeys = ['name', 'title', 'first_name', 'last_name'];
+        $name = $arguments['action'] === 'add' ? $this->nameIn(Arr::only($values, $nameKeys)) : trim((string) ($arguments['name'] ?? ''));
+        if ($name === '' || $values === [] || filled($record->within) || ! in_array($arguments['action'], ['add', 'edit'], true)) {
+            return $arguments;
+        }
+        $isThere = fn () => Picker::matches($record->lookup->names($viewer, [], $name), $name);
+
+        if ($arguments['action'] === 'edit' && $isNew && isset($record->routes['add']) && $this->nameIn(Arr::only($values, $nameKeys)) === ''
+            && $isThere()->isEmpty() && str_contains(Words::plain($message), Words::plain($name))) {
+            return $this->tidy([...$arguments, 'action' => 'add']);
+        }
+        $changes = Arr::except($values, [...$nameKeys, 'name_en', 'title_en']);
+        if ($arguments['action'] === 'add' && ! $isNew && isset($record->routes['edit']) && $arguments['type'] !== 'employee' && $changes !== []
+            && $isThere()->filter(fn (string $one) => Words::plain($one) === Words::plain($name))->count() === 1) {
+            return [...$arguments, 'action' => 'edit', 'name' => $name, 'values' => $changes];
+        }
+
+        return $arguments;
     }
 
     /** Most of the letters are the same: one of the two is the other, written wrong. */

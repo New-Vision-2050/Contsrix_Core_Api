@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Tools;
 
+use Carbon\CarbonImmutable;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
@@ -83,6 +84,8 @@ class GetAttendanceTool implements Tool
     {
         $today = Day::today()->toDateString();
         $day = Day::resolve($arguments['day']);
+        // "On 16 December", said in January: nobody has come in on a day that is still to come.
+        $day = $day > $today && ! in_array($arguments['day'], Day::COMING, true) ? CarbonImmutable::parse($day)->subYearNoOverflow()->toDateString() : $day;
 
         $people = $this->employees->query($viewer, ['name' => $arguments['employee_name'] ?? null]);
 

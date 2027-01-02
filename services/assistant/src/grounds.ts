@@ -16,12 +16,16 @@ function plain(text: string): string {
  * without a tool: an address that nobody wrote was made up. A question and a "there is none" state nothing.
  */
 export function isGrounded(answer: string, conversation: string[]): boolean {
-  if (/[؟?]/.test(answer) || SAYS_NO.test(answer)) return true;
+  if (/[؟?]/.test(answer)) return true;
 
   const known = plain(conversation.join(" "));
+  // "100%, nobody was late": the "nobody" doesn't make the number true.
+  if ((plain(answer).match(/\d{2,}/g) ?? []).some((number) => !known.includes(number))) return false;
+  if (SAYS_NO.test(answer)) return true;
+
   const unknown = (plain(answer).match(/[\p{L}\p{N}]+/gu) ?? [])
     .map((word) => word.replace(/^[وف]?(بال|لل|[بلك]?ال)?(?=\p{L}{3})/u, ""))
     .filter((word) => word.length > 2 && !known.includes(word));
 
-  return unknown.length < 2 && !unknown.some((word) => /^\d{3,}$/.test(word));
+  return unknown.length < 2;
 }

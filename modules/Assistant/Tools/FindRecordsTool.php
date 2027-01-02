@@ -17,6 +17,7 @@ use Modules\Assistant\Services\RecordCatalog;
 use Modules\Assistant\Services\RecordForm;
 use Modules\Assistant\Services\RecordPermissions;
 use Modules\Assistant\Support\Picker;
+use Modules\Assistant\Support\Sounds;
 use Modules\Assistant\Support\Words;
 
 /** Reads the kinds of record that change_record changes, and that have no tool of their own for reading. */
@@ -133,7 +134,7 @@ class FindRecordsTool implements Tool
 
         return collect([$wanted, Words::withoutKind($wanted, $record->label()), Words::withoutAnd($wanted)])
             ->map(fn (?string $name, int $at) => $at > 0 && blank($name) ? collect() : Picker::matches($names, $name))
-            ->first(fn (Collection $found) => $found->isNotEmpty(), collect());
+            ->first(fn (Collection $found) => $found->isNotEmpty(), fn () => Sounds::like($names, $wanted));
     }
 
     /**

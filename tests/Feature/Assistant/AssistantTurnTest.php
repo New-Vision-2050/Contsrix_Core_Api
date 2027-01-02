@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use Modules\Assistant\Services\SystemPrompt;
 use Modules\Assistant\Support\Contact;
 use Modules\Assistant\Support\Franco;
+use Modules\Assistant\Support\Sounds;
 use Modules\Assistant\Support\Spoken;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\Company\CompanyCore\Models\Domain;
@@ -72,6 +73,23 @@ class AssistantTurnTest extends TestCase
         ] as $typed => $arabic) {
             $this->assertSame($arabic, Franco::read($typed), $typed);
         }
+    }
+
+    public function test_a_name_is_found_by_its_sound_and_with_one_letter_wrong(): void
+    {
+        $names = collect(['يوسف حداد', 'نورة الدوسري', 'نورة القحطاني', 'عبدالرحمن الغامدي', 'فيليبس', 'بوش', 'سمير علي', 'سامر علي']);
+        $like = fn (string $wanted) => Sounds::like($names, $wanted)->values()->all();
+
+        $this->assertSame(['يوسف حداد'], $like('youssef haddad'));
+        $this->assertSame(['عبدالرحمن الغامدي'], $like('3abdelrahman el ghamdy'));
+        $this->assertSame(['نورة الدوسري', 'نورة القحطاني'], $like('noura'));
+        $this->assertSame(['فيليبس'], $like('philips'));
+        $this->assertSame(['فيليبس'], $like('فيلبس'));
+        $this->assertSame(['بوش'], $like('bosch'));
+        // Another short name is another person, and not a wrong letter.
+        $this->assertSame([], $like('سمر'));
+        $this->assertSame([], $like('محمد'));
+        $this->assertSame([], $like(''));
     }
 
     public function test_numbers_that_were_said_as_words_are_read(): void
@@ -241,6 +259,7 @@ class AssistantTurnTest extends TestCase
         $this->assertStringContainsString('«باكر» = tomorrow', $facts('أبي إجازة باكر'));
         $this->assertStringContainsString('«ما جو» = absent', $facts('الناس الما جو أمس'));
         $this->assertStringNotContainsString('absent', $facts('سامي جه ولا ما جاش'));
+        $this->assertStringContainsString('«اول امبارح» = '.now()->subDays(2)->toDateString(), $facts('مين غاب أول امبارح'));
         $this->assertStringNotContainsString('=', $facts('هلا والله'));
     }
 
@@ -249,7 +268,7 @@ class AssistantTurnTest extends TestCase
         $isOrder = fn (string $text) => app(SystemPrompt::class)->asksForChange($text);
         config(['assistant.writes' => ['*']]);
 
-        foreach (['سعر الساعة الذهبية 90', 'جوال ليلى 0550000000', 'الرمز البريدي للعميل سعد 12345', 'ghayar se3r el sa3a'] as $order) {
+        foreach (['سعر الساعة الذهبية 90', 'رقم ليلى الشهري 0550000000', 'جوال ليلى 0550000000', 'الرمز البريدي للعميل سعد 12345', 'ghayar se3r el sa3a'] as $order) {
             $this->assertTrue($isOrder($order), $order);
         }
         foreach (['سعر الساعة الذهبية كام', 'مين صاحب جوال 0550000000', 'جوال ليلى', 'هات تاريخ 2027', 'أمر عمل 120'] as $question) {
@@ -270,6 +289,44 @@ class AssistantTurnTest extends TestCase
         $this->finish($token);
         $token = $this->send('هات رقم سامي الحربي')->json('payload.stream_token');
         $this->assertNotNull($this->tool($token, 'find_records', ['type' => 'employee', 'name' => 'سامي'])->assertJsonPath('total', 1)->json('answer'));
+    }
+
+    public function test_a_long_message_is_read_as_the_requests_in_it(): void
+    {
+        config(['assistant.writes' => ['*']]);
+        $this->grant($this->actor, Permission::USER_LIST());
+        $story = 'كنت في اجتماع ساعتين والدنيا زحمة، المهم رقم سامي الحربي كام وكمان انقله فرع جدة من فضلك ضروري';
+
+        $token = $this->send($story)->json('payload.stream_token');
+        $context = $this->service($token)->getJson('/api/v1/assistant/turn')->assertJsonPath('understand.when', 'first');
+        $this->assertStringContainsString($story, $context->json('understand.user'));
+
+        $read = fn (array $asks) => $this->service($token)->postJson('/api/v1/assistant/turn/understood', ['answer' => $asks])->assertOk()->json('requests');
+        $requests = $read([['do' => 'show', 'ask' => 'رقم سامي الحربي كام'], ['do' => 'edit', 'ask' => 'انقل سامي الحربي فرع جدة'], ['do' => 'none', 'ask' => 'اجتماع ساعتين']]);
+        $this->assertSame(['show', 'edit'], array_column(array_column($requests, 'asked'), 'do'));
+        $this->assertStringContainsString('انقل سامي الحربي فرع جدة', $requests[1]['message']);
+        $this->assertStringNotContainsString('زحمة', $requests[1]['message']);
+        // A number or a request that the user did not write.
+        $this->assertSame([], $read([['do' => 'edit', 'ask' => 'رقم سامي الحربي 0551112222']]));
+        $this->assertSame([], $read([['do' => 'delete', 'ask' => 'احذف العميل شركة الأفق القابضة']]));
+
+        // Only the request decides what comes after a lookup.
+        $asked = fn (int $at) => ['arguments' => ['name' => 'سامي'], 'asked' => [...$requests[$at]['asked'], 'is_first' => true]];
+        $this->assertNotNull($this->service($token)->postJson('/api/v1/assistant/turn/tools/search_employees', $asked(0))->json('answer'));
+        $this->assertNull($this->service($token)->postJson('/api/v1/assistant/turn/tools/search_employees', $asked(1))->json('answer'));
+    }
+
+    public function test_small_talk_and_what_is_closed_are_not_looked_at_twice(): void
+    {
+        $when = function (string $text) {
+            $token = $this->send($text)->json('payload.stream_token');
+            $when = $this->service($token)->getJson('/api/v1/assistant/turn')->json('understand.when');
+            $this->finish($token);
+
+            return $when;
+        };
+
+        $this->assertSame([null, null, null, 'unsure'], array_map($when, ['هلا والله', 'مرتب ليلى كام', 'احذف سامي، لا خلاص سيبه', 'عايز ليلى في جدة']));
     }
 
     public function test_employees_can_be_found_by_job_title_and_branch(): void

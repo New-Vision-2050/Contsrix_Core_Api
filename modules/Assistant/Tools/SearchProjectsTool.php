@@ -7,6 +7,7 @@ namespace Modules\Assistant\Tools;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
+use Modules\Assistant\Support\Sounds;
 use Modules\Assistant\Support\Words;
 use Modules\Project\ProjectManagement\Models\ProjectManagement;
 use Modules\RoleAndPermission\Enums\Permission;
@@ -88,7 +89,9 @@ class SearchProjectsTool implements Tool
         if (blank($arguments['name'] ?? null) && filled($arguments['manager_name'] ?? null) && ! Words::meanTheUser($arguments['manager_name']) && $named($arguments['manager_name'])->exists()) {
             $arguments = [...$arguments, 'name' => $arguments['manager_name'], 'manager_name' => null];
         }
-        $query = $named($arguments['name'] ?? '');
+        $wanted = $arguments['name'] ?? '';
+        $query = $wanted === '' || $named($wanted)->exists() ? $named($wanted)
+            : (clone $query)->whereKey(Sounds::like((clone $query)->pluck('name', 'id'), $wanted)->keys()->all());
         $manager = $arguments['manager_name'] ?? null;
         if (Words::meanTheUser($manager)) {
             $query->where('manager_id', (string) $user->id);

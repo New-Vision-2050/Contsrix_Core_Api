@@ -6,6 +6,7 @@ namespace Modules\Assistant\Models;
 
 use BasePackage\Shared\Traits\UuidTrait;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use Modules\Assistant\Enums\ActionStatus;
 use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
 
@@ -43,7 +44,7 @@ class Action extends Model
         return [
             'id' => $this->id,
             'status' => $this->currentStatus()->value,
-            ...$this->card,
+            ...Arr::except($this->card, 'asked'),
             'message' => $this->message,
         ];
     }

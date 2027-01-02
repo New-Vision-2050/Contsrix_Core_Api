@@ -4,7 +4,7 @@ import { textOf } from "./files.ts";
 import { isGrounded } from "./grounds.ts";
 import { anthropicSession } from "./providers/anthropic.ts";
 import { askLocalModel, localSession } from "./providers/local.ts";
-import type { Session, TurnContext, UploadedFile } from "./providers/types.ts";
+import type { Guard, Request, Session, TurnContext, UploadedFile } from "./providers/types.ts";
 
 export type TurnEvent =
   | { type: "text"; delta: string }
@@ -27,85 +27,43 @@ const GIVES_UP = /(^|[^\p{L}])(مش|مو|ما|لا|لن)\s+[هب]?([اأ]?قدر
 /** "I changed it", in the first words. Without a call to a tool that is never true. */
 const CLAIMS = /^[^.؟?\n]{0,30}?(?<!(^|[^\p{L}])(لم|ما|لو|إذا|اذا)\s)(?<!\p{L})(تم|تمت|(و|لقد )?(غي[ّ]?رت|عد[ّ]?لت|حذفت|[أا]?ضفت|مسحت|نقلت|سج[ّ]?لت|[أا]?وقفت|شلت|حد[ّ]?ثت|خل[ّ]?يت|فع[ّ]?لت|[أا]نش[أا]ت|[أا]لغيت|بد[ّ]?لت)|(I('ve| have)?|has been|have been|is now|successfully) (added|changed|updated|deleted|removed|created|moved|cancel+ed|set|made))(?!\p{L})/iu;
 
-/** Answers one question: ask the model, run the tools it asks for through the backend, repeat. */
+/** Tools that change something. All others only show. */
+const CHANGES = new Set(["change_record", "request_leave"]);
+
+/** So much of an answer is held back, to see what it claims before anyone reads it. */
+const HELD = 60;
+
+type Turn = {
+  backend: Backend;
+  context: TurnContext;
+  signal: AbortSignal;
+  result: TurnResult;
+  emit: (event: TurnEvent) => void;
+  /** All that the user has read so far. */
+  text: string;
+};
+
+/** Answers one message. It may hold more than one request, and then each gets its own answer. */
 export async function runTurn(token: string, emit: (event: TurnEvent) => void, left: AbortSignal): Promise<void> {
   const backend = new Backend(token);
   const context = await backend.context(left);
   const signal = AbortSignal.any([left, AbortSignal.timeout(context.files ? LIMIT_WITH_FILES_MS : LIMIT_MS)]);
   const result: TurnResult = { status: "failed", input_tokens: 0, output_tokens: 0, cost_usd: 0 };
-  let text = "";
-  let hasCalled = false;
+  const turn: Turn = { backend, context, signal, result, emit, text: "" };
 
   try {
     if (context.files) {
       result.model = config.local.model;
-      text = await fillFromFiles(backend, context.files, emit, result, signal);
-      emit({ type: "text", delta: text });
-    }
-    const session = sessionFor(context);
-    result.model = session.model;
-
-    for (let step = 1; !context.files; step++) {
-      if (step > context.max_steps) throw new Error("too many steps");
-
-      const write = (delta: string) => {
-        text += delta;
-        emit({ type: "text", delta });
-      };
-      // The first answer is held back until it is known what it is: it is short, or a call to a tool.
-      const isFirst = text === "" && !hasCalled;
-      const isAfterLookup = step === 2 && text === "" && hasCalled && Boolean(context.saves);
-      const answer = await session.next(isFirst || isAfterLookup ? () => {} : write, signal);
-      result.input_tokens += answer.inputTokens;
-      result.output_tokens += answer.outputTokens;
-      result.cost_usd += answer.costUsd;
-
-      if (isFirst && answer.toolCalls.length === 0) {
-        const isClaim = CLAIMS.test(answer.text);
-        const onlyTalks = isClaim || GIVES_UP.test(answer.text) || !/[؟?]/.test(answer.text);
-        if (step === 1 && context.insist && onlyTalks) {
-          session.insist(context.insist);
-          continue;
-        }
-        const isMadeUp = Boolean(context.facts) && !isGrounded(answer.text, context.messages.map((message) => message.content));
-        if (step === 1 && isMadeUp) {
-          session.insist(context.facts!.reminder);
-          continue;
-        }
-        write(isMadeUp ? context.facts!.not_found : isClaim && context.nothing_done ? context.nothing_done : withoutIds(answer.text));
-      } else if (isAfterLookup && answer.toolCalls.length === 0 && context.insist && !/[؟?]/.test(answer.text)) {
-        session.insist(context.insist);
-        continue;
-      } else if ((isFirst || isAfterLookup) && answer.text !== "") {
-        write(answer.text);
-      }
-      hasCalled ||= answer.toolCalls.length > 0;
-      if (answer.toolCalls.length === 0) break;
-
-      if (text !== "" && !text.endsWith("\n\n")) {
-        text += "\n\n";
-        emit({ type: "text", delta: "\n\n" });
-      }
-      const results = [];
-      for (const call of answer.toolCalls) {
-        emit({ type: "tool", name: call.name });
-        const { card, ...output } = await backend.tool(call, signal);
-        if (card) emit({ type: "card", card });
-        results.push({ call, ...output });
-      }
-      const answers = results.map((result) => result.answer).filter((written) => written !== undefined);
-      if (answers.length === results.length) {
-        const delta = answers.join("\n\n");
-        text += delta;
-        emit({ type: "text", delta });
-        break;
-      }
-      session.addToolResults(results);
+      write(turn, await fillFromFiles(backend, context.files, emit, result, signal));
+    } else {
+      const requests = context.understand?.when === "first" ? await understand(turn) : [];
+      if (requests.length > 0) await answerEach(turn, requests);
+      else await answer(turn, null, context.understand?.when === "unsure");
     }
 
-    if (text.trim() === "") throw new Error("empty answer");
+    if (turn.text.trim() === "") throw new Error("empty answer");
     result.status = "done";
-    result.text = text.trim();
+    result.text = turn.text.trim();
   } catch (error) {
     // Only the kind of error goes to the record, never the content of the chat.
     result.error = left.aborted ? "client left" : String(error instanceof Error ? error.message : error).slice(0, 250);
@@ -115,6 +73,133 @@ export async function runTurn(token: string, emit: (event: TurnEvent) => void, l
   }
 
   emit({ type: "done" });
+}
+
+function write(turn: Turn, delta: string): void {
+  turn.text += delta;
+  turn.emit({ type: "text", delta });
+}
+
+/** Puts an empty line between what was written and what comes next. */
+function separate(turn: Turn): void {
+  if (turn.text !== "" && !turn.text.endsWith("\n\n")) write(turn, "\n\n");
+}
+
+/** Which requests are in the message, in the model's words. The backend keeps those that the user wrote. */
+async function understand({ backend, context, signal, result }: Turn): Promise<Request[]> {
+  const answer = await askLocalModel(context.understand!, signal);
+  result.input_tokens += answer.inputTokens;
+  result.output_tokens += answer.outputTokens;
+  return answer.isCut ? [] : backend.understood(answer.value, signal);
+}
+
+async function answerEach(turn: Turn, requests: Request[]): Promise<void> {
+  for (const request of requests) {
+    separate(turn);
+    await answer(turn, request, false);
+  }
+}
+
+/**
+ * Asks the model, runs the tools it asks for through the backend, and repeats.
+ *
+ * @param request  one of several, or null for the message as it is
+ * @param mayDoubt  look at the message again when the model does nothing with it, or only looks something up
+ */
+async function answer(turn: Turn, request: Request | null, mayDoubt: boolean): Promise<void> {
+  const { backend, context, signal, result } = turn;
+  const guard: Guard = request ?? context;
+  const messages = request === null ? context.messages : [...context.messages.slice(0, -1), { role: "user" as const, content: request.message }];
+  const session = sessionFor({ ...context, messages });
+  result.model = session.model;
+  let hasWritten = false;
+  let hasCalled = false;
+  const say = (delta: string) => {
+    if (delta === "") return;
+    hasWritten = true;
+    write(turn, delta);
+  };
+
+  for (let step = 1; ; step++) {
+    if (step > context.max_steps) throw new Error("too many steps");
+
+    // The first answer is held back until it is known what it is: it is short, or a call to a tool.
+    const isFirst = !hasWritten && !hasCalled;
+    const isAfterLookup = step === 2 && !hasWritten && hasCalled && Boolean(guard.saves);
+    const isHeld = isFirst || isAfterLookup;
+    const honest = honestly(say, guard.nothing_done);
+    const reply = await session.next(isHeld ? () => {} : honest.write, signal);
+    result.input_tokens += reply.inputTokens;
+    result.output_tokens += reply.outputTokens;
+    result.cost_usd += reply.costUsd;
+    const onlyTalks = reply.toolCalls.length === 0;
+
+    if (isFirst && mayDoubt && (onlyTalks || (context.understand!.looks && !reply.toolCalls.some((call) => CHANGES.has(call.name))))) {
+      const requests = await understand(turn);
+      // To look it up was right when that is all that was asked for.
+      const isRight = requests.length === 0 || (!onlyTalks && requests.length === 1 && requests[0]!.asked.do === "show");
+      if (!isRight) return answerEach(turn, requests);
+    }
+
+    if (isFirst && onlyTalks) {
+      const isClaim = CLAIMS.test(reply.text);
+      const says = isClaim || GIVES_UP.test(reply.text) || !/[؟?]/.test(reply.text);
+      if (step === 1 && guard.insist && (says || request !== null)) {
+        session.insist(guard.insist);
+        continue;
+      }
+      const isMadeUp = Boolean(guard.facts) && !isGrounded(reply.text, messages.map((message) => message.content));
+      if (step === 1 && isMadeUp) {
+        session.insist(guard.facts!.reminder);
+        continue;
+      }
+      say(isMadeUp ? guard.facts!.not_found : isClaim && guard.nothing_done ? guard.nothing_done : withoutIds(reply.text));
+    } else if (isAfterLookup && onlyTalks && guard.insist && (request !== null || !/[؟?]/.test(reply.text))) {
+      session.insist(guard.insist);
+      continue;
+    } else if (isHeld) {
+      honest.write(reply.text);
+    }
+    honest.end();
+    hasCalled ||= !onlyTalks;
+    if (onlyTalks) return;
+
+    separate(turn);
+    const results = [];
+    for (const call of reply.toolCalls) {
+      turn.emit({ type: "tool", name: call.name });
+      const { card, ...output } = await backend.tool(call, signal, request === null ? undefined : { ...request.asked, is_first: step === 1 });
+      if (card) turn.emit({ type: "card", card });
+      results.push({ call, ...output });
+    }
+    const answers = results.map((result) => result.answer).filter((written) => written !== undefined);
+    if (answers.length === results.length) return say(answers.join("\n\n"));
+    session.addToolResults(results);
+  }
+}
+
+/** Lets an answer through as it comes, unless it starts by saying that something was changed. */
+function honestly(say: (text: string) => void, instead: string | null | undefined) {
+  let held: string | null = instead ? "" : null;
+  let isClaim = false;
+  const decide = () => {
+    isClaim = CLAIMS.test(held!);
+    say(isClaim ? instead! : held!);
+    held = null;
+  };
+  return {
+    write(delta: string): void {
+      if (held === null) {
+        if (!isClaim) say(delta);
+        return;
+      }
+      held += delta;
+      if (held.length >= HELD) decide();
+    },
+    end(): void {
+      if (held !== null && held !== "") decide();
+    },
+  };
 }
 
 /** "Contracts (project_contractor)": the name of a kind is for the model only. */

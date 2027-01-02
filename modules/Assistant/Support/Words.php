@@ -11,7 +11,7 @@ final class Words
 {
     public static function meanTheUser(?string $name): bool
     {
-        return in_array(trim((string) $name), ['me', 'أنا', 'انا'], true);
+        return in_array(self::plain($name), ['me', 'my', 'mine', 'myself', 'انا', 'عندي', 'عليا', 'علي انا', 'ورايا', 'وراي', 'لي', 'ليا', 'بتاعتي', 'بتاعي', 'نفسي'], true);
     }
 
     /** @param  array<int|string, string|null>  $parts */

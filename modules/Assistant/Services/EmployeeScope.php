@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Exceptions\NotReady;
+use Modules\Assistant\Support\Sounds;
 use Modules\Assistant\Support\Words;
 use Modules\Company\ManagementHierarchy\Models\ManagementHierarchy;
 use Modules\CompanyUser\Enum\CompanyUserRole;
@@ -22,6 +23,9 @@ use Modules\User\Models\User;
  */
 class EmployeeScope
 {
+    /** So many names are compared by their sound, when nobody has the name as it was written. */
+    private const COMPARED = 3000;
+
     /**
      * @param  array{name?: string|null, branch?: string|null, job_title?: string|null, status?: string|null}  $filters
      * @return Builder<User>
@@ -44,7 +48,13 @@ class EmployeeScope
         $named = fn (Builder $users, ?string $name) => array_reduce(Words::patterns($name), fn (Builder $users, string $word) => $users->where('users.name', 'like', $word), $users);
         $name = $filters['name'] ?? null;
         $short = Words::withoutAnd($name);
-        $named($query, $short !== null && $named(clone $query, $name)->doesntExist() ? $short : $name);
+        $isThere = fn (?string $name) => $named(clone $query, $name)->exists();
+        if (filled($name) && ! $isThere($name) && ($short === null || ! $isThere($short))) {
+            $alike = Sounds::like((clone $query)->limit(self::COMPARED)->pluck('users.name', 'users.id'), $name);
+            $query->whereIn('users.id', $alike->keys()->all());
+        } else {
+            $named($query, $short !== null && ! $isThere($name) ? $short : $name);
+        }
 
         foreach (Words::patterns($filters['branch'] ?? null) as $word) {
             $query->whereHas('userProfessionalData.branch', fn ($branch) => $branch->where('name', 'like', $word));

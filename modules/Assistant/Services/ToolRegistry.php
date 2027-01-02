@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Support\Facades\Validator;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\Contracts\WriteTool;
+use Modules\Assistant\DTO\Asked;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
 use Modules\Assistant\Enums\ToolOutcome;
@@ -46,7 +47,7 @@ class ToolRegistry
      * @return array<string, mixed> what the model reads. With "answer", that text goes to the user
      *                              as it is and the model is not asked again.
      */
-    public function call(string $name, array $arguments, Turn $turn, Viewer $viewer): array
+    public function call(string $name, array $arguments, Turn $turn, Viewer $viewer, ?Asked $asked = null): array
     {
         $startedAt = microtime(true);
         // These have a tool of their own. The model looks for them among the other records too.
@@ -73,10 +74,10 @@ class ToolRegistry
             return ['error' => 'invalid_arguments', 'message' => implode(' ', $validator->errors()->all())];
         }
 
-        $arguments = $tool instanceof WriteTool ? $this->actions->inChat($tool, $validator->validated(), $turn) : $validator->validated();
+        $arguments = $tool instanceof WriteTool ? $this->actions->inChat($tool, $validator->validated(), $turn, $asked) : $validator->validated();
 
         if ($tool instanceof ChangeRecordTool) {
-            $arguments = $tool->ofItsKind($arguments, $viewer, $this->actions->lastSaid($turn->conversation_id), fn (array $other) => $this->toolbox->allows($tool, $other));
+            $arguments = $tool->ofItsKind($arguments, $viewer, $asked?->ask ?? $this->actions->lastSaid($turn->conversation_id), fn (array $other) => $this->toolbox->allows($tool, $other));
         }
 
         // Checked again here, at the moment of the call.
@@ -95,7 +96,7 @@ class ToolRegistry
                 $arguments = $tool->tidy($arguments, $viewer);
             }
             if ($tool instanceof WriteTool) {
-                return $this->propose($tool, $arguments, $turn, $viewer, $record);
+                return $this->propose($tool, $arguments, $turn, $viewer, $record, $asked);
             }
 
             $result = $tool->run($arguments, $viewer);
@@ -117,11 +118,12 @@ class ToolRegistry
         }
 
         // "Move Layla to Jeddah": it looks her up first, and must go on to the change.
-        $question = (string) Message::query()->where(['turn_id' => $turn->id, 'role' => 'user'])->value('content');
-        $next = Event::query()->where('turn_id', $turn->id)->exists() ? null : $this->prompt->afterLookingUp($question);
+        $question = $asked?->ask ?? (string) Message::query()->where(['turn_id' => $turn->id, 'role' => 'user'])->value('content');
+        $isFirst = $asked?->isFirst ?? Event::query()->where('turn_id', $turn->id)->doesntExist();
+        $next = $isFirst ? $this->prompt->afterLookingUp($question, $asked) : null;
         $record(ToolOutcome::ALLOWED, null, $result->total, $arguments);
 
-        if ($next !== null && $result->total > 0 && $this->prompt->givesValue($question)) {
+        if ($next !== null && $result->total > 0 && ($asked?->do === 'edit' || $this->prompt->givesValue($question))) {
             // With the rows it answers with the old value, or that there is none.
             return ['total' => $result->total, 'next' => $next];
         }
@@ -148,7 +150,7 @@ class ToolRegistry
      * @param  array<string, mixed>  $arguments
      * @return array<string, mixed>
      */
-    private function propose(WriteTool $tool, array $arguments, Turn $turn, Viewer $viewer, Closure $record): array
+    private function propose(WriteTool $tool, array $arguments, Turn $turn, Viewer $viewer, Closure $record, ?Asked $asked): array
     {
         if ($viewer->leavesServer) {
             $record(ToolOutcome::REFUSED, 'model outside');
@@ -163,7 +165,7 @@ class ToolRegistry
         }
 
         try {
-            $action = $this->actions->propose($tool, $arguments, $turn, $viewer, $refused);
+            $action = $this->actions->propose($tool, $arguments, $turn, $viewer, $refused, $asked);
         } catch (NotReady $e) {
             $record(ToolOutcome::ASKED, $this->refusals($e->refused), null, $arguments);
 

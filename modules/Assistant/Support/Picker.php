@@ -30,6 +30,7 @@ final class Picker
             $matches = $names->filter(fn (string $name) => filled($wanted) && self::ofWork($name) === self::ofWork($wanted));
             $wanted = $matches->count() === 1 ? $matches->first() : $wanted;
         }
+        $matches = $matches->isEmpty() ? Sounds::like($names, $wanted) : $matches;
         $exact = $matches->filter(fn (string $name) => Words::plain($name) === Words::plain($wanted));
         if ($exact->count() === 1 || $matches->count() === 1) {
             return ($exact->count() === 1 ? $exact : $matches)->keys()->first();

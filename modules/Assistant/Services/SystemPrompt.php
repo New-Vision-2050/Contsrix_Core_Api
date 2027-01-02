@@ -6,6 +6,7 @@ namespace Modules\Assistant\Services;
 
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use Modules\Assistant\DTO\Asked;
 use Modules\Assistant\Enums\ActionStatus;
 use Modules\Assistant\Support\Day;
 use Modules\Assistant\Support\Franco;
@@ -23,15 +24,15 @@ class SystemPrompt
 
     /** What an order starts with, in the spelling of Words::plain(). */
     private const ASKS_FOR_CHANGE = '/\s[وفب]?(ال)?('
-        .'[اتن]?(ضيف|زيد|زود|سجل|حط|غير|عدل|خلي|بدل|نقل|حدث|حذف|مسح|شيل|وقف|سكر|فعل|خفي|رجع|نزل|مد)(ي|لي|ه|ها|و|وه)?'
-        .'|[انت]عمل(ي|لي)?|اضف|انشئ|انشر|افتح|سو|الغي|اضافه|انشاء|تسجيل|تعديل|تغيير|تحديث|ايقاف|ازاله|حذف|الغاء|تعيين|بقي|بقت|اتغير|اتنقل|اتنقلت|(طلع|خرج)(ه|ها)?\s.*\sمن'
+        .'[اتن]?(ضيف|زيد|زود|سجل|حط|غير|عدل|خلي|بدل|نقل|حدث|حذف|مسح|شيل|وقف|سكر|فعل|خفي|رجع|نزل|مد|ضم|سمي|علق|قفل|عطل|سحب|طرد|استبعد|رفع|شطب)(ي|لي|ه|ها|و|وه|نا)?'
+        .'|[انت]عمل(ي|لي)?|دخلنا|هي?(داوم|شتغل)|اضف|انشئ|انشر|افتح|سو|الغي|اضافه|انشاء|تسجيل|تعديل|تغيير|تحديث|ايقاف|ازاله|حذف|الغاء|تعيين|بقي|بقت|اتغير|اتنقل|اتنقلت|(طلع|خرج)(ه|ها)?\s.*\sمن'
         .'|add|create|change|update|edit|rename|make|assign|delete|remove|move|disable|deactivate)\s/u';
 
     /** "A new request from Mahmoud": what to make, and no verb. */
     private const ASKS_FOR_NEW = '/\s(جديد|جديده)\s*$|^\s(?!في |فيه |هل )\S+(\s\S+)?\s(جديد|جديده)\s(من|اسمه|اسمها|باسم)\s/u';
 
     /** "The price of the golden watch 90": no verb, but a value at the end, or "the manager of ... is called ...". A question has neither. */
-    private const GIVES_VALUE = '/^(?!.*\s(كام|كم|مين|منو|ايه|ايش|شو|هات|اعرض|وريني|دور|ابحث|هل|اجازه|راتب|مرتب)\s).*\s(ال)?(سعر|سعره|سعرها|خصم|مخزون|كميه|رصيد|قيمه|قيمته|قيمتها|نشاط|عنوان|ايميل|بريد|جوال|موبايل|تليفون|هاتف|رمز|سجل|رقم (المبني|الجوال|الموبايل|التليفون|الهاتف|السجل|البوليصه)|تاريخ|مده|نسبه|ضريبه)\s.*(\s(صفر|\d[\d\s]*)(\s(ريال|جنيه|درهم|دينار|يوم|شهر|سنه|ساعه))?|\s[\w\s]+ (com|net|org|sa|test|eg))\s$|^\s(ال)?(مس[وؤ]ول|مدير|مهندس|مقاول|استشاري)\s(?!.*\s(كام|كم|مين|منو|ايه|ايش|شو|هل|ازاي)\s).*\s(في|عند|ب\S+)\s.*\s(اسمه|اسمها|بقي|يبقي)\s[^؟?]+$|\s(ال)?(رقم|سعر|عنوان|ايميل|تاريخ)\s(الصح|الصحيح|المظبوط|المضبوط)\s.*\d/u';
+    private const GIVES_VALUE = '/^(?!.*\s(كام|كم|مين|منو|ايه|ايش|شو|هات|اعرض|وريني|دور|ابحث|هل|اجازه|راتب|مرتب)\s).*\s(ال)?(سعر|سعره|سعرها|خصم|مخزون|كميه|رصيد|قيمه|قيمته|قيمتها|نشاط|عنوان|ايميل|بريد|جوال|موبايل|تليفون|هاتف|رمز|سجل|رقم (المبني|الجوال|الموبايل|التليفون|الهاتف|السجل|البوليصه)|تاريخ|مده|نسبه|ضريبه)\s.*(\s(صفر|\d[\d\s]*)(\s(ريال|جنيه|درهم|دينار|يوم|شهر|سنه|ساعه))?|\s[\w\s]+ (com|net|org|sa|test|eg))\s$|^(?!.*\s(كام|كم|مين|منو|ايه|ايش|شو|هل|بتاع مين)\s).*\s(ال)?(رقم|نمره|موبايل|جوال|تليفون|هاتف|خط)\s.*\s(00|\+)?(966|20|0)?[15]\d{8,9}\s$|^\s(ال)?(مس[وؤ]ول|مدير|مهندس|مقاول|استشاري)\s(?!.*\s(كام|كم|مين|منو|ايه|ايش|شو|هل|ازاي)\s).*\s(في|عند|ب\S+)\s.*\s(اسمه|اسمها|بقي|يبقي)\s[^؟?]+$|\s(ال)?(رقم|سعر|عنوان|ايميل|تاريخ)\s(الصح|الصحيح|المظبوط|المضبوط)\s.*\d/u';
 
     private const ASKS_FOR_LEAVE = '/(عايز|عاوز|محتاج|ابغي|ابي|بدي|ودي|اريد|ارغب|اخد|سجلي|اعملي|قدملي|اتقدم|need|want).*\s(ب?طلب )?(ا?جازه|leave|day off)\s|^\sاجازه\s(بكره|يوم|من|الاحد|الاثنين|الثلاثاء|الاربعاء|الخميس)/u';
 
@@ -55,6 +56,8 @@ class SystemPrompt
     /** Dialect words that the model doesn't know or takes for something else. */
     private const MEANINGS = [
         '/\sباكر\s/u' => '«باكر» = tomorrow',
+        '/\s(?:قبل (?:امبارح|امس|البارحه)|او?ل امبارح|او?ل امس|day before yesterday)\s/u' => '«$0» = {-2}',
+        '/\s(?:بعد (?:بكره|بكرا|غدا|غد|باكر)|عقب باكر|day after tomorrow)\s/u' => '«$0» = {+2}',
         '/\s(هلق|هسه|هسع|الحين|دحين|ذحين)\s/u' => '«$1» = today',
         '/(?<!ولا)\s(ال)?ما (جو|جا|اجا|اجو|اجوا|جم|جوش|جاش|داوم|داوموا|حضر|حضروا)\s/u' => '«ما $2» = absent',
         '/\s(?:ال)?مجاز(ون|ين)\s/u' => '«مجاز$1» = على إجازة، من get_leaves',
@@ -72,7 +75,7 @@ class SystemPrompt
     private const CALLS_OFF = '/\S.*[،,.]\s*(?:لا\s+)*(?:خلاص|بلاش|سيب(?:ه|ها|ك)|انس[ىي]|ولا حاج[ةه])(?:\s+(?:خلاص|بلاش|سيب(?:ه|ها|ك)|انس[ىي]|مش عايز|ولا حاج[ةه]))*\s*$/u';
 
     /** "Contractor: Amal, project: Palm Tower, ..." */
-    private const FILLS_A_FORM = '/^\s*\p{L}[\p{L} ]{1,25}:\s*[^:،,\n]+([،,\n]\s*\p{L}[\p{L} ]{1,25}:\s*[^:،,\n]+){2,}\s*$/u';
+    private const FILLS_A_FORM = '/^\s*\p{L}[\p{L} ]{1,25}:\s*[^:،,\n]+((?:[،,;|\n]|\s-)\s*\p{L}[\p{L} ]{1,25}:\s*[^:،,\n]+){2,}\s*$/u';
 
     private const LEAVE = [
         'عايز اجازة بكرة عشان فرح ⇐ request_leave {"start":"tomorrow","reason":"فرح"}',
@@ -125,7 +128,7 @@ class SystemPrompt
     }
 
     /** What the model must know about this moment, put before the last question. */
-    public function frame(string $question, ?ActionStatus $card = null): string
+    public function frame(string $question, ?ActionStatus $card = null, ?string $hint = null): string
     {
         $inArabic = Franco::read($question);
         $meant = $inArabic ?? $question;
@@ -133,7 +136,7 @@ class SystemPrompt
             'اليوم '.Day::today()->locale('ar')->isoFormat('dddd YYYY-MM-DD'),
             $card?->forModel(),
             $inArabic === null ? null : "الرسالة عربي بحروف إنجليزية، ومعناها «{$inArabic}»",
-            $this->hint($meant),
+            $this->isClosed($meant) ? $this->hint($meant) : ($hint ?? $this->hint($meant)),
             preg_match(self::FILLS_A_FORM, $meant) ? 'كتب بيانات سجل بنداً بنداً ليسجله: change_record بـ add' : null,
             ...$this->meanings($meant),
             ...Arr::map(array_filter(Spoken::numbers($meant), fn (string $number) => strlen($number) > 1), fn (string $number, string $written) => "«{$written}» = {$number}"),
@@ -189,7 +192,7 @@ class SystemPrompt
         $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
 
         return [...array_values(array_filter(Arr::map(self::MEANINGS, fn (string $meaning, string $like) => preg_match($like, $words, $found)
-            ? strtr($meaning, ['$1' => $found[1] ?? '', '$2' => $found[2] ?? '']) : null))), ...$this->kinds($words)];
+            ? strtr($meaning, ['$0' => trim($found[0]), '$1' => $found[1] ?? '', '$2' => $found[2] ?? '', '{-2}' => Day::today()->subDays(2)->toDateString(), '{+2}' => Day::today()->addDays(2)->toDateString()]) : null))), ...$this->kinds($words)];
     }
 
     /**
@@ -225,10 +228,18 @@ class SystemPrompt
         };
     }
 
-    /** What the model hears when it only talks about a change that was asked for. */
-    public function insistence(string $question): ?string
+    /** Something that no tool does, or that the user took back: nothing may be made of it. */
+    public function isClosed(string $question): bool
     {
-        return $this->asksForChange($question) && ! preg_match(self::ASKS_HOW, ' '.Words::plain(Franco::read($question) ?? $question).' ')
+        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
+
+        return preg_match(self::CALLS_OFF, $question) === 1 || preg_match(self::ASKS_FOR_PAY, Words::plain($question)) === 1 || preg_match(self::NOT_FOR_TOOLS, $words) === 1;
+    }
+
+    /** What the model hears when it only talks about a change that was asked for. */
+    public function insistence(string $question, bool $isChange = false): ?string
+    {
+        return ($isChange || $this->asksForChange($question)) && ! preg_match(self::ASKS_HOW, ' '.Words::plain(Franco::read($question) ?? $question).' ')
             ? 'نفّذ الآن: استدعِ change_record بما كتبه. هي تضيف وتعدل وتحذف كل الأنواع المكتوبة في type، مثل المنتج ومخزونه والمجلد وموظفي المشروع، والمستخدم هو من يؤكد بعدها. فقط لو طلبه ليس من هذه الأنواع قل باختصار إنه غير متاح من هنا، ولا تقل إنك نفذت شيئاً'
             : null;
     }
@@ -251,9 +262,11 @@ class SystemPrompt
     }
 
     /** What to do with what was found. Null: show it. */
-    public function afterLookingUp(string $question): ?string
+    public function afterLookingUp(string $question, ?Asked $asked = null): ?string
     {
         return match (true) {
+            $asked !== null && ! $asked->changes() => null,
+            $asked !== null && $this->mayChange() => 'هذا بحث فقط ولم ينتهِ الطلب: استدعِ change_record بـ '.$asked->do.' الآن بما كتبه المستخدم.',
             ! $this->asksForChange($question) => null,
             ! $this->givesValue($question) => 'لو الرسالة تطلب إضافة أو تعديلاً أو حذفاً استدعِ change_record الآن. لو كانت سؤالاً أجب عنه من النتيجة.',
             default => 'السجل موجود، والمستخدم كتب قيمة جديدة ليحفظها فيه: استدعِ change_record بـ edit الآن، بالاسم والقيمة كما كتبهما.',
@@ -275,6 +288,11 @@ class SystemPrompt
 
         return ($this->sounds($meant, self::ASKS_FOR_CHANGE, 'change_record') || $this->sounds($meant, self::ASKS_FOR_NEW, 'change_record') || $this->sounds($meant, self::GIVES_VALUE, 'change_record'))
             && ! $this->asksForLeave($meant) && ! preg_match(self::CALLS_OFF, $meant);
+    }
+
+    private function mayChange(): bool
+    {
+        return array_intersect(['*', 'change_record'], config('assistant.writes')) !== [];
     }
 
     private function asksForLeave(string $question): bool

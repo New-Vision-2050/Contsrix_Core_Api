@@ -25,6 +25,7 @@ class TurnService
         private readonly AssistantAccess $access,
         private readonly SystemPrompt $prompt,
         private readonly ImportService $imports,
+        private readonly Understanding $understanding,
     ) {}
 
     /**
@@ -119,23 +120,58 @@ class TurnService
         ];
     }
 
+    /** @return list<string> what the user wrote in this chat before the message of the turn */
+    public function before(Turn $turn): array
+    {
+        return Message::query()->where(['conversation_id' => $turn->conversation_id, 'role' => 'user'])->where('turn_id', '!=', $turn->id)
+            ->orderByDesc('position')->limit(6)->pluck('content')->reverse()->values()->all();
+    }
+
+    /** @return array<string, mixed>|null what to ask the model about the message first */
+    public function understanding(Turn $turn): ?array
+    {
+        $question = $this->question($turn);
+
+        return $turn->provider !== 'local' || $this->prompt->isClosed($question) ? null : $this->understanding->ask($question, $this->before($turn));
+    }
+
+    /**
+     * The message as the requests that are in it. Each is answered on its own.
+     *
+     * @return list<array{asked: array{do: string, ask: string}, message: string, insist: string|null, saves: bool, nothing_done: string|null, facts: array{reminder: string, not_found: string}|null}>
+     */
+    public function requests(Turn $turn, mixed $understood): array
+    {
+        $question = $this->question($turn);
+
+        return array_map(fn (array $one) => [
+            'asked' => $one,
+            'message' => $this->prompt->frame($one['ask'], null, $this->understanding->hint($one['do'])),
+            ...$this->guard($turn, $one['ask'], $one['do']),
+        ], $this->understanding->read($understood, $question, $this->before($turn)));
+    }
+
     /**
      * For an answer that came without a tool, which the service looks at before anyone reads it.
      *
      * @return array{insist: string|null, saves: bool, nothing_done: string|null, facts: array{reminder: string, not_found: string}|null}
      */
-    public function guard(Turn $turn): array
+    public function guard(Turn $turn, ?string $about = null, ?string $do = null): array
     {
-        $question = $this->question($turn);
+        $question = $about ?? $this->question($turn);
         $lastCard = Action::query()->whereIn('turn_id', Turn::query()->where('conversation_id', $turn->conversation_id)->select('id'))->latest()->first();
         // "Was it done?" after a card that was confirmed: then it is true.
         $mayBeTrue = $lastCard?->currentStatus() === ActionStatus::DONE && ! $this->prompt->isAboutChange($question);
 
-        $reminder = $this->prompt->reminderOfFacts($question);
+        $reminder = $do === 'show' ? $this->understanding->hint($do) : $this->prompt->reminderOfFacts($question);
 
         return [
-            'insist' => $this->prompt->insistence($question),
-            'saves' => $this->prompt->givesValue($question),
+            'insist' => match ($do) {
+                null => $this->prompt->insistence($question),
+                'add', 'edit', 'delete' => $this->prompt->insistence($question, true),
+                default => $this->understanding->hint($do),
+            },
+            'saves' => in_array($do, ['add', 'edit', 'delete'], true) || $this->prompt->givesValue($question),
             'facts' => $reminder === null ? null : ['reminder' => $reminder, 'not_found' => __('assistant.not_found', locale: Words::languageOf($question))],
             'nothing_done' => $mayBeTrue ? null : __('assistant.nothing_done', locale: Words::languageOf($question)),
         ];

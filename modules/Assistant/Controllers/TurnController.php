@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
+use Modules\Assistant\DTO\Asked;
 use Modules\Assistant\Models\Import;
 use Modules\Assistant\Models\Turn;
 use Modules\Assistant\Requests\FinishTurnRequest;
@@ -55,6 +56,7 @@ class TurnController extends Controller
             'tools' => $this->toolbox->definitions(),
             'messages' => $this->turns->history($turn),
             ...$this->turns->guard($turn),
+            'understand' => $import === null ? $this->turns->understanding($turn) : null,
             // Files go through fixed steps. The model is asked about them, but does not decide what happens.
             'files' => $import?->files,
         ]);
@@ -70,7 +72,14 @@ class TurnController extends Controller
             (array) $request->json('arguments', []),
             $turn,
             $this->access->viewer(auth()->user(), $turn->provider),
+            Asked::from($request->json('asked')),
         ));
+    }
+
+    /** What the model made of the message. Answers what to put to it, one request at a time. */
+    public function understood(Request $request): JsonResponse
+    {
+        return response()->json(['requests' => $this->turns->requests($this->turn($request), $request->json('answer'))]);
     }
 
     public function file(Request $request, string $file): Response

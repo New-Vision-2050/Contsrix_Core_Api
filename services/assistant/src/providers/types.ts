@@ -31,8 +31,8 @@ export type Ask = {
 
 export type Schema = { properties?: Record<string, unknown>; required?: string[]; [keyword: string]: unknown };
 
-export type TurnContext = Prompt & {
-  max_steps: number;
+/** What the backend says about an answer to one request, before anyone reads it. */
+export type Guard = {
   /** Said to the model when the message asks for a change and the model only talks about it. */
   insist?: string | null;
   /** The message has the new value in it, so looking the record up is not the end of it. */
@@ -41,6 +41,21 @@ export type TurnContext = Prompt & {
   nothing_done?: string | null;
   /** The message asks for a fact about a record: what the model hears, and what the user reads, when it makes one up. */
   facts?: { reminder: string; not_found: string } | null;
+};
+
+/** One of the requests in a message. */
+export type Request = Guard & {
+  asked: { do: string; ask: string };
+  message: string;
+};
+
+export type TurnContext = Prompt & Guard & {
+  max_steps: number;
+  /**
+   * How to find out which requests are in the message: "first" for a long one or one with several, and
+   * otherwise when the model is unsure. "looks": the message is no question, so looking something up may not be it.
+   */
+  understand?: (Ask & { when: "first" | "unsure"; looks: boolean }) | null;
   /** Files that came with the last message. */
   files?: UploadedFile[] | null;
   messages: { role: "user" | "assistant"; content: string; calls?: Omit<ToolCall, "id">[] }[];
