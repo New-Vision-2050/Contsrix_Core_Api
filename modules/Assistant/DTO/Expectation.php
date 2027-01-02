@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Assistant\DTO;
 
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Modules\Assistant\Profiles\Values;
@@ -112,6 +113,10 @@ final readonly class Expectation
             // The server found the one that was meant: the card names it.
             if (! $isRight && $wanted !== null && $key === 'of' && isset($call['shown'])) {
                 $isRight = Arr::first($wanted, fn (string $one) => str_contains(Words::plain($call['shown']), Words::plain($one))) !== null;
+            }
+            // "end_date" for the last day of a coupon: the card says it in words.
+            if (! $isRight && $wanted !== null && isset($call['shown'])) {
+                $isRight = Arr::first($wanted, fn (string $one) => preg_match('/^\d{4}-\d{2}-\d{2}$/', Day::resolve($one)) === 1 && str_contains($call['shown'], CarbonImmutable::parse(Day::resolve($one))->locale('ar')->isoFormat('dddd D MMMM YYYY'))) !== null;
             }
             // "inactive" for a project that is to be stopped, or for a brand: the card says what it became.
             if (! $isRight && $wanted !== null && in_array($key, ['status', 'active'], true) && isset($call['shown'])) {

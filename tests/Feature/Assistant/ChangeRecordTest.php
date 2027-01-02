@@ -25,6 +25,7 @@ use Modules\Assistant\Services\RecordCatalog;
 use Modules\Assistant\Services\RecordPermissions;
 use Modules\Assistant\Services\Rehearsal;
 use Modules\Assistant\Services\ScreenRequest;
+use Modules\Assistant\Tools\ChangeRecordTool;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\Company\CompanyCore\Models\Domain;
 use Modules\CompanyUser\Enum\CompanyUserRole;
@@ -199,6 +200,18 @@ class ChangeRecordTest extends TestCase
         $role->update(['project_role_id' => $roleId]);
         $this->assertNull($change('project_employee', 'add', null, $join));
         $this->assertNull($change('folder', 'add', null, $folder));
+
+        // "Take Sami off the team" is not "delete Sami", and what is in a project is found by the project.
+        $meant = fn (array $arguments, string $message) => app(ChangeRecordTool::class)->ofItsKind($arguments, $this->rehearsal->viewer(), $message, fn () => true);
+        $this->assertSame(
+            ['action' => 'delete', 'type' => 'project_employee', 'name' => 'سامي الحربي', 'values' => ['project' => 'برج النخيل']],
+            $meant(['action' => 'delete', 'type' => 'employee', 'name' => 'سامي الحربي'], 'معلش شيل سامي الحربي من فريق برج النخيل'),
+        );
+        $this->assertSame('folder', $meant(['action' => 'delete', 'type' => 'product', 'name' => 'مخططات', 'values' => ['project' => 'برج النخيل']], 'امسح مخططات من مشروع برج النخيل')['type']);
+        $this->assertSame(
+            ['action' => 'edit', 'type' => 'project', 'name' => 'برج النخيل', 'values' => ['manager' => 'سامي الحربي']],
+            $meant(['action' => 'add', 'type' => 'project_employee', 'values' => $join], 'حط سامي الحربي مدير على مشروع برج النخيل'),
+        );
 
         // Contractors go by the role in the project, whatever the company allows.
         $granted = DB::table('project_role_permissions')->where('project_role_id', $roleId)

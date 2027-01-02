@@ -219,6 +219,18 @@ class ChangeRecordTool implements WriteTool
             }, $arguments['values'] ?? []);
         }
         $arguments = $this->notItsKind($arguments, $message);
+        $plain = ' '.Words::plain($message).' ';
+        // "Take Badr off the team of Palm Tower": he leaves the project, and not the company.
+        if ($arguments['type'] === 'employee' && $arguments['action'] === 'delete' && filled($arguments['name'] ?? null)
+            && preg_match('/\sمن\s(?:ال)?(?:فريق|مشروع|كادر|تيم)(?:\sمشروع)?\s(\S.*?)\s*[.،,!]?\s*$|\sfrom\s(?:the\s)?(?:project|team)(?:\sof)?\s(\S.*?)\s*$/u', $plain, $found)) {
+            $arguments = ['action' => 'delete', 'type' => 'project_employee', 'name' => $arguments['name'], 'values' => ['project' => $arguments['values']['project'] ?? ($found[2] ?? $found[1])]];
+        }
+        // "Put Noura as the manager of the project": more than one of its people.
+        if ($arguments['type'] === 'project_employee' && $arguments['action'] === 'add' && is_string($arguments['values']['employees'] ?? null) && filled($arguments['values']['project'] ?? null)
+            && preg_match('/\s(ال)?مدير\s(علي|ل|في|علي ال)?\s?\S*مشروع\s|\smanager\s(of|for)\s/u', $plain)) {
+            $arguments = ['action' => 'edit', 'type' => 'project', 'name' => $arguments['values']['project'], 'values' => ['manager' => $arguments['values']['employees']]];
+        }
+        $arguments = $this->inItsProject($arguments, $viewer);
         // "Badr takes the mall": it is the project that changes.
         $project = $arguments['type'] === 'employee' && $arguments['action'] !== 'delete' ? $arguments['values']['project'] ?? null : null;
         $who = $arguments['name'] ?? trim(($arguments['values']['first_name'] ?? '').' '.($arguments['values']['last_name'] ?? ''));
@@ -232,10 +244,27 @@ class ChangeRecordTool implements WriteTool
             $arguments = [...$arguments, 'type' => 'client', 'name' => $arguments['values']['client'], 'values' => ['broker' => $arguments['name']]];
         }
         $arguments = $this->named($arguments, $viewer);
+        // "Can we call the brand Samsung Honor?": the one that is there, and then its new name.
+        if ($arguments['action'] === 'edit' && ($arguments['values'] ?? []) === [] && preg_match('/\s[وف]?[نتا]?سمي(ه|ها)?\s|\srename\s/u', $plain)) {
+            $isStart = fn (?string $one) => filled($one) && str_starts_with(Words::plain($arguments['name'] ?? null), Words::plain($one).' ');
+            $old = $this->record($arguments)->lookup->names($viewer, [], null)->filter($isStart)->unique();
+            if ($old->count() === 1) {
+                $arguments = [...$arguments, 'name' => $old->first(), 'values' => ['name' => trim(mb_substr(trim($arguments['name']), mb_strlen(trim($old->first()))))]];
+            }
+        }
         // "A leave type called Companion without pay": how it is paid, and not its name.
-        $paid = '(?:(بدون|من غير|بلا) (?:راتب|[أا]جر)|(غير |مش )?مدفوع[هة]?(?: (?:ال)?(?:راتب|[أا]جر))?|(un)?paid)';
+        $paid = '(?:ب(?:راتب|مرتب|[أا]جر)|(بدون|من غير|بلا) (?:راتب|[أا]جر)|(غير |مش )?مدفوع[هة]?(?: (?:ال)?(?:راتب|[أا]جر))?|(un)?paid)';
         if ($arguments['type'] === 'leave_type' && $arguments['action'] !== 'delete' && preg_match("/\\s{$paid}\\s/ui", ' '.Words::plain($message).' ', $how)) {
             $arguments['values'] = [...array_map(fn (mixed $value) => is_string($value) ? preg_replace("/\\s+{$paid}$/ui", '', trim($value)) : $value, $arguments['values'] ?? []), 'paid' => implode('', array_slice($how, 1)) === ''];
+        }
+        // "The register of Mahmoud becomes 5769291144": a long number that is no phone.
+        if (in_array($arguments['type'], ['client', 'broker'], true) && $arguments['action'] === 'edit' && isset($arguments['values']['phone']) && ! isset($arguments['values']['registration_number'])
+            && preg_match('/\s(ال)?سجل\s/u', ' '.Words::plain($message).' ')) {
+            $arguments['values'] = [...Arr::except($arguments['values'], 'phone'), 'registration_number' => $arguments['values']['phone']];
+        }
+        // "Site coordinator under engineering jobs".
+        if ($arguments['type'] === 'job_title' && blank($arguments['values']['job_type'] ?? null) && preg_match('/^(.{3,}?)\s(?:تحت|ضمن|تبع|under)\s(.{3,})$/u', (string) ($arguments['values']['name'] ?? ''), $found)) {
+            $arguments['values'] = [...$arguments['values'], 'name' => $found[1], 'job_type' => $found[2]];
         }
         // Hidden is not out of stock.
         if ($arguments['action'] === 'edit' && preg_match(self::HIDES, ' '.Words::plain($message).' ')
@@ -373,6 +402,34 @@ class ChangeRecordTool implements WriteTool
         }
 
         return $arguments;
+    }
+
+    /**
+     * "Take Narjis off the project Jasmine": the model makes a product of that district. What has the name in
+     * that project, and only one, is meant.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function inItsProject(array $arguments, Viewer $viewer): array
+    {
+        [$name, $project] = [$arguments['name'] ?? null, $arguments['values']['project'] ?? null];
+        if ($arguments['action'] === 'add' || ! is_string($name) || ! is_string($project) || $name === '' || $project === '' || filled($this->record($arguments)->within)
+            || $this->record($arguments)->lookup->names($viewer, [], $name)->contains(fn (?string $one) => Words::plain($one) === Words::plain($name))) {
+            return $arguments;
+        }
+        $inside = array_filter($this->catalog->all(), function (Record $record) use ($viewer, $name, $project, $arguments) {
+            if ($record->within !== 'project' || ! isset($record->routes[$arguments['action']])) {
+                return false;
+            }
+            $within = Arr::first($record->fields, fn (Field $field) => $field->name === 'project');
+            $needs = [];
+            $id = Picker::pick($within->lookup->names($viewer, [], $project), $project, $within->label(), $needs);
+
+            return $id !== null && $record->lookup->names($viewer, [$within->param => $id], $name)->contains(fn (?string $one) => Words::plain($one) === Words::plain($name));
+        });
+
+        return count($inside) === 1 ? [...$arguments, 'type' => array_key_first($inside)] : $arguments;
     }
 
     /**

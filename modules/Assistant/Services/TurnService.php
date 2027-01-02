@@ -153,7 +153,13 @@ class TurnService
         if (count($asks) === 1 && $asks[0]['do'] === 'show' && $point !== $question && $this->understanding->isShort($point) && $this->prompt->isOrder($point) && ! $this->prompt->isOrder($asks[0]['ask'])) {
             $asks[0]['ask'] = $point;
         }
-        $settled = fn (string $do, string $ask) => $this->understanding->settle($do, $ask, $this->prompt->isOrder($ask));
+        // "Stop Noura, no no Badr": she is not meant any more.
+        if (count($asks) > 1 && $this->prompt->takesBack($question) && $asks[count($asks) - 2]['do'] === $asks[count($asks) - 1]['do']) {
+            array_splice($asks, -2, 1);
+        }
+        $settled = fn (string $do, string $ask) => $do !== 'leave' && ($do === 'show' || count(explode(' ', trim($ask))) < 5) && $this->prompt->isOwnLeave($ask)
+            ? 'leave'
+            : $this->understanding->settle($do, $ask, $this->prompt->isOrder($ask));
         // Two requests that came back as one: a change and a question, or two questions.
         $parts = count($asks) === 1 ? $this->understanding->parts($asks[0]['ask']) : [];
         $does = array_unique(array_map(fn (string $part) => $settled('show', $part), $parts));

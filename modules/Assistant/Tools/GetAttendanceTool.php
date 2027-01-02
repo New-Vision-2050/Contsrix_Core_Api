@@ -84,6 +84,16 @@ class GetAttendanceTool implements Tidies, Tool
     /** "On 16 December", said in January: nobody has come in on a day that is still to come. */
     public function tidy(array $arguments, Viewer $viewer, string $question): array
     {
+        // "How was attendance today, who was late": the last of the two counts.
+        if (blank($arguments['status'] ?? null) && blank($arguments['employee_name'] ?? null)) {
+            $who = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
+            $status = array_keys(array_filter([
+                'late' => preg_match('/\s(مين|منو|who)\s(\S+\s)?(متاخر\p{L}*|اتاخر\p{L}*|تاخر\p{L}*|late)\s/u', $who),
+                'absent' => preg_match('/\s(مين|منو|who)\s(\S+\s)?(غايب\p{L}*|غاب\p{L}*|absent)\s/u', $who),
+            ]));
+            $arguments = count($status) === 1 ? [...$arguments, 'status' => $status[0]] : $arguments;
+        }
+
         $day = Day::resolve($arguments['day']);
         $isLongAgo = $day < Day::today()->subYear()->toDateString();
         // "24 November": the last one, and not one of years ago that nobody wrote.

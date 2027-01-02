@@ -31,6 +31,11 @@ final class Picker
             $wanted = $matches->count() === 1 ? $matches->first() : $wanted;
         }
         $matches = $matches->isEmpty() ? Sounds::like($names, $wanted) : $matches;
+        if ($matches->isEmpty()) {
+            // "رائد السالم فيفيق": the whole name is there, and a word that was written wrong is stuck to it.
+            $matches = $names->filter(fn (string $name) => str_contains(trim(Words::plain($name)), ' ') && str_starts_with(Words::plain($wanted).' ', trim(Words::plain($name)).' '));
+            $wanted = $matches->count() === 1 ? $matches->first() : $wanted;
+        }
         $exact = $matches->filter(fn (string $name) => Words::plain($name) === Words::plain($wanted));
         if ($exact->count() === 1 || $matches->count() === 1) {
             return ($exact->count() === 1 ? $exact : $matches)->keys()->first();

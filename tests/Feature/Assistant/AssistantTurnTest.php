@@ -11,9 +11,11 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Modules\Assistant\Services\SystemPrompt;
 use Modules\Assistant\Support\Contact;
+use Modules\Assistant\Support\Day;
 use Modules\Assistant\Support\Franco;
 use Modules\Assistant\Support\Sounds;
 use Modules\Assistant\Support\Spoken;
+use Modules\Assistant\Support\Words;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\Company\CompanyCore\Models\Domain;
 use Modules\JobTitle\Models\JobTitle;
@@ -123,6 +125,19 @@ class AssistantTurnTest extends TestCase
         ] as $said => $meant) {
             $this->assertSame($meant, app(SystemPrompt::class)->corrected($said), $said);
         }
+    }
+
+    public function test_digits_that_repeat_stay_as_they_were_written(): void
+    {
+        $this->assertSame('امسح 0552223334', Words::plain('امسححح ٠٥٥٢٢٢٣٣٣٤'));
+        $this->assertStringEndsWith('رقم بدر ٠٥٥٢٢٢٣٣٣٤', app(SystemPrompt::class)->frame('رقم بدررر ٠٥٥٢٢٢٣٣٣٤'));
+    }
+
+    public function test_a_day_of_a_month_is_the_coming_one(): void
+    {
+        $this->travelTo('2027-01-20');
+
+        $this->assertSame(['2027-01-29', '2028-01-14', null], array_map(Day::in(...), ['اجازة 4 ايام من 29 يناير', '9 ايام من ١٤ يناير بسرعة', 'اجازة 4 ايام']));
     }
 
     public function test_it_is_closed_unless_it_is_switched_on_for_the_company(): void

@@ -59,7 +59,7 @@ export const server = createServer((request, response) => {
   runTurn(token, emit, abort.signal)
     .catch((error: unknown) => {
       if (!(error instanceof TurnRefused) && !abort.signal.aborted) {
-        console.error("turn failed:", error instanceof Error ? error.message : error);
+        console.error("turn failed:", error instanceof Error ? error.message : error, error instanceof Error && error.cause ? error.cause : "");
       }
       emit({ type: "error", code: error instanceof TurnRefused ? "expired" : "failed" });
     })

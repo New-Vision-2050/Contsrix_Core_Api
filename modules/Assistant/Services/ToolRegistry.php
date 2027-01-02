@@ -20,6 +20,7 @@ use Modules\Assistant\Models\Event;
 use Modules\Assistant\Models\Message;
 use Modules\Assistant\Models\Turn;
 use Modules\Assistant\Tools\ChangeRecordTool;
+use Modules\Assistant\Tools\GetLeavesTool;
 use Throwable;
 
 /**
@@ -58,6 +59,10 @@ class ToolRegistry
         if ($name === 'find_records' && isset(self::OWN_SEARCH[$arguments['type'] ?? null])) {
             [$name, $param] = self::OWN_SEARCH[$arguments['type']];
             $arguments = array_filter([$param => $arguments['name'] ?? null]);
+        }
+        $leaves = $name === 'find_records' && str_starts_with((string) ($arguments['type'] ?? ''), 'leave_') ? GetLeavesTool::meantBy($asked?->ask ?? $this->question($turn)) : null;
+        if ($leaves !== null) {
+            [$name, $arguments] = ['get_leaves', array_filter([...$leaves, 'employee_name' => str_contains((string) ($arguments['name'] ?? ''), ' ') ? $arguments['name'] : null])];
         }
         $record = fn (ToolOutcome $outcome, ?string $reason = null, ?int $rows = null, ?array $kept = null) => $this->log
             ->write($turn, $name, $outcome, $kept ?? $arguments, $startedAt, $reason, $rows);
@@ -162,7 +167,8 @@ class ToolRegistry
     }
 
     /**
-     * "The phone of Mahmoud": no employee, but a client. Only where the user may look too.
+     * "The phone of Mahmoud": no employee, but a client. "Show me Palm Tower", "the manager of Palm Tower": a
+     * project. Only where the user may look too.
      *
      * @param  array<string, mixed>  $arguments
      * @return array{name: string, arguments: array<string, mixed>}|null
@@ -174,10 +180,13 @@ class ToolRegistry
         if (blank($person) || ! in_array($type, self::PEOPLE, true) || Arr::except($arguments, ['name', 'type']) !== []) {
             return null;
         }
-        foreach (array_diff(self::PEOPLE, [$type]) as $other) {
-            $call = $other === 'employee'
-                ? ['name' => 'search_employees', 'arguments' => ['name' => $person]]
-                : ['name' => 'find_records', 'arguments' => ['type' => $other, 'name' => $person]];
+        $ofProject = preg_replace('/^(?:ال)?(?:مديره?|مس[ؤو]+ل|manager of)\s+(?:(?:ال)?مشروع\s+)?(?=\S{2})/u', '', trim($person));
+        foreach ([...array_diff(self::PEOPLE, [$type]), 'project'] as $other) {
+            $call = match ($other) {
+                'employee' => ['name' => 'search_employees', 'arguments' => ['name' => $person]],
+                'project' => ['name' => 'search_projects', 'arguments' => ['name' => $ofProject]],
+                default => ['name' => 'find_records', 'arguments' => ['type' => $other, 'name' => $person]],
+            };
             $tool = $this->toolbox->find($call['name']);
             if ($tool !== null && $this->toolbox->allows($tool, $call['arguments']) && $tool->run($call['arguments'], $viewer)->total > 0) {
                 return $call;

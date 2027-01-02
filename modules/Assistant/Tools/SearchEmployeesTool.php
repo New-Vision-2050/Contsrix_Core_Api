@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Tools;
 
+use Illuminate\Support\Arr;
 use Modules\Assistant\Contracts\Tidies;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\DTO\ToolResult;
@@ -81,6 +82,11 @@ class SearchEmployeesTool implements Tidies, Tool
     /** "Number Badr Alenezi" as a name: the words before it are not his. */
     public function tidy(array $arguments, Viewer $viewer, string $question): array
     {
+        // "What does Yusuf Haddad work as": his name for a job title.
+        $title = $arguments['job_title'] ?? null;
+        if (filled($title) && blank($arguments['name'] ?? null) && str_contains(trim($title), ' ') && $this->employees->query($viewer, ['name' => $title])->exists()) {
+            $arguments = [...Arr::except($arguments, 'job_title'), 'name' => $title];
+        }
         $words = preg_split('/\s+/u', trim((string) ($arguments['name'] ?? '')), -1, PREG_SPLIT_NO_EMPTY);
         for ($at = 0; $at < min(3, count($words) - 1); $at++) {
             $name = implode(' ', array_slice($words, $at));

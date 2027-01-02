@@ -142,7 +142,12 @@ async function complete(context: TurnContext, user: string, start: string, gramm
 }
 
 async function post<T>(path: string, body: unknown, signal: AbortSignal): Promise<T> {
-  const response = await fetch(config.local.url + path, { method: "POST", headers: { "Content-Type": "application/json" }, signal, body: JSON.stringify(body) });
+  const send = () => fetch(config.local.url + path, { method: "POST", headers: { "Content-Type": "application/json" }, signal, body: JSON.stringify(body) });
+  // A connection that the model server closed while it was kept open: asking again changes nothing.
+  const response = await send().catch((error: unknown) => {
+    if (signal.aborted) throw error;
+    return send();
+  });
   if (!response.ok) throw new Error(`local model answered ${response.status}`);
   return (await response.json()) as T;
 }

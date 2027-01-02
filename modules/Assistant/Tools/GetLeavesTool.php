@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Tools;
 
+use Illuminate\Support\Arr;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
@@ -18,6 +19,13 @@ class GetLeavesTool implements Tool
     private const STATUSES = [
         LeaveRequest::STATUS_PENDING, LeaveRequest::STATUS_APPROVED,
         LeaveRequest::STATUS_REJECTED, LeaveRequest::STATUS_CANCELLED,
+    ];
+
+    private const SAID = [
+        LeaveRequest::STATUS_CANCELLED => 'ملغي|ملغا|اتلغ',
+        LeaveRequest::STATUS_REJECTED => 'مرفوض|اترفض',
+        LeaveRequest::STATUS_PENDING => 'معلق|متعلق|مستني|منتظر|لسه',
+        LeaveRequest::STATUS_APPROVED => 'موافق عليها|مقبول|معتمد|اتوافق',
     ];
 
     public function __construct(private readonly EmployeeScope $employees) {}
@@ -52,6 +60,23 @@ class GetLeavesTool implements Tool
             'employee_name' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'in:'.implode(',', self::STATUSES)],
         ];
+    }
+
+    /**
+     * "The leave requests that were refused": the model looks among the kinds of leave. Null when that is what
+     * was asked for.
+     *
+     * @return array<string, string>|null what to look for here instead
+     */
+    public static function meantBy(string $question): ?array
+    {
+        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', Words::plain($question)).' ';
+        if (! preg_match('/^(?!.*(سياس|فئ|فءات|انواع|نوع|رسمي|تصنيف|رصيد|عطل)).*\s(ال)?(اجازات|طلبات (ال)?اجازه)\s/u', $words)) {
+            return null;
+        }
+        $status = Arr::first(array_keys(self::SAID), fn (string $status) => preg_match('/'.self::SAID[$status].'/u', $words) === 1);
+
+        return $status === null ? [] : ['status' => $status];
     }
 
     public function permissions(array $arguments): array

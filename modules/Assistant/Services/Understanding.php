@@ -48,7 +48,7 @@ class Understanding
     private const MAY_BE_NEW = '/\s[وفب]?[نيت]?(اسمه|اسمها|باسم|عنوانه|عنوانها|سميت\p{L}*|عندنا|جالنا|جانا|حط|حطي|انشر|انشري|زيد|called|named)\s|:|\sعلي (ال)?مشروع\s/u';
 
     /** "A leave category called Branches", and not "the manager is called Sami". */
-    private const NEW_ONE = '/^\s(?!ال|مدير|مس[وؤ]*ل|مهندس|مقاول|استشاري|ممثل)((?!اللي|في)\S+\s){1,3}(اسمه|اسمها|باسم)\s|^\s(محتاج|محتاجين|عايز|عايزين|عاوزين|ناقصنا|نبغي|نبي)\s.*\s(اسمه|اسمها|باسم)\s/u';
+    private const NEW_ONE = '/^\s(?!ال|مدير|مس[وؤ]*ل|مهندس|مقاول|استشاري|ممثل)((?!اللي|في)\S+\s){1,3}(اسمه|اسمها|باسم)\s|^\s(مجموعه|جروب|فولدر|مجلد|قسم|بند|مرحله|محتاج|محتاجين|عايز|عايزين|عاوزين|ناقصنا|نبغي|نبي)\s.*\s(اسمه|اسمها|باسم)\s/u';
 
     /** "Make Theqa the broker of Mahmoud", "and his broker is Theqa". */
     private const GIVES_A_ROLE = '/\sهو (ال)?(وسيط|مدير|مس[وؤ]*ل)\s|^\sو?(وسيطه|وسيطها|مديره|مديرها)\s/u';
@@ -59,12 +59,23 @@ class Understanding
     private const NAMES_MANY = '/^\s(ال)(\p{L}+(ات|ين|ون)|احياء|فروع|مشاريع|بنود|عملاء|وسطاء|اقسام|طلبيات)\s(?!.*\d{2})|^\s(طلبات|اوامر|مهام|عملاء|مشاريع|فروع|اجازات|موظفين|مقاولين|منتجات|كوبونات|بنود|احياء)\s(?!.*\d{2})|^(?!.*\d{2}).*\sاللي (عندنا|شغالين|موجودين|موجوده)\s|^\s(رقم|نمره|موبايل|جوال|ايميل|عنوان)\s(?!.*\d{3})/u';
 
     /** "Issue a work order", and not "take him out of the project". */
-    private const ISSUES = '/\s[وف]?(طلع|اصدر|issue)(ي|لي)?\s(?!.*\sمن\s)/u';
+    private const ISSUES = '/\s[وف]?(طلع|اصدر|issue)(ي|لي)?\s(?!.*\sمن\s)|\s(حدد|رتب)(ي|لي)?\s(زياره|موعد|ميعاد|اجتماع)\s/u';
 
     /** "The record of Layla's leaves", and not "record"; "did he come down to work". */
     private const SHOWS = '/\s(سجل (ال)?(ا+جا?ز(ات|ه)|حضور|غياب|مهام)|نزل(ت|و|وا)? (ال)?(شغل|دوام))\s/u';
 
     private const ABOUT_ATTENDANCE = '/\s(بصم|بصمت|حضر|حضرت|داوم|داومت|غايب|غايبه|غاب|متاخر|متاخره|تاخر|اتاخر|وصل|وصلت|جه|جت|اجا)\s/u';
+
+    /** "Who will not be there": nobody is called "who". */
+    private const STARTS_AS_QUESTION = '/^\s[وف]?(مين|منو|منهو|كام|كم|فين|وين|ايه|ايش|شو|who|where|which|when|how)\s/u';
+
+    /** "Delete it, no don't delete it, only stop it". */
+    private const ONLY_STOPS = '/[،,.]\s*لا\s+(?:ما |لا )?م?ت\p{L}+\s+[وف]?(وقف|نيم|عطل|جمد|خبي|خفي|اخفي)(ه|ها|ي|يه|يها)?(\s|$)/u';
+
+    /** "Make an update of her phone". */
+    private const MAKES_A_CHANGE = '/\s[وف]?[انت]?(عمل|سوي?)(ي|لي)?\s(ال)?(update|edit|change|تعديل|تحديث|تغيير)\s/u';
+
+    private const STOPS = '/\s[وف]?[اتن]?((وقف|نيم|جمد|علق|stop|pause|disable|freeze)(ي|لي|ه|ها)?|عطل(ي|لي)?)\s/u';
 
     private const ASKS_HOW = '/^\s(\S+\s)?(ازاي|كيف|شلون|how (do|can|to))\s/u';
 
@@ -225,6 +236,13 @@ class Understanding
         $isNew = preg_match(ChangeRecordTool::ADDS, $words) === 1 && ! preg_match(ChangeRecordTool::ADDS_TO_IT, $words);
 
         return match (true) {
+            $isChange && ! $isOrder && preg_match(self::STARTS_AS_QUESTION, $words) === 1 => 'show',
+            $isChange && preg_match(self::ONLY_STOPS, Words::plain($ask)) === 1, $isChange && preg_match(self::MAKES_A_CHANGE, $words) === 1 => 'edit',
+            // "Stop the client Noor", "the leaves that were cancelled": nothing in it says to delete.
+            $do === 'delete' && preg_match(self::STOPS, $words) === 1 && ! preg_match(self::DELETES, $words) && ! preg_match(ChangeRecordTool::TAKES_AWAY, $words) => 'edit',
+            $do === 'delete' && preg_match('/^\s(ال)?\S+ات\s(اللي|التي|يلي)\s/u', $words) === 1, $do === 'leave' && preg_match('/\s(مين|منو|who)\s/u', $words) === 1 => 'show',
+            // "The broker Khaled": who he is, and no new one.
+            $do === 'add' && ! $isOrder && ! $isNew && preg_match('/^\s(ال)(وسيط|عميل|موظف|مقاول|مهندس)\s(\S+\s){1,3}$/u', $words) === 1 => 'show',
             // "Take off the manager and put Yusuf": the project itself stays.
             $isChange && preg_match(ChangeRecordTool::TAKES_OUT_A_VALUE, $words) === 1, $do === 'add' && preg_match(self::GIVES_A_ROLE, $words) === 1 => 'edit',
             $isChange && ! $isOrder && preg_match(self::NUMBER_OF, $words) === 1 => 'show',

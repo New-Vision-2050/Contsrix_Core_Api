@@ -7,6 +7,7 @@ namespace Modules\Assistant\Tools;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Modules\Assistant\Contracts\Tidies;
 use Modules\Assistant\Contracts\WriteTool;
 use Modules\Assistant\DTO\Proposal;
 use Modules\Assistant\DTO\Viewer;
@@ -22,7 +23,7 @@ use Modules\Leave\LeaveRequest\Services\LeaveRequestService;
 use Modules\Leave\LeaveRequest\Services\UserLeavePolicyService;
 use Modules\User\Models\User;
 
-class RequestLeaveTool implements WriteTool
+class RequestLeaveTool implements Tidies, WriteTool
 {
     public function __construct(
         private readonly LeaveRequestService $leaves,
@@ -70,6 +71,12 @@ class RequestLeaveTool implements WriteTool
             'days' => ['nullable', 'integer', 'between:1,365'],
             'reason' => ['nullable', 'string', 'max:1000'],
         ];
+    }
+
+    /** "Nine days off from 14 January, quickly": the model leaves the day out now and then. */
+    public function tidy(array $arguments, Viewer $viewer, string $question): array
+    {
+        return blank($arguments['start'] ?? null) && ($start = Day::in($question)) !== null ? [...$arguments, 'start' => $start] : $arguments;
     }
 
     public function permissions(array $arguments): ?array

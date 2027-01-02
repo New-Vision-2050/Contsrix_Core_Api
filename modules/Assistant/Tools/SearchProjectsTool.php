@@ -86,6 +86,10 @@ class SearchProjectsTool implements Tidies, Tool
         if (preg_match('/^(?:ال)?(?:مدير |مسؤول |مسئول )?مشروع\s+(.+)$/u', trim($manager), $found)) {
             return [...Arr::except($arguments, 'manager_name'), 'name' => $found[1]];
         }
+        $written = ' '.Words::plain($question).' ';
+        if (preg_match('/\sمدير (?:ال)?مشروع '.preg_quote(Words::plain($manager), '/').'\s/u', $written)) {
+            return [...Arr::except($arguments, 'manager_name'), 'name' => $manager];
+        }
         if (! Words::meanTheUser($manager)) {
             if ($this->named($this->seenBy($viewer), $manager)->exists()) {
                 return [...Arr::except($arguments, 'manager_name'), 'name' => $manager];
@@ -94,7 +98,6 @@ class SearchProjectsTool implements Tidies, Tool
                 return $arguments;
             }
         }
-        $written = ' '.Words::plain($question).' ';
         $name = $this->seenBy($viewer)->pluck('name')->first(fn (string $name) => str_contains($written, ' '.Words::plain($name)));
 
         return $name === null ? $arguments : [...Arr::except($arguments, 'manager_name'), 'name' => $name];
