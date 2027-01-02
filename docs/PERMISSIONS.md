@@ -86,7 +86,8 @@ An address outside `api/` has no guard, so an API never goes there. `OpenRoutesT
 `API_ACCESS_ENFORCED=false` in the environment switches the `access.php` rules off for an emergency. `->permission()`
 keeps working. **When you move a route from `->permission()` to a rule, or add an address, add it to
 `always_enforced` or `until_enforced`** in `config/api_access.php`, or the switch opens what was closed before. `ApiAccessRulesTest` compares
-with `production-routes.php`. The company check stays on: it has its own switch, `COMPANY_RECORDS_ENFORCED`.
+with `production-routes.php`. An API that changes something takes exactly the permission that it took in production while the
+rules are off, so it goes in `until_enforced`. The company check stays on: it has its own switch, `COMPANY_RECORDS_ENFORCED`.
 
 A check that is off still runs, stops nobody, and writes down who it would have refused (`AccessRefusals`, table
 `api_access_refusals`). `php artisan permissions:refusals` counts them, by address and by program: `Mozilla` is a browser,

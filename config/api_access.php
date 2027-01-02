@@ -58,22 +58,38 @@ return [
         'GET projects/notifications/site-status-types/with-keys',
         'GET users/admin-users',
         'GET users/{id}',
-        'DELETE projects/notifications/{id}',
         'DELETE projects/{project}/order-permits/{id}',
         'POST company-users/brokers/export',
         'POST company-users/clients/export',
-        'POST company-users/identity-data/{id?}',
-        'POST projects/notifications',
     ],
 
-    // Asked for this permission before, and for others now. While the switch is off, the old one is what counts
+    // Asked for this permission before, and for others now. While the switch is off, the old one is what counts.
+    // Everything that changes something has to be here: see ApiAccessRulesTest
     'until_enforced' => [
         'GET companies' => 'COMPANY_LIST',
         'GET companies/brokers' => 'COMPANY_LIST',
         'GET companies/clients' => 'COMPANY_LIST',
         'GET job_types/export' => 'ORGANIZATION_JOB_TYPE_VIEW',
-        'PUT user_professional_data/{id}' => 'PROFILE_CONTRACT_WORK_VIEW',
+        'POST company-users/identity-data/{id?}' => 'USER_PROFILE_IDENTITY_UPDATE',
+        'PATCH ecommerce/dashboard/orders/bulk-status' => 'ECOMMERCE_ORDER_UPDATE_STATUS',
+        'PATCH ecommerce/dashboard/orders/{id}/status' => 'ECOMMERCE_ORDER_UPDATE_STATUS',
+        'POST management_hierarchies/make-branch-main/{id}' => 'ORGANIZATION_BRANCH_UPDATE',
+        'POST management_hierarchies/update-branch/{id}' => 'ORGANIZATION_BRANCH_UPDATE',
+        'POST management_hierarchies/user-access/assign-users' => 'ORGANIZATION_BRANCH_UPDATE',
+        'POST projects/notifications' => 'PROJECT_NOTIFICATION_CREATE',
+        'POST projects/notifications/site-status-types' => 'PROJECT_NOTIFICATION_CREATE',
+        'DELETE projects/notifications/site-status-types/{id}' => 'PROJECT_NOTIFICATION_DELETE',
+        'PUT projects/notifications/site-status-types/{id}' => 'PROJECT_NOTIFICATION_UPDATE',
+        'POST projects/notifications/site-status-types/{id}/keys' => 'PROJECT_NOTIFICATION_CREATE',
+        'DELETE projects/notifications/site-status-types/{id}/keys/{key_id}' => 'PROJECT_NOTIFICATION_DELETE',
+        'PUT projects/notifications/site-status-types/{id}/keys/{key_id}' => 'PROJECT_NOTIFICATION_UPDATE',
+        'DELETE projects/notifications/{id}' => 'PROJECT_NOTIFICATION_DELETE',
+        'POST projects/{id}/stamp' => 'PROJECT_MANAGEMENT_CREATE',
+        'POST reports/{id}/regenerate' => 'REPORT_REGENERATE',
+        'PATCH role_and_permissions/permissions/{id}/status' => 'PERMISSION_UPDATE',
+        'PATCH role_and_permissions/roles/{id}/status' => 'ROLE_UPDATE',
         'DELETE user_professional_data/{id}' => 'PROFILE_CONTRACT_WORK_VIEW',
+        'PUT user_professional_data/{id}' => 'PROFILE_CONTRACT_WORK_VIEW',
     ],
 
     // Programs that are about all the companies. Their permissions count in the central company only, whoever holds them
