@@ -8,6 +8,7 @@ use Illuminate\Support\Collection;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\RoleAndPermission\DTO\CreatePermissionDTO;
 use Modules\RoleAndPermission\Models\Permission;
+use Modules\RoleAndPermission\Presenters\PermissionLookupPresenter;
 use Modules\RoleAndPermission\Repositories\PermissionRepository;
 use Modules\Subscription\CompanyAccessProgram\Models\CompanyAccessProgram;
 use Modules\RoleAndPermission\DTO\PermissionWidgetsDataDTO;

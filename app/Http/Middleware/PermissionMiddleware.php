@@ -70,7 +70,7 @@ class PermissionMiddleware extends SpatiePermissionMiddleware
         // Check if user has any of the permissions (OR logic)
 
         if (!$isSuperAdmin) {
-            if (! $this->holdsActive($user, $permissions) && ! $this->heldBefore($request, $user)) {
+            if (! $this->holdsActive($user, ...$this->asked($request, $permissions))) {
                 throw UnauthorizedException::forPermissions($permissions);
             }
             if ($request->route() !== null && ! (AccessSwitches::rules() && AccessSwitches::companies())) {
@@ -150,10 +150,13 @@ class PermissionMiddleware extends SpatiePermissionMiddleware
         return $next($request);
     }
 
-    /** @param  list<string>  $names  one of them is enough, if it is active */
-    private function holdsActive(Authenticatable $user, array $names): bool
+    /**
+     * @param  list<string>  $names  one of them is enough, if it is active
+     * @param  bool  $exactly  not the ones that come with them, see SeesWhatItChanges
+     */
+    private function holdsActive(Authenticatable $user, array $names, bool $exactly = false): bool
     {
-        $wanted = array_flip(HeldPermissions::enough($user, $names));
+        $wanted = array_flip($exactly ? $names : HeldPermissions::enough($user, $names));
         $active = app(PermissionRegistrar::class)->getPermissions()
             ->filter(fn (Permission $one) => $one->status && isset($wanted[$one->name]))
             ->pluck('name')
@@ -162,16 +165,22 @@ class PermissionMiddleware extends SpatiePermissionMiddleware
         return $active !== [] && $user->canAny($active);
     }
 
-    /** While the rules are off: the permission that this address asked for before, see config/api_access.php. */
-    private function heldBefore(Request $request, Authenticatable $user): bool
+    /**
+     * The permissions that the route asks for. While the rules are off, the one that it asked for before them, and to change
+     * something exactly that one.
+     *
+     * @param  list<string>  $names
+     * @return array{list<string>, bool}
+     */
+    private function asked(Request $request, array $names): array
     {
         $route = $request->route();
         if ($route === null || AccessSwitches::rules()) {
-            return false;
+            return [$names, false];
         }
-        $before = config('api_access.until_enforced')[app(ApiAccessRules::class)->label($route)] ?? null;
+        $before = app(ApiAccessRules::class)->before($route);
 
-        return $before !== null && $this->holdsActive($user, [PermissionName::{$before}()]);
+        return [$before === null ? $names : [PermissionName::{$before}()], ! $request->isMethodSafe()];
     }
 
     /** Needs no permission: the system's own account, and a super admin inside the central company. */

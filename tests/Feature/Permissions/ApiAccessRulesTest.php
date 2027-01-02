@@ -13,6 +13,7 @@ use Illuminate\Testing\TestResponse;
 use Modules\Company\CompanyCore\Models\Company;
 use Modules\RoleAndPermission\Access\ApiAccess;
 use Modules\RoleAndPermission\Access\ApiAccessRules;
+use Modules\RoleAndPermission\Enums\Permission;
 use Modules\User\Models\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\CreatesCompanies;
@@ -155,7 +156,7 @@ class ApiAccessRulesTest extends TestCase
         config(['api_access.enforced' => false]);
         $rules = app(ApiAccessRules::class);
         $production = require __DIR__.'/production-routes.php';
-        $asked = array_flip($production['asked for a permission']);
+        $asked = $production['asked for a permission'];
         $open = array_flip($production['asked for nothing']);
 
         $opened = [];
@@ -169,6 +170,41 @@ class ApiAccessRulesTest extends TestCase
         }
 
         $this->assertSame([], $opened, 'Add them to always_enforced or until_enforced in config/api_access.php.');
+    }
+
+    /** The company check can be off too, so somebody new would change the records of every company. */
+    public function test_while_the_rules_are_off_a_change_takes_exactly_the_permission_of_production(): void
+    {
+        $rules = app(ApiAccessRules::class);
+        $asked = (require __DIR__.'/production-routes.php')['asked for a permission'];
+
+        $wrong = [];
+        foreach ($this->audit()->apiRoutes() as $route) {
+            $label = $rules->label($route);
+            if (isset($asked[$label]) && ! str_starts_with($label, 'GET ')) {
+                $before = $rules->before($route);
+                $now = $before === null ? ($this->audit()->permissionsOf($route) ?? []) : [Permission::{$before}()];
+                if (collect($now)->sort()->values()->all() !== collect(explode('|', $asked[$label]))->sort()->values()->all()) {
+                    $wrong[$label] = $asked[$label];
+                }
+            }
+        }
+
+        $this->assertSame([], $wrong, 'Add the permission that it had to until_enforced in config/api_access.php.');
+    }
+
+    public function test_while_the_rules_are_off_only_what_is_asked_for_changes_something(): void
+    {
+        $user = $this->createEmployee($this->createCompany());
+        $this->grant($user, Permission::COMPANY_PROFILE_ADDRESS_UPDATE());
+        $address = 'companies/company-profile/national-address';
+        $this->assertNotRefused($this->send($user, 'POST', $address));
+
+        config(['api_access.enforced' => false]);
+        $this->assertRefused($this->send($user, 'POST', $address));
+
+        $this->grant($user, Permission::COMPANY_PROFILE_ADDRESS_VIEW());
+        $this->assertNotRefused($this->send($user, 'POST', $address));
     }
 
     public function test_nobody_gets_through_without_signing_in(): void
