@@ -9,6 +9,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Modules\Assistant\Profiles\Values;
 use Modules\Assistant\Support\Day;
+use Modules\Assistant\Support\Sounds;
 use Modules\Assistant\Support\Words;
 
 /**
@@ -100,6 +101,10 @@ final readonly class Expectation
             $value = is_string($value) && $said !== '' ? Words::asWritten($value, $said) : $value;
             $text = is_bool($value) ? ($value ? 'true' : 'false') : implode(' ', Arr::flatten([$value]));
             $isRight = $wanted === null ? $text === '' : Arr::first($wanted, fn (string $one) => self::isSame($one, $text)) !== null;
+            // "ra2ed el salem": the server finds a name by its sound.
+            if (! $isRight && $wanted !== null && in_array($key, ['name', 'employee_name', 'manager_name'], true) && $text !== '') {
+                $isRight = Sounds::like(collect($wanted), $text)->isNotEmpty();
+            }
             // The server found it in the message itself.
             if (! $isRight && $wanted !== null && $text === '' && $key !== 'outcome') {
                 $isRight = Arr::first($wanted, fn (string $one) => self::isSame($one, $call['shown'] ?? '') || (is_numeric($one) && in_array($one, explode(' ', $call['shown'] ?? ''), true))) !== null;

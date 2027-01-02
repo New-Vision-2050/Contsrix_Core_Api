@@ -82,6 +82,10 @@ class SearchProjectsTool implements Tidies, Tool
         if (filled($arguments['name'] ?? null) || blank($manager)) {
             return $arguments;
         }
+        // "مدير مشروع برج النخيل" as the name of a manager.
+        if (preg_match('/^(?:ال)?(?:مدير |مسؤول |مسئول )?مشروع\s+(.+)$/u', trim($manager), $found)) {
+            return [...Arr::except($arguments, 'manager_name'), 'name' => $found[1]];
+        }
         if (! Words::meanTheUser($manager)) {
             return $this->named($this->seenBy($viewer), $manager)->exists() ? [...Arr::except($arguments, 'manager_name'), 'name' => $manager] : $arguments;
         }

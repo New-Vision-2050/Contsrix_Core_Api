@@ -85,6 +85,12 @@ class GetAttendanceTool implements Tidies, Tool
     public function tidy(array $arguments, Viewer $viewer, string $question): array
     {
         $day = Day::resolve($arguments['day']);
+        $isLongAgo = $day < Day::today()->subYear()->toDateString();
+        // "24 November": the last one, and not one of years ago that nobody wrote.
+        if ($isLongAgo && ! preg_match('/20\d\d|سن[هة]|عام|year/u', Words::plain($question))) {
+            $last = CarbonImmutable::parse($day)->setYear(Day::today()->year);
+            $arguments['day'] = $day = ($last > Day::today() ? $last->subYearNoOverflow() : $last)->toDateString();
+        }
 
         return $day > Day::today()->toDateString() && ! in_array($arguments['day'], Day::COMING, true)
             ? [...$arguments, 'day' => CarbonImmutable::parse($day)->subYearNoOverflow()->toDateString()] : $arguments;

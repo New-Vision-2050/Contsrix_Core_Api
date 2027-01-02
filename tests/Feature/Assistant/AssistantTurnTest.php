@@ -314,7 +314,8 @@ class AssistantTurnTest extends TestCase
 
         $token = $this->send($story)->json('payload.stream_token');
         $context = $this->service($token)->getJson('/api/v1/assistant/turn')->assertJsonPath('understand.when', 'first');
-        $this->assertStringContainsString($story, $context->json('understand.user'));
+        // The story ends at "what matters is".
+        $this->assertStringContainsString('«رقم سامي الحربي كام وكمان انقله فرع جدة من فضلك ضروري»', $context->json('understand.user'));
 
         $read = fn (string $asks) => $this->service($token)->postJson('/api/v1/assistant/turn/understood', ['answer' => $asks])->assertOk()->json('requests');
         $requests = $read("show: رقم سامي الحربي كام\nedit: انقل سامي الحربي فرع جدة\nnone: اجتماع ساعتين");

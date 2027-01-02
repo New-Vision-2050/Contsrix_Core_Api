@@ -145,10 +145,22 @@ class TurnService
         $question = $this->question($turn);
 
         $asks = $this->understanding->read($understood, $question, $this->before($turn));
-        if ($asks === [] && $this->understanding->isShort($question) && $this->prompt->isOrder($question)) {
+        if ($asks === [] && $this->prompt->isOrder($question)) {
             $asks = [['do' => 'show', 'ask' => $question]];
         }
-        $asks = array_map(fn (array $one) => [...$one, 'do' => $this->understanding->settle($one['do'], $one['ask'], $this->prompt->isOrder($one['ask']))], $asks);
+        // "Leave type Hajj is useless, delete it", after a story: shown is not what was asked.
+        $point = $this->understanding->point($question);
+        if (count($asks) === 1 && $asks[0]['do'] === 'show' && $point !== $question && $this->understanding->isShort($point) && $this->prompt->isOrder($point) && ! $this->prompt->isOrder($asks[0]['ask'])) {
+            $asks[0]['ask'] = $point;
+        }
+        $settled = fn (string $do, string $ask) => $this->understanding->settle($do, $ask, $this->prompt->isOrder($ask));
+        // Two requests that came back as one: a change and a question, or two questions.
+        $parts = count($asks) === 1 ? $this->understanding->parts($asks[0]['ask']) : [];
+        $does = array_unique(array_map(fn (string $part) => $settled('show', $part), $parts));
+        if ($parts !== [] && (count($does) > 1 || $does === ['show'] && $asks[0]['do'] === 'show')) {
+            $asks = array_map(fn (string $part) => ['do' => 'show', 'ask' => $part], $parts);
+        }
+        $asks = array_map(fn (array $one) => [...$one, 'do' => $settled($one['do'], $one['ask'])], $asks);
 
         return array_map(fn (array $one) => [
             'asked' => $one,

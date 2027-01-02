@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Tools;
 
+use Modules\Assistant\Contracts\Tidies;
 use Modules\Assistant\Contracts\Tool;
 use Modules\Assistant\DTO\ToolResult;
 use Modules\Assistant\DTO\Viewer;
@@ -12,7 +13,7 @@ use Modules\Assistant\Support\Words;
 use Modules\RoleAndPermission\Enums\Permission;
 use Modules\User\Models\User;
 
-class SearchEmployeesTool implements Tool
+class SearchEmployeesTool implements Tidies, Tool
 {
     /** Up to here it shows how to reach them too. */
     private const DESCRIBED = 3;
@@ -75,6 +76,20 @@ class SearchEmployeesTool implements Tool
             $row['status'] === 'inactive' ? __('assistant.status.inactive') : null,
             $row['phone'] ?? null, $row['email'] ?? null,
         ]);
+    }
+
+    /** "Number Badr Alenezi" as a name: the words before it are not his. */
+    public function tidy(array $arguments, Viewer $viewer, string $question): array
+    {
+        $words = preg_split('/\s+/u', trim((string) ($arguments['name'] ?? '')), -1, PREG_SPLIT_NO_EMPTY);
+        for ($at = 0; $at < min(3, count($words) - 1); $at++) {
+            $name = implode(' ', array_slice($words, $at));
+            if ($this->employees->query($viewer, ['name' => $name])->exists()) {
+                return [...$arguments, 'name' => $name];
+            }
+        }
+
+        return $arguments;
     }
 
     public function run(array $arguments, Viewer $viewer): ToolResult

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Assistant\Services;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Modules\Assistant\Support\Franco;
 use Modules\Assistant\Support\Words;
@@ -26,6 +27,9 @@ class Understanding
     /** What ties two requests together. */
     private const JOINS = '/\s(وكمان|كمان|وبعدين|وبعد كده|وبعدها|وبالمره|بالمره|وبرضه|وبردو|وايضا|ايضا|وفي نفس الوقت|ثم|ثانيا|تانيا|بالاضافه|ولو سمحت كمان|and also|also|and then|then|plus|as well as|secondly)\s|\s[+&]\s|\n/u';
 
+    /** "Anyway, what I need is ...": the story ends there. */
+    private const TO_THE_POINT = '/^.*(?<!\p{L})(?:المهم(?: يعني)?|من ال[آا]خر|الخلاص[ةه]|الزبد[ةه]|باختصار|نرجع لموضوعنا|(?:و|ف)?طلبي(?: هو)?|(?:ف)?المطلوب(?: هو)?|(?:ف)?اللي (?:عايزه|عاوزه|محتاجه|[أا]بغاه|[أا]بيه)(?: هو| منك)?|anyway|long story short|bottom line|what i need is)(?!\p{L})[\s،,:]*(.+)$/usi';
+
     /** A question says so, and then showing something is what it wants. */
     private const IS_QUESTION = '/[؟?]|\s(مين|منو|منهو|كام|كم|ايه|ايش|وش|شو|شنو|فين|وين|امتي|متي|هل|ليه|هات|عطني|عطيني|اعطني|اعطيني|اعرض|وريني|ورني|طلعلي|دور|ابحث|كشف|عدد|قايمه|قائمه|who|what|how|when|where|which|show|list|find|is|are|did|does)\s/u';
 
@@ -35,13 +39,30 @@ class Understanding
     private const DELETES = '/(?<! غير)(?<! ل)\s[وفب]?[اتن]?(مسح|امسح|حذف|احذف|delete|remove|erase)(ي|لي|ه|ها|هم|وه|وها)?\s/u';
 
     /** On and off, or out of sight: the record stays. */
-    private const SWITCHES = '/\s[وفب]?[اتن]?((خبي|خفي|اخفي|نيم|جمد|علق|فعل|hide|pause|freeze|suspend|disable|enable|activate)(ي|لي|ه|ها|هم|وه|وها)?|(عطل|(?<!امر )شغل)(ي|لي)?)\s/u';
+    private const SWITCHES = '/\s[وفب]?[اتن]?((خبي|خفي|اخفي|نيم|جمد|علق|فعل|hide|pause|freeze|suspend|disable|enable|activate)(ي|لي|ه|ها|هم|وه|وها)?|(عطل|(?<!امر )شغل)(ي|لي)?|اخفاء|ايقاف|تعطيل|تفعيل|تجميد)\s|\s[وفب]?[اتن]?(قفل|سكر|وقف)(ي|لي)?\s(ال)?حساب|^(?!.*(رسمي|اجاز|ضيف|سجل|جديد)).*\sعطله\s$/u';
+
+    /** "Call the project X": it has a name already. "Make a folder and call it X" has not. */
+    private const RENAMES = '/\s[وف]?([نت]?سمي|سميه|سميها|rename|(غير|عدل|بدل)(ي|لي)? (ال)?اسم)\s/u';
+
+    /** What is called something, or is here now, may be new without a word that says so. */
+    private const MAY_BE_NEW = '/\s[وفب]?[نيت]?(اسمه|اسمها|باسم|عنوانه|عنوانها|سميت\p{L}*|عندنا|جالنا|جانا|حط|حطي|انشر|انشري|زيد|called|named)\s|:|\sعلي (ال)?مشروع\s/u';
+
+    /** "A leave category called Branches", and not "the manager is called Sami". */
+    private const NEW_ONE = '/^\s(?!ال|مدير|مس[وؤ]*ل|مهندس|مقاول|استشاري|ممثل)((?!اللي|في)\S+\s){1,3}(اسمه|اسمها|باسم)\s/u';
+
+    /** "Make Theqa the broker of Mahmoud", "and his broker is Theqa". */
+    private const GIVES_A_ROLE = '/\sهو (ال)?(وسيط|مدير|مس[وؤ]*ل)\s|^\sو?(وسيطه|وسيطها|مديره|مديرها)\s/u';
+
+    private const NUMBER_OF = '/^\s(رقم|موبايل|جوال|سعر|price?|phone|number)\s(?!.*\d{2})/u';
+
+    /** "The districts of Palm Tower", "the phone of Badr": to be seen. */
+    private const NAMES_MANY = '/^\s(ال)(\p{L}+(ات|ين|ون)|احياء|فروع|مشاريع|بنود|عملاء|وسطاء|اقسام|طلبيات)\s(?!.*\d{2})|^\s(رقم|نمره|موبايل|جوال|ايميل|عنوان)\s(?!.*\d{3})/u';
 
     /** "Issue a work order", and not "take him out of the project". */
     private const ISSUES = '/\s[وف]?(طلع|اصدر|issue)(ي|لي)?\s(?!.*\sمن\s)/u';
 
     /** "The record of Layla's leaves", and not "record"; "did he come down to work". */
-    private const SHOWS = '/\s(سجل (ال)?(اجازات|اجازه|حضور|غياب|مهام)|نزل(ت|و|وا)? (ال)?(شغل|دوام))\s/u';
+    private const SHOWS = '/\s(سجل (ال)?(ا+جا?ز(ات|ه)|حضور|غياب|مهام)|نزل(ت|و|وا)? (ال)?(شغل|دوام))\s/u';
 
     private const ABOUT_ATTENDANCE = '/\s(بصم|بصمت|حضر|حضرت|داوم|داومت|غايب|غايبه|غاب|متاخر|متاخره|تاخر|اتاخر|وصل|وصلت|جه|جت|اجا)\s/u';
 
@@ -59,7 +80,9 @@ class Understanding
         none: كلام أو تحية أو شيء ليس من بيانات الشركة. لو في الرسالة أي طلب فليست none.
         الطلب: جملة قصيرة بكلماته هو، وفيها كل الأسماء والأرقام والقيم والتواريخ التي تخص الطلب كما كتبها بالضبط. اترك القصة والمجاملات وما انتهى من قبل، وصحّح الإملاء الواضح. لو غيّر كلامه في آخر الرسالة اكتب ما استقر عليه فقط. الضمير (رقمه، احذفه) اكتب مكانه الاسم المقصود من المحادثة.
         «الجو حر والمدير مستعجل، المهم سعر الساعة الذهبية بقى 90 وشكرا» ⇐ edit: سعر الساعة الذهبية بقى 90
-        «عندنا براند كاسيو؟ وكمان هاني الزهراني انقله فرع مكة» ⇐ show: عندنا براند كاسيو؟ (سطر جديد) edit: انقل هاني الزهراني فرع مكة
+        «عندنا براند كاسيو؟ وكمان هاني الزهراني انقله فرع مكة» ⇐
+        show: عندنا براند كاسيو؟
+        edit: انقل هاني الزهراني فرع مكة
         «دخلنا براند اسمه كاسيو» ⇐ add: دخلنا براند اسمه كاسيو
         «الطابعة عطلانة والميعاد اتأجل، من الآخر رقم هاني الزهراني 0501112222» ⇐ edit: رقم هاني الزهراني 0501112222
         «كلمت هاني وكنا بنراجع مشروع الواحة وخلصناه، اللي عايزه المقاولين اللي فيه» ⇐ show: المقاولين في مشروع الواحة
@@ -78,6 +101,7 @@ class Understanding
      */
     public function ask(string $question, array $before): ?array
     {
+        $question = $this->point($question);
         $said = ' '.preg_replace('/[^\p{L}\p{N}+&\n؟?]+/u', ' ', Words::plain($question)).' ';
         $words = preg_match_all('/[\p{L}\p{N}]+/u', $question);
         if ($words === 0 || ($words === 1 && $before === []) || ($words < 6 && preg_match(self::IS_TALK, $said)) || preg_match(self::ASKS_HOW, $said)) {
@@ -103,11 +127,17 @@ class Understanding
      */
     public function read(mixed $answer, string $question, array $before): array
     {
-        $asks = collect(explode("\n", is_string($answer) ? $answer : ''))
+        $asks = collect(preg_split('/\n|\s(?=(?:'.implode('|', self::DOES).'): )/', is_string($answer) ? $answer : ''))
             ->map(fn (string $line) => array_map(trim(...), explode(':', $line, 2)))
             ->filter(fn (array $line) => in_array($line[0], self::DOES, true) && ($line[1] ?? '') !== '')
             ->map(fn (array $line) => ['do' => $line[0], 'ask' => Str::limit($line[1], 500, '')])
             ->unique('ask')->take(self::MOST)->values();
+        $isPoint = $question !== $this->point($question);
+        $question = $this->point($question);
+        // "Take off the manager and put Yusuf on it" is one change.
+        if ($asks->count() > 1 && preg_match('/(شيل|امسح)\S*\s(ال)?مدير\s(?:\S+\s)?و(حط|خلي|عين|هات)/u', Words::plain($question))) {
+            $asks = $asks->reject(fn (array $one) => preg_match('/^\s*(شيل|امسح)\S*\s(ال)?مدير(\s\S+)?\s*$/u', Words::plain($one['ask'])) === 1)->values();
+        }
         $written = Words::plain(implode(' ', [...$before, $question]));
         $digits = fn (string $text) => preg_match_all('/\d+/', Words::plain($text), $found) ? $found[0] : [];
 
@@ -116,8 +146,10 @@ class Understanding
             return [];
         }
 
+        $asks = $this->inTheirWords($asks, $question);
+
         // Its summary of a short message may leave out a word that matters: "the leaves that were refused".
-        if ($asks->count() === 1 && $this->isShort($question)) {
+        if ($asks->count() === 1 && ! $isPoint && $this->isShort($question)) {
             return [[...$asks->first(), 'ask' => $question]];
         }
 
@@ -125,6 +157,45 @@ class Understanding
             // Arabic in Latin letters comes back in Arabic ones at times, and both are fine.
             ->filter(fn (array $one) => $this->isFrom($one['ask'], $written))
             ->values()->all();
+    }
+
+    /**
+     * "Yusuf takes the mall and by the way where is Ofoq": the two requests in one, by the words that tie them.
+     * Empty when the second only goes on with the first, as in "... and his number is ...".
+     *
+     * @return list<string>
+     */
+    public function parts(string $ask): array
+    {
+        // "Move her too", "and after that I'll let you rest": no second request.
+        $ties = str_replace(['|كمان|', '|وبعدها|'], ['|', '|'], self::JOINS);
+        $parts = array_values(array_filter(array_map(trim(...), preg_split($ties, $ask)), filled(...)));
+        $goesOn = fn (string $part) => preg_match('/^(و|ب)?(رقم|فرع|سعر|عنوان|وصف|ايميل|اسم|موبايل|جوال|مدير|مسما|وظيفت|كود|مخزون)(ه|ها|هم)\s|^\S+\s$|^(علي|في|من|ل|الي)\s/u', Words::plain($part).' ') === 1;
+
+        return count($parts) < 2 || count($parts) > self::MOST || array_filter(array_slice($parts, 1), $goesOn) !== [] ? [] : $parts;
+    }
+
+    /** What is left of a long message once the story is over. */
+    public function point(string $question): string
+    {
+        return ! $this->isShort($question) && preg_match(self::TO_THE_POINT, trim($question), $found) && preg_match_all('/[\p{L}\p{N}]+/u', $found[1]) > 1 ? $found[1] : $question;
+    }
+
+    /**
+     * "The stock of the blender = 30 and then ...": the model leaves out the 30. Where the message falls apart
+     * into as many requests as it found, each is taken as it was written.
+     *
+     * @param  Collection<int, array{do: string, ask: string}>  $asks
+     * @return Collection<int, array{do: string, ask: string}>
+     */
+    private function inTheirWords(Collection $asks, string $question): Collection
+    {
+        $parts = array_values(array_filter(array_map(trim(...), preg_split(self::JOINS, $question)), filled(...)));
+        $words = fn (string $text) => array_filter(preg_split('/[^\p{L}\p{N}]+/u', Words::plain($text)), fn (string $word) => mb_strlen($word) > 2);
+        $isWhole = count($parts) > 1 && count($parts) === $asks->count()
+            && $asks->every(fn (array $one, int $at) => array_diff($words($one['ask']), $words($parts[$at])) === []);
+
+        return $isWhole ? $asks->map(fn (array $one, int $at) => [...$one, 'ask' => $parts[$at]]) : $asks;
     }
 
     public function isShort(string $question): bool
@@ -148,10 +219,15 @@ class Understanding
      */
     public function settle(string $do, string $ask, bool $isOrder): string
     {
-        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', preg_replace('/\s(اسمه|اسمها|باسم|called|named)\s.*$/u', '', Words::plain(Franco::read($ask) ?? $ask))).' ';
+        $words = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', preg_replace('/\s(اسمه|اسمها|باسم|called|named)\s.*$|(?<=\sسميه|\sسميها)\s.*$/u', '', Words::plain(Franco::read($ask) ?? $ask))).' ';
         $isChange = in_array($do, ['add', 'edit', 'delete'], true);
+        // "Coupon Ramadan, raise it to 30" adds nothing.
+        $isNew = preg_match(ChangeRecordTool::ADDS, $words) === 1 && ! preg_match(ChangeRecordTool::ADDS_TO_IT, $words);
 
         return match (true) {
+            // "Take off the manager and put Yusuf": the project itself stays.
+            $isChange && preg_match(ChangeRecordTool::TAKES_OUT_A_VALUE, $words) === 1, $do === 'add' && preg_match(self::GIVES_A_ROLE, $words) === 1 => 'edit',
+            $isChange && ! $isOrder && preg_match(self::NUMBER_OF, $words) === 1 => 'show',
             $isChange && ! $isOrder && preg_match(self::ABOUT_ATTENDANCE, $words) === 1 => 'show',
             preg_match(self::SHOWS, $words) === 1 => 'show',
             // "Delete it, no only stop it": the model knows what was settled on.
@@ -159,9 +235,13 @@ class Understanding
             preg_match(self::DELETES, $words) === 1 => 'delete',
             preg_match(self::SWITCHES, $words) === 1 => 'edit',
             preg_match(self::ISSUES, $words) === 1 => 'add',
+            preg_match(self::RENAMES, $words) === 1 && ! $isNew => 'edit',
+            // "The districts of Palm Tower": nothing in it is to be made, or has a new value.
+            $do === 'add' && ! $isNew && preg_match(self::NAMES_MANY, $words) === 1 => 'show',
+            $do === 'add' && ! $isNew && $isOrder && ! preg_match(self::MAY_BE_NEW, ' '.Words::plain($ask).' ') => 'edit',
             $isChange => $do,
             preg_match(ChangeRecordTool::TAKES_AWAY, $words) === 1 => 'delete',
-            preg_match(ChangeRecordTool::ADDS, $words) === 1 => 'add',
+            $isNew, preg_match('/\s(عايز|عاوز|محتاج|ابغي|ابي|بدي)\s\S+\s\S+\sعلي (ال)?مشروع\s/u', $words) === 1, preg_match(self::NEW_ONE, ' '.Words::plain($ask).' ') === 1 => 'add',
             default => 'edit',
         };
     }
