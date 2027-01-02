@@ -48,7 +48,7 @@ return [
     // While a check is off, write down who it would refuse. `php artisan permissions:refusals` counts them.
     'watch' => (bool) env('API_ACCESS_WATCH', true),
 
-    // These asked for a permission of their own before they got a rule, so the switch does not open them
+    // These asked for a permission of their own before they got a rule, or did not exist: the switch does not open them
     'always_enforced' => [
         'GET advance-requests/{id}',
         'GET companies/brokers',
@@ -61,6 +61,9 @@ return [
         'GET users/admin-users',
         'GET users/{id}',
         'DELETE projects/notifications/{id}',
+        'DELETE projects/{project}/order-permits/{id}',
+        'POST company-users/brokers/export',
+        'POST company-users/clients/export',
         'POST company-users/identity-data/{id?}',
         'POST projects/notifications',
     ],

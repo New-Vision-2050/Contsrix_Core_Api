@@ -150,16 +150,25 @@ class ApiAccessRulesTest extends TestCase
         $this->assertSame([], array_diff(config('api_access.always_enforced'), $labels));
     }
 
-    public function test_the_switch_opens_nothing_that_production_guards(): void
+    public function test_the_switch_opens_nothing_that_production_keeps_closed(): void
     {
-        $rules = app(ApiAccessRules::class);
         config(['api_access.enforced' => false]);
-        $guarded = array_flip(require __DIR__.'/guarded-routes.php');
+        $rules = app(ApiAccessRules::class);
+        $production = require __DIR__.'/production-routes.php';
+        $asked = array_flip($production['asked for a permission']);
+        $open = array_flip($production['asked for nothing']);
 
-        $open = array_filter($this->audit()->apiRoutes(), fn (Route $route) => isset($guarded[$rules->label($route)])
-            && ! $rules->hasOwnPermission($route) && ! $rules->enforced($route));
+        $opened = [];
+        foreach ($this->audit()->apiRoutes() as $route) {
+            $label = $rules->label($route);
+            // A new address, or a repaired one, was never there for anybody
+            $isNew = ! isset($asked[$label]) && ! isset($open[$label]) && array_intersect(ApiAccess::OPEN, $rules->for($route) ?? []) === [];
+            if ((isset($asked[$label]) || $isNew) && ! $rules->hasOwnPermission($route) && ! $rules->enforced($route)) {
+                $opened[] = $label;
+            }
+        }
 
-        $this->assertSame([], array_values(array_map($rules->label(...), $open)), 'Add them to always_enforced in config/api_access.php.');
+        $this->assertSame([], $opened, 'Add them to always_enforced in config/api_access.php.');
     }
 
     public function test_nobody_gets_through_without_signing_in(): void
